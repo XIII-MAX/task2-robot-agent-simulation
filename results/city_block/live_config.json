@@ -1,0 +1,12 @@
+{
+  "run_dir": "/home/dataset-assist-0/world-model-orchestration/results/iot_fabric/city_block_full_v18",
+  "env_port": 19570,
+  "search_port": 19573,
+  "coordinator_port": 19574,
+  "agent_ports": {
+    "G1": 19574,
+    "G2": 19575,
+    "U1": 19576,
+    "U2": 19577
+  }
+}

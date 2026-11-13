@@ -1,0 +1,110 @@
+{
+  "tick": 86,
+  "scenario": "iot_block_search",
+  "condition": "nominal",
+  "area": [
+    200,
+    200
+  ],
+  "agents": [
+    {
+      "id": "G1",
+      "kind": "ground",
+      "x": 50.0004,
+      "y": 74.8622,
+      "energy": 100.0,
+      "active": true,
+      "last_distance": 0.0,
+      "last_blocked": false,
+      "last_action": "idle",
+      "capabilities": [
+        "search",
+        "verify",
+        "rescue"
+      ]
+    },
+    {
+      "id": "G2",
+      "kind": "ground",
+      "x": 95.1261,
+      "y": 74.987,
+      "energy": 99.8905,
+      "active": true,
+      "last_distance": 1.2742,
+      "last_blocked": false,
+      "last_action": "rescue",
+      "capabilities": [
+        "search",
+        "verify",
+        "rescue"
+      ]
+    },
+    {
+      "id": "U1",
+      "kind": "aerial",
+      "x": 68.8467,
+      "y": 100.2813,
+      "energy": 99.1611,
+      "active": true,
+      "last_distance": 1.4958,
+      "last_blocked": false,
+      "last_action": "search",
+      "capabilities": [
+        "search",
+        "verify"
+      ]
+    },
+    {
+      "id": "U2",
+      "kind": "aerial",
+      "x": 150.062,
+      "y": 163.5106,
+      "energy": 100.0,
+      "active": true,
+      "last_distance": 0.0,
+      "last_blocked": false,
+      "last_action": "idle",
+      "capabilities": [
+        "search",
+        "verify"
+      ]
+    }
+  ],
+  "objects": [
+    {
+      "id": "P1",
+      "label": "人员",
+      "x": 99.9999972184499,
+      "y": 74.99990463256836,
+      "completed_actions": [
+        "verify",
+        "rescue"
+      ],
+      "completed": true
+    }
+  ],
+  "buildings": [],
+  "dynamic_obstacles": [],
+  "tasks": {
+    "SEARCH_EAST": {
+      "status": "completed",
+      "completed_tick": 46,
+      "completion_agent": "G2"
+    },
+    "verify-P1": {
+      "status": "completed",
+      "completed_tick": 71,
+      "completion_agent": "G2"
+    },
+    "SEARCH_WEST": {
+      "status": "completed",
+      "completed_tick": 86,
+      "completion_agent": "U1"
+    },
+    "rescue-P1": {
+      "status": "completed",
+      "completed_tick": 83,
+      "completion_agent": "G2"
+    }
+  }
+}

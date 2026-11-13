@@ -1,0 +1,60 @@
+{
+  "seed": 6101,
+  "scenario": "results/iot_fabric/city_block_full_v18/resolved_scenario.json",
+  "backend": "carla",
+  "query_only": false,
+  "checks": {
+    "a2a_search_card": true,
+    "capability_query_returns_devices": true,
+    "all_expected_devices_respond": true,
+    "no_global_object_leak": true,
+    "empty_query_is_empty": true,
+    "mcp_discovery": true,
+    "mcp_tools": true,
+    "mcp_aerial_query": true,
+    "observations_timestamped": true,
+    "rgb_evidence_when_city": true,
+    "discovery_has_rgb_evidence": true
+  },
+  "all_checks_passed": true,
+  "queries": [
+    {
+      "query_id": "Q-15d031e3d5a6",
+      "status": "completed",
+      "result_count": 4,
+      "responses": 4
+    },
+    {
+      "query_id": "Q-167501b37404",
+      "status": "completed",
+      "result_count": 0,
+      "responses": 4
+    },
+    {
+      "query_id": "Q-635b0270026a",
+      "status": "completed",
+      "result_count": 0,
+      "responses": 4
+    }
+  ],
+  "mcp_result_count": 2,
+  "ports": [
+    19570,
+    19571,
+    19572,
+    19573,
+    19574,
+    19575,
+    19576,
+    19577
+  ],
+  "coordinator": "G1",
+  "ticks": 86,
+  "discovery_query_results": 1,
+  "completed": true,
+  "completed_objects": 1,
+  "total_objects": 1,
+  "tasks": 4,
+  "llm_calls": 14,
+  "discovery_evidence_episode": 2
+}

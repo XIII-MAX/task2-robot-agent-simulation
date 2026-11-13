@@ -1,0 +1,180 @@
+{
+  "schema_version": "world-model-orchestration/dag-v1",
+  "scenario_id": "iot_block_search",
+  "name": "单街区智联网协同搜救",
+  "description": "两个地面Agent与两个空中Agent在一个局部街区内搜索、复核并救援一名人员。 地面演示限定为同一路段直行，不覆盖复杂路口。 两名地面设备位于同一道路段。",
+  "goal": "搜索两个局部街区，复核人员位置并组织地面救援，实时反馈结果。",
+  "area": [
+    200,
+    200
+  ],
+  "ground_count": 2,
+  "aerial_count": 2,
+  "object_prefix": "P",
+  "object_label": "人员",
+  "object_count": 1,
+  "object_positions": [
+    [
+      99.9999972184499,
+      74.99990463256836
+    ]
+  ],
+  "starts": [
+    [
+      50.000396966934204,
+      74.86098289489746
+    ],
+    [
+      149.93015885353088,
+      75.13863881429036
+    ],
+    [
+      44.80549136797587,
+      160.05959192911786
+    ],
+    [
+      150.06203929583234,
+      163.5106086730957
+    ]
+  ],
+  "sensor_radius": {
+    "ground": 45,
+    "aerial": 55
+  },
+  "communication_radius": {
+    "ground": 160,
+    "aerial": 180
+  },
+  "actions": {
+    "search": {
+      "duration": 1,
+      "executors": [
+        "ground",
+        "aerial"
+      ],
+      "preferred_kind": "aerial"
+    },
+    "verify": {
+      "duration": 2,
+      "executors": [
+        "ground",
+        "aerial"
+      ],
+      "preferred_kind": "aerial"
+    },
+    "rescue": {
+      "duration": 3,
+      "executors": [
+        "ground"
+      ],
+      "preferred_kind": "ground"
+    }
+  },
+  "initial_tasks": [
+    {
+      "id": "SEARCH_WEST",
+      "action": "search",
+      "target": [
+        80.0001553694407,
+        99.94442939758301
+      ],
+      "waypoints": [
+        [
+          64.98637795448303,
+          74.90262031555176
+        ],
+        [
+          75.04187226295471,
+          99.93065516153972
+        ]
+      ]
+    },
+    {
+      "id": "SEARCH_EAST",
+      "action": "search",
+      "target": [
+        124.99981045722961,
+        75.06937026977539
+      ],
+      "waypoints": [
+        [
+          124.99981045722961,
+          75.06937026977539
+        ]
+      ]
+    }
+  ],
+  "object_workflow": [
+    {
+      "id": "verify",
+      "action": "verify",
+      "depends_on": [],
+      "terminal": false
+    },
+    {
+      "id": "rescue",
+      "action": "rescue",
+      "depends_on": [
+        "verify"
+      ],
+      "terminal": true
+    }
+  ],
+  "initial_action": "search",
+  "allowed_strategies": [
+    "nearest",
+    "type_fit",
+    "energy",
+    "balanced"
+  ],
+  "buildings": [],
+  "ground_actions": [
+    "search",
+    "verify",
+    "rescue"
+  ],
+  "aerial_actions": [
+    "search",
+    "verify"
+  ],
+  "action_durations": {
+    "search": 1,
+    "verify": 2,
+    "rescue": 3
+  },
+  "team_sizes": {},
+  "action_specs": {
+    "search": {
+      "duration": 1,
+      "executors": [
+        "ground",
+        "aerial"
+      ],
+      "preferred_kind": "aerial"
+    },
+    "verify": {
+      "duration": 2,
+      "executors": [
+        "ground",
+        "aerial"
+      ],
+      "preferred_kind": "aerial"
+    },
+    "rescue": {
+      "duration": 3,
+      "executors": [
+        "ground"
+      ],
+      "preferred_kind": "ground"
+    }
+  },
+  "chain": [
+    "verify",
+    "rescue"
+  ],
+  "object_terminal_actions": [
+    "rescue"
+  ],
+  "target_overrides": {},
+  "extra_dependencies": {}
+}

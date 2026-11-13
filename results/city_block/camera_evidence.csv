@@ -1,0 +1,2 @@
+﻿agent_id,frame,sha256,image_path,evidence_type
+U1,16657,e9057988000136e285424e1593ddee938d42c9b1c21f13adde56fa411953b41e,/home/dataset-assist-0/world-model-orchestration/results/iot_fabric/city_block_full_v18/U1_camera_16657.png,rendered_sensor_rgb

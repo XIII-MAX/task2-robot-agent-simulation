@@ -1,0 +1,30 @@
+{
+  "checks": {
+    "declared_checks_pass": true,
+    "single_active_environment": true,
+    "one_person_rescued": true,
+    "four_tasks_completed": true,
+    "completed_flag": true,
+    "four_distinct_device_agents": true,
+    "one_simulated_person": true,
+    "small_scene_extent": true,
+    "ground_road_control": true,
+    "aerial_boundary_explicit": true,
+    "initial_target_not_globally_known": true,
+    "discovery_after_search": true,
+    "real_rgb_evidence": true,
+    "real_model_decisions": true,
+    "four_environment_completions": true,
+    "rescue_by_ground": true,
+    "rescue_after_verify": true,
+    "ground_motion_observed": true,
+    "aerial_motion_observed": true,
+    "physical_hops_bounded": true,
+    "all_layers_preplay": true,
+    "real_rendered_frames": true
+  },
+  "all_checks_passed": true,
+  "scope": "single_seed_small_city_closed_loop",
+  "aerial_model": "kinematic_no_rotor_dynamics",
+  "target_perception": "local_simulator_truth_with_rgb_evidence_not_learned_detection"
+}

@@ -1,0 +1,275 @@
+{
+  "scenario_id": "iot_city_search",
+  "name": "城市智联网协同搜索与救援",
+  "description": "在1000×1000米城市区域搜索人员，发现后核验并由地面机器人救援。",
+  "goal": "搜索整个城市区域，核验并救援所有已发现人员。",
+  "object_prefix": "P",
+  "object_label": "人员",
+  "object_count": 6,
+  "initial_action": "search",
+  "chain": [
+    "verify",
+    "rescue"
+  ],
+  "ground_actions": [
+    "search",
+    "verify",
+    "rescue"
+  ],
+  "aerial_actions": [
+    "search",
+    "verify"
+  ],
+  "action_durations": {
+    "search": 1,
+    "verify": 2,
+    "rescue": 4
+  },
+  "allowed_strategies": [
+    "nearest",
+    "type_fit",
+    "energy",
+    "balanced"
+  ],
+  "area": [
+    1000,
+    1000
+  ],
+  "grid_search": true,
+  "object_positions": [
+    [
+      130,
+      110
+    ],
+    [
+      320,
+      170
+    ],
+    [
+      600,
+      220
+    ],
+    [
+      730,
+      580
+    ],
+    [
+      380,
+      740
+    ],
+    [
+      820,
+      820
+    ]
+  ],
+  "initial_tasks": [
+    {
+      "id": "S1",
+      "action": "search",
+      "target": [
+        250,
+        125
+      ],
+      "waypoints": [
+        [
+          125,
+          60
+        ],
+        [
+          375,
+          60
+        ],
+        [
+          125,
+          190
+        ],
+        [
+          375,
+          190
+        ]
+      ]
+    },
+    {
+      "id": "S2",
+      "action": "search",
+      "target": [
+        750,
+        125
+      ],
+      "waypoints": [
+        [
+          625,
+          60
+        ],
+        [
+          875,
+          60
+        ],
+        [
+          625,
+          190
+        ],
+        [
+          875,
+          190
+        ]
+      ]
+    },
+    {
+      "id": "S3",
+      "action": "search",
+      "target": [
+        250,
+        375
+      ],
+      "waypoints": [
+        [
+          125,
+          310
+        ],
+        [
+          375,
+          310
+        ],
+        [
+          125,
+          440
+        ],
+        [
+          375,
+          440
+        ]
+      ]
+    },
+    {
+      "id": "S4",
+      "action": "search",
+      "target": [
+        750,
+        375
+      ],
+      "waypoints": [
+        [
+          625,
+          310
+        ],
+        [
+          875,
+          310
+        ],
+        [
+          625,
+          440
+        ],
+        [
+          875,
+          440
+        ]
+      ]
+    },
+    {
+      "id": "S5",
+      "action": "search",
+      "target": [
+        250,
+        625
+      ],
+      "waypoints": [
+        [
+          125,
+          560
+        ],
+        [
+          375,
+          560
+        ],
+        [
+          125,
+          690
+        ],
+        [
+          375,
+          690
+        ]
+      ]
+    },
+    {
+      "id": "S6",
+      "action": "search",
+      "target": [
+        750,
+        625
+      ],
+      "waypoints": [
+        [
+          625,
+          560
+        ],
+        [
+          875,
+          560
+        ],
+        [
+          625,
+          690
+        ],
+        [
+          875,
+          690
+        ]
+      ]
+    },
+    {
+      "id": "S7",
+      "action": "search",
+      "target": [
+        250,
+        875
+      ],
+      "waypoints": [
+        [
+          125,
+          810
+        ],
+        [
+          375,
+          810
+        ],
+        [
+          125,
+          940
+        ],
+        [
+          375,
+          940
+        ]
+      ]
+    },
+    {
+      "id": "S8",
+      "action": "search",
+      "target": [
+        750,
+        875
+      ],
+      "waypoints": [
+        [
+          625,
+          810
+        ],
+        [
+          875,
+          810
+        ],
+        [
+          625,
+          940
+        ],
+        [
+          875,
+          940
+        ]
+      ]
+    }
+  ]
+}

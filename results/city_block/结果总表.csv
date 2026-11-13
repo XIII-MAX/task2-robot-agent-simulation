@@ -1,0 +1,14 @@
+﻿metric,value
+scene,single_block_120m
+device_agents,4
+ground_agents,2
+aerial_agents,2
+people_rescued,1
+tasks_completed,4
+ticks,86
+real_kimi_decisions,56
+initial_object_query_results,0
+discovery_query_results,1
+aerial_motion_model,kinematic_no_rotor_dynamics
+target_perception,local_range_los_ground_truth_with_rgb
+statistical_scope,single_seed_mechanism_validation

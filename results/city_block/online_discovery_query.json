@@ -1,0 +1,71 @@
+{
+  "query_id": "Q-22fb5fcc9539",
+  "schema": "iot-search-query-v1",
+  "spec": {
+    "schema": "iot-search-query-v1",
+    "query_id": "Q-22fb5fcc9539",
+    "object_label": "人员",
+    "radius": 5000,
+    "limit": 20
+  },
+  "status": "completed",
+  "expected_devices": [
+    "G1",
+    "G2",
+    "U1",
+    "U2"
+  ],
+  "responding_devices": [
+    "G1",
+    "G2",
+    "U1",
+    "U2"
+  ],
+  "result_count": 1,
+  "results": [
+    {
+      "schema": "iot-local-observation-v1",
+      "query_id": "Q-22fb5fcc9539",
+      "agent_id": "U1",
+      "kind": "aerial",
+      "active": true,
+      "capabilities": [
+        "search",
+        "verify"
+      ],
+      "position": [
+        57.2772,
+        104.4407
+      ],
+      "energy": 98.6481,
+      "neighbors": [
+        "G1",
+        "G2",
+        "U2"
+      ],
+      "tick": 170,
+      "sense_radius": 55,
+      "sensor_mode": "simulator_local_range",
+      "objects": [
+        {
+          "id": "P1",
+          "label": "人员",
+          "x": 99.9999972184499,
+          "y": 74.99990463256836,
+          "completed_actions": []
+        }
+      ],
+      "camera_evidence": {
+        "agent_id": "U1",
+        "tick": 170,
+        "image_path": "/home/dataset-assist-0/world-model-orchestration/results/iot_fabric/city_block_full_v18/U1_camera_16657.png",
+        "evidence_type": "rendered_sensor_rgb",
+        "frame": 16657,
+        "motion_model": "kinematic"
+      }
+    }
+  ],
+  "age_ms": 60.2,
+  "scope": "device_local_observations_not_global_ground_truth",
+  "evidence_episode": 2
+}

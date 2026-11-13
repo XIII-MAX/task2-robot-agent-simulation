@@ -1,0 +1,34 @@
+{
+  "schema_version": "world-model-orchestration/dag-v1",
+  "scenario_id": "port_decon",
+  "name": "港口危化品并行处置",
+  "description": "在800×500米港区侦察两处危化点，核验后并行采样与双人清障，最后安全转移。",
+  "goal": "侦察港区，核验危化点，并行完成采样和双人清障，全部满足后安全转移。",
+  "object_prefix": "C",
+  "object_label": "危化点",
+  "object_count": 2,
+  "object_positions": [[210,130],[610,350]],
+  "area": [800,500],
+  "starts": [[50,50],[120,50],[190,50],[260,50],[400,50],[480,50],[560,50],[640,50]],
+  "buildings": [
+    {"id":"WAREHOUSE_A","x1":300,"y1":100,"x2":390,"y2":220},
+    {"id":"WAREHOUSE_B","x1":450,"y1":280,"x2":520,"y2":400}
+  ],
+  "initial_tasks": [
+    {"id":"RECON_A","action":"recon","target":[210,130],"waypoints":[[100,80],[250,80],[250,220],[100,220]]},
+    {"id":"RECON_B","action":"recon","target":[610,350],"waypoints":[[560,260],[700,260],[700,430],[560,430]]}
+  ],
+  "actions": {
+    "recon": {"duration":1,"executors":["ground","aerial"],"preferred_kind":"aerial"},
+    "inspect": {"duration":2,"executors":["ground","aerial"],"preferred_kind":"aerial"},
+    "sample": {"duration":3,"executors":["ground"],"preferred_kind":"ground"},
+    "clear": {"duration":3,"executors":["ground"],"preferred_kind":"ground","team_size":2},
+    "extract": {"duration":2,"executors":["ground"],"preferred_kind":"ground"}
+  },
+  "object_workflow": [
+    {"id":"inspect","action":"inspect","depends_on":[]},
+    {"id":"sample","action":"sample","depends_on":["inspect"]},
+    {"id":"clear","action":"clear","depends_on":["inspect"],"team_size":2},
+    {"id":"extract","action":"extract","depends_on":["sample","clear"],"terminal":true}
+  ]
+}

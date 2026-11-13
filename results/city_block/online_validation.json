@@ -1,0 +1,846 @@
+{
+  "checks": {
+    "web_service_live": true,
+    "four_devices_reported": true,
+    "actual_png_overview": true,
+    "no_third_party_method_names_in_ui": true,
+    "natural_language_query": true,
+    "second_mission_dispatched": true,
+    "progress_reported": true,
+    "second_mission_completed": true,
+    "a2a_task_progress": true
+  },
+  "all_checks_passed": true,
+  "query": {
+    "query_id": "Q-c71219f0002b",
+    "schema": "iot-search-query-v1",
+    "spec": {
+      "schema": "iot-search-query-v1",
+      "query_id": "Q-c71219f0002b",
+      "capability": "search",
+      "kind": "aerial",
+      "radius": 5000,
+      "limit": 20
+    },
+    "status": "completed",
+    "expected_devices": [
+      "G1",
+      "G2",
+      "U1",
+      "U2"
+    ],
+    "responding_devices": [
+      "G1",
+      "G2",
+      "U1",
+      "U2"
+    ],
+    "result_count": 2,
+    "results": [
+      {
+        "schema": "iot-local-observation-v1",
+        "query_id": "Q-c71219f0002b",
+        "agent_id": "U1",
+        "kind": "aerial",
+        "active": true,
+        "capabilities": [
+          "search",
+          "verify"
+        ],
+        "position": [
+          75.0,
+          115.0
+        ],
+        "energy": 98.3241,
+        "neighbors": [
+          "G1",
+          "G2",
+          "U2"
+        ],
+        "tick": 3503,
+        "sense_radius": 55,
+        "sensor_mode": "simulator_local_range",
+        "objects": []
+      },
+      {
+        "schema": "iot-local-observation-v1",
+        "query_id": "Q-c71219f0002b",
+        "agent_id": "U2",
+        "kind": "aerial",
+        "active": true,
+        "capabilities": [
+          "search",
+          "verify"
+        ],
+        "position": [
+          150.062,
+          163.5106
+        ],
+        "energy": 100.0,
+        "neighbors": [
+          "G1",
+          "G2",
+          "U1"
+        ],
+        "tick": 3503,
+        "sense_radius": 55,
+        "sensor_mode": "simulator_local_range",
+        "objects": []
+      }
+    ],
+    "age_ms": 90.47,
+    "scope": "device_local_observations_not_global_ground_truth"
+  },
+  "discovery_query_captured": true,
+  "task": {
+    "id": "MISSION-34c305e64c3a",
+    "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+    "coordinator": "G1",
+    "status": "submitted",
+    "mission": {
+      "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+      "planner_mode": "xingchen_live",
+      "model": "local-kimi-code-cli",
+      "initial_action": "search",
+      "chain": [
+        "verify",
+        "rescue"
+      ],
+      "candidate_strategies": [
+        "nearest",
+        "type_fit",
+        "energy",
+        "balanced"
+      ],
+      "rationale": "先并行搜索目标区域，发现人员后复核位置，再由地面Agent实施救援并实时反馈进度。"
+    },
+    "created_at": 1794498786.29387
+  },
+  "progress_history": [
+    {
+      "id": "MISSION-34c305e64c3a",
+      "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+      "coordinator": "G1",
+      "status": "working",
+      "mission": {
+        "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+        "planner_mode": "xingchen_live",
+        "model": "local-kimi-code-cli",
+        "initial_action": "search",
+        "chain": [
+          "verify",
+          "rescue"
+        ],
+        "candidate_strategies": [
+          "nearest",
+          "type_fit",
+          "energy",
+          "balanced"
+        ],
+        "rationale": "先并行搜索目标区域，发现人员后复核位置，再由地面Agent实施救援并实时反馈进度。"
+      },
+      "created_at": 1794498786.29387,
+      "task_records": [
+        {
+          "id": "SEARCH_WEST",
+          "action": "search",
+          "target": [
+            80,
+            100
+          ],
+          "waypoints": [
+            [
+              65,
+              70
+            ],
+            [
+              75,
+              115
+            ]
+          ],
+          "depends_on": [],
+          "status": "pending",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1
+        },
+        {
+          "id": "SEARCH_EAST",
+          "action": "search",
+          "target": [
+            125,
+            75
+          ],
+          "waypoints": [
+            [
+              125,
+              75
+            ]
+          ],
+          "depends_on": [],
+          "status": "pending",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1
+        }
+      ],
+      "progress": {
+        "completed": 0,
+        "total": 2
+      },
+      "environment_tick": 3504
+    },
+    {
+      "id": "MISSION-34c305e64c3a",
+      "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+      "coordinator": "G1",
+      "status": "working",
+      "mission": {
+        "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+        "planner_mode": "xingchen_live",
+        "model": "local-kimi-code-cli",
+        "initial_action": "search",
+        "chain": [
+          "verify",
+          "rescue"
+        ],
+        "candidate_strategies": [
+          "nearest",
+          "type_fit",
+          "energy",
+          "balanced"
+        ],
+        "rationale": "先并行搜索目标区域，发现人员后复核位置，再由地面Agent实施救援并实时反馈进度。"
+      },
+      "created_at": 1794498786.29387,
+      "task_records": [
+        {
+          "id": "SEARCH_WEST",
+          "action": "search",
+          "target": [
+            80,
+            100
+          ],
+          "waypoints": [
+            [
+              65,
+              70
+            ],
+            [
+              75,
+              115
+            ]
+          ],
+          "depends_on": [],
+          "status": "region_assigned",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1"
+        },
+        {
+          "id": "SEARCH_EAST",
+          "action": "search",
+          "target": [
+            125,
+            75
+          ],
+          "waypoints": [
+            [
+              125,
+              75
+            ]
+          ],
+          "depends_on": [],
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1",
+          "completed_tick": 3528,
+          "completion_agent": "G2"
+        }
+      ],
+      "progress": {
+        "completed": 1,
+        "total": 2
+      },
+      "environment_tick": 3528
+    },
+    {
+      "id": "MISSION-34c305e64c3a",
+      "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+      "coordinator": "G1",
+      "status": "working",
+      "mission": {
+        "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+        "planner_mode": "xingchen_live",
+        "model": "local-kimi-code-cli",
+        "initial_action": "search",
+        "chain": [
+          "verify",
+          "rescue"
+        ],
+        "candidate_strategies": [
+          "nearest",
+          "type_fit",
+          "energy",
+          "balanced"
+        ],
+        "rationale": "先并行搜索目标区域，发现人员后复核位置，再由地面Agent实施救援并实时反馈进度。"
+      },
+      "created_at": 1794498786.29387,
+      "task_records": [
+        {
+          "id": "SEARCH_WEST",
+          "action": "search",
+          "target": [
+            80,
+            100
+          ],
+          "waypoints": [
+            [
+              65,
+              70
+            ],
+            [
+              75,
+              115
+            ]
+          ],
+          "depends_on": [],
+          "status": "region_assigned",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1"
+        },
+        {
+          "id": "SEARCH_EAST",
+          "action": "search",
+          "target": [
+            125,
+            75
+          ],
+          "waypoints": [
+            [
+              125,
+              75
+            ]
+          ],
+          "depends_on": [],
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1",
+          "completed_tick": 3528,
+          "completion_agent": "G2"
+        },
+        {
+          "id": "verify-P1",
+          "action": "verify",
+          "target": [
+            99.9999972184499,
+            74.99990463256836
+          ],
+          "object_id": "P1",
+          "depends_on": [],
+          "priority": 3,
+          "team_size": 1,
+          "status": "pending",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3547
+        }
+      ],
+      "progress": {
+        "completed": 1,
+        "total": 3
+      },
+      "environment_tick": 3548
+    },
+    {
+      "id": "MISSION-34c305e64c3a",
+      "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+      "coordinator": "G1",
+      "status": "working",
+      "mission": {
+        "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+        "planner_mode": "xingchen_live",
+        "model": "local-kimi-code-cli",
+        "initial_action": "search",
+        "chain": [
+          "verify",
+          "rescue"
+        ],
+        "candidate_strategies": [
+          "nearest",
+          "type_fit",
+          "energy",
+          "balanced"
+        ],
+        "rationale": "先并行搜索目标区域，发现人员后复核位置，再由地面Agent实施救援并实时反馈进度。"
+      },
+      "created_at": 1794498786.29387,
+      "task_records": [
+        {
+          "id": "SEARCH_WEST",
+          "action": "search",
+          "target": [
+            80,
+            100
+          ],
+          "waypoints": [
+            [
+              65,
+              70
+            ],
+            [
+              75,
+              115
+            ]
+          ],
+          "depends_on": [],
+          "status": "region_assigned",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1"
+        },
+        {
+          "id": "SEARCH_EAST",
+          "action": "search",
+          "target": [
+            125,
+            75
+          ],
+          "waypoints": [
+            [
+              125,
+              75
+            ]
+          ],
+          "depends_on": [],
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1",
+          "completed_tick": 3528,
+          "completion_agent": "G2"
+        },
+        {
+          "id": "verify-P1",
+          "action": "verify",
+          "target": [
+            99.9999972184499,
+            74.99990463256836
+          ],
+          "object_id": "P1",
+          "depends_on": [],
+          "priority": 3,
+          "team_size": 1,
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3547,
+          "region_id": "G1",
+          "completed_tick": 3552,
+          "completion_agent": "G2"
+        },
+        {
+          "id": "rescue-P1",
+          "action": "rescue",
+          "target": [
+            99.9999972184499,
+            74.99990463256836
+          ],
+          "object_id": "P1",
+          "depends_on": [
+            "verify-P1"
+          ],
+          "priority": 3,
+          "team_size": 1,
+          "status": "pending",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3552
+        }
+      ],
+      "progress": {
+        "completed": 2,
+        "total": 4
+      },
+      "environment_tick": 3553
+    },
+    {
+      "id": "MISSION-34c305e64c3a",
+      "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+      "coordinator": "G1",
+      "status": "working",
+      "mission": {
+        "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+        "planner_mode": "xingchen_live",
+        "model": "local-kimi-code-cli",
+        "initial_action": "search",
+        "chain": [
+          "verify",
+          "rescue"
+        ],
+        "candidate_strategies": [
+          "nearest",
+          "type_fit",
+          "energy",
+          "balanced"
+        ],
+        "rationale": "先并行搜索目标区域，发现人员后复核位置，再由地面Agent实施救援并实时反馈进度。"
+      },
+      "created_at": 1794498786.29387,
+      "task_records": [
+        {
+          "id": "SEARCH_WEST",
+          "action": "search",
+          "target": [
+            80,
+            100
+          ],
+          "waypoints": [
+            [
+              65,
+              70
+            ],
+            [
+              75,
+              115
+            ]
+          ],
+          "depends_on": [],
+          "status": "region_assigned",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1"
+        },
+        {
+          "id": "SEARCH_EAST",
+          "action": "search",
+          "target": [
+            125,
+            75
+          ],
+          "waypoints": [
+            [
+              125,
+              75
+            ]
+          ],
+          "depends_on": [],
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1",
+          "completed_tick": 3528,
+          "completion_agent": "G2"
+        },
+        {
+          "id": "verify-P1",
+          "action": "verify",
+          "target": [
+            99.9999972184499,
+            74.99990463256836
+          ],
+          "object_id": "P1",
+          "depends_on": [],
+          "priority": 3,
+          "team_size": 1,
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3547,
+          "region_id": "G1",
+          "completed_tick": 3552,
+          "completion_agent": "G2"
+        },
+        {
+          "id": "rescue-P1",
+          "action": "rescue",
+          "target": [
+            99.9999972184499,
+            74.99990463256836
+          ],
+          "object_id": "P1",
+          "depends_on": [
+            "verify-P1"
+          ],
+          "priority": 3,
+          "team_size": 1,
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3552,
+          "region_id": "G1",
+          "completed_tick": 3563,
+          "completion_agent": "G2"
+        }
+      ],
+      "progress": {
+        "completed": 3,
+        "total": 4
+      },
+      "environment_tick": 3564
+    },
+    {
+      "id": "MISSION-34c305e64c3a",
+      "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+      "coordinator": "G1",
+      "status": "completed",
+      "mission": {
+        "goal": "重新开始单街区演练，搜索并救援人员，实时反馈任务进度。",
+        "planner_mode": "xingchen_live",
+        "model": "local-kimi-code-cli",
+        "initial_action": "search",
+        "chain": [
+          "verify",
+          "rescue"
+        ],
+        "candidate_strategies": [
+          "nearest",
+          "type_fit",
+          "energy",
+          "balanced"
+        ],
+        "rationale": "先并行搜索目标区域，发现人员后复核位置，再由地面Agent实施救援并实时反馈进度。"
+      },
+      "created_at": 1794498786.29387,
+      "task_records": [
+        {
+          "id": "SEARCH_WEST",
+          "action": "search",
+          "target": [
+            80,
+            100
+          ],
+          "waypoints": [
+            [
+              65,
+              70
+            ],
+            [
+              75,
+              115
+            ]
+          ],
+          "depends_on": [],
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1",
+          "completed_tick": 3575,
+          "completion_agent": "U1"
+        },
+        {
+          "id": "SEARCH_EAST",
+          "action": "search",
+          "target": [
+            125,
+            75
+          ],
+          "waypoints": [
+            [
+              125,
+              75
+            ]
+          ],
+          "depends_on": [],
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3504,
+          "priority": 1,
+          "team_size": 1,
+          "region_id": "G1",
+          "completed_tick": 3528,
+          "completion_agent": "G2"
+        },
+        {
+          "id": "verify-P1",
+          "action": "verify",
+          "target": [
+            99.9999972184499,
+            74.99990463256836
+          ],
+          "object_id": "P1",
+          "depends_on": [],
+          "priority": 3,
+          "team_size": 1,
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3547,
+          "region_id": "G1",
+          "completed_tick": 3552,
+          "completion_agent": "G2"
+        },
+        {
+          "id": "rescue-P1",
+          "action": "rescue",
+          "target": [
+            99.9999972184499,
+            74.99990463256836
+          ],
+          "object_id": "P1",
+          "depends_on": [
+            "verify-P1"
+          ],
+          "priority": 3,
+          "team_size": 1,
+          "status": "completed",
+          "version": 1,
+          "assigned_agents": [],
+          "created_tick": 3552,
+          "region_id": "G1",
+          "completed_tick": 3563,
+          "completion_agent": "G2"
+        }
+      ],
+      "progress": {
+        "completed": 4,
+        "total": 4
+      },
+      "environment_tick": 3575
+    }
+  ],
+  "a2a_final_task": {
+    "id": "MISSION-34c305e64c3a",
+    "contextId": "closed-loop-v3",
+    "status": {
+      "state": "TASK_STATE_COMPLETED",
+      "timestamp": "2026-11-12T15:55:23.399949Z"
+    },
+    "history": [],
+    "artifacts": [],
+    "progress": {
+      "completed": 4,
+      "total": 4
+    },
+    "task_records": [
+      {
+        "id": "SEARCH_WEST",
+        "action": "search",
+        "target": [
+          80,
+          100
+        ],
+        "waypoints": [
+          [
+            65,
+            70
+          ],
+          [
+            75,
+            115
+          ]
+        ],
+        "depends_on": [],
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [],
+        "created_tick": 3504,
+        "priority": 1,
+        "team_size": 1,
+        "region_id": "G1",
+        "completed_tick": 3575,
+        "completion_agent": "U1"
+      },
+      {
+        "id": "SEARCH_EAST",
+        "action": "search",
+        "target": [
+          125,
+          75
+        ],
+        "waypoints": [
+          [
+            125,
+            75
+          ]
+        ],
+        "depends_on": [],
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [],
+        "created_tick": 3504,
+        "priority": 1,
+        "team_size": 1,
+        "region_id": "G1",
+        "completed_tick": 3528,
+        "completion_agent": "G2"
+      },
+      {
+        "id": "verify-P1",
+        "action": "verify",
+        "target": [
+          99.9999972184499,
+          74.99990463256836
+        ],
+        "object_id": "P1",
+        "depends_on": [],
+        "priority": 3,
+        "team_size": 1,
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [],
+        "created_tick": 3547,
+        "region_id": "G1",
+        "completed_tick": 3552,
+        "completion_agent": "G2"
+      },
+      {
+        "id": "rescue-P1",
+        "action": "rescue",
+        "target": [
+          99.9999972184499,
+          74.99990463256836
+        ],
+        "object_id": "P1",
+        "depends_on": [
+          "verify-P1"
+        ],
+        "priority": 3,
+        "team_size": 1,
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [],
+        "created_tick": 3552,
+        "region_id": "G1",
+        "completed_tick": 3563,
+        "completion_agent": "G2"
+      }
+    ]
+  }
+}

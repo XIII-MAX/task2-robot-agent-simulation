@@ -1,0 +1,12 @@
+{"event":"initialized","tick":0,"scenario":"iot_block_search","condition":"nominal","objects":["P1"],"wall_time":1794496550.1508296}
+{"event":"environment_task_completed","tick":46,"task_id":"SEARCH_EAST","action":"search","agent_id":"G2","object_id":null,"team_size":1,"participants":["G2"],"wall_time":1794496618.30899}
+{"event":"environment_task_completed","tick":71,"task_id":"verify-P1","action":"verify","agent_id":"G2","object_id":"P1","team_size":1,"participants":["G2"],"wall_time":1794496657.7077317}
+{"event":"environment_task_completed","tick":73,"task_id":"SEARCH_WEST","action":"search","agent_id":"U1","object_id":null,"team_size":1,"participants":["U1"],"wall_time":1794496658.7003772}
+{"event":"environment_task_completed","tick":83,"task_id":"rescue-P1","action":"rescue","agent_id":"G2","object_id":"P1","team_size":1,"participants":["G2"],"wall_time":1794496702.8548334}
+{"event":"environment_task_completed","tick":86,"task_id":"SEARCH_WEST","action":"search","agent_id":"U1","object_id":null,"team_size":1,"participants":["U1"],"wall_time":1794496703.846363}
+{"event":"episode_reset","tick":123,"wall_time":1794497538.5691197}
+{"event":"environment_task_completed","tick":148,"task_id":"SEARCH_EAST","action":"search","agent_id":"G2","object_id":null,"team_size":1,"participants":["G2"],"wall_time":1794497590.8365402}
+{"event":"environment_task_completed","tick":172,"task_id":"verify-P1","action":"verify","agent_id":"G2","object_id":"P1","team_size":1,"participants":["G2"],"wall_time":1794497630.5820277}
+{"event":"environment_task_completed","tick":183,"task_id":"SEARCH_WEST","action":"search","agent_id":"U1","object_id":null,"team_size":1,"participants":["U1"],"wall_time":1794497660.5456023}
+{"event":"environment_task_completed","tick":184,"task_id":"rescue-P1","action":"rescue","agent_id":"G2","object_id":"P1","team_size":1,"participants":["G2"],"wall_time":1794497660.7704115}
+{"event":"environment_task_completed","tick":196,"task_id":"SEARCH_WEST","action":"search","agent_id":"U1","object_id":null,"team_size":1,"participants":["U1"],"wall_time":1794497665.5329475}

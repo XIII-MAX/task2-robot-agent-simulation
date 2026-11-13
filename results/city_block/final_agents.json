@@ -1,0 +1,631 @@
+{
+  "G1": {
+    "agent_id": "G1",
+    "tick": 86,
+    "agent": {
+      "id": "G1",
+      "kind": "ground",
+      "x": 50.0004,
+      "y": 74.8622,
+      "energy": 100.0,
+      "active": true,
+      "last_distance": 0.0,
+      "last_blocked": false,
+      "last_action": "idle",
+      "capabilities": [
+        "search",
+        "verify",
+        "rescue"
+      ]
+    },
+    "role_level": 3,
+    "team_leader": "G1",
+    "region_leader": "G1",
+    "global_leader": "G1",
+    "team_members": [
+      "G1",
+      "G2",
+      "U1",
+      "U2"
+    ],
+    "region_teams": [
+      "G1"
+    ],
+    "neighbors": [
+      "G2",
+      "U1",
+      "U2"
+    ],
+    "current_task": null,
+    "pending_tasks": [
+      {
+        "id": "SEARCH_EAST",
+        "action": "search",
+        "target": [
+          125,
+          75
+        ],
+        "waypoints": [
+          [
+            125,
+            75
+          ]
+        ],
+        "depends_on": [],
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [
+          "G2"
+        ],
+        "created_tick": 11,
+        "priority": 1,
+        "team_size": 1,
+        "region_id": "G1",
+        "offered_tick": 20,
+        "offered_wall_time": 1794496602.3152738,
+        "assigned_tick": 21,
+        "completed_tick": 46
+      },
+      {
+        "id": "SEARCH_WEST",
+        "action": "search",
+        "target": [
+          80,
+          100
+        ],
+        "waypoints": [
+          [
+            65,
+            70
+          ],
+          [
+            75,
+            115
+          ]
+        ],
+        "depends_on": [],
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [
+          "U1"
+        ],
+        "created_tick": 11,
+        "priority": 1,
+        "team_size": 1,
+        "region_id": "G1",
+        "offered_tick": 20,
+        "offered_wall_time": 1794496595.165395,
+        "assigned_tick": 21,
+        "completed_tick": 86
+      },
+      {
+        "id": "verify-P1",
+        "action": "verify",
+        "target": [
+          99.9999972184499,
+          74.99990463256836
+        ],
+        "object_id": "P1",
+        "depends_on": [],
+        "priority": 3,
+        "team_size": 1,
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [
+          "G2"
+        ],
+        "created_tick": 57,
+        "region_id": "G1",
+        "offered_tick": 60,
+        "offered_wall_time": 1794496647.2661037,
+        "assigned_tick": 61,
+        "completed_tick": 71
+      },
+      {
+        "id": "rescue-P1",
+        "action": "rescue",
+        "target": [
+          99.9999972184499,
+          74.99990463256836
+        ],
+        "object_id": "P1",
+        "depends_on": [
+          "verify-P1"
+        ],
+        "priority": 3,
+        "team_size": 1,
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [
+          "G2"
+        ],
+        "created_tick": 71,
+        "region_id": "G1",
+        "offered_tick": 80,
+        "offered_wall_time": 1794496694.5983882,
+        "assigned_tick": 81,
+        "completed_tick": 83
+      }
+    ],
+    "task_records": [
+      {
+        "id": "SEARCH_WEST",
+        "action": "search",
+        "target": [
+          80,
+          100
+        ],
+        "waypoints": [
+          [
+            65,
+            70
+          ],
+          [
+            75,
+            115
+          ]
+        ],
+        "depends_on": [],
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [],
+        "created_tick": 11,
+        "priority": 1,
+        "team_size": 1,
+        "region_id": "G1",
+        "completed_tick": 86,
+        "completion_agent": "U1"
+      },
+      {
+        "id": "SEARCH_EAST",
+        "action": "search",
+        "target": [
+          125,
+          75
+        ],
+        "waypoints": [
+          [
+            125,
+            75
+          ]
+        ],
+        "depends_on": [],
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [],
+        "created_tick": 11,
+        "priority": 1,
+        "team_size": 1,
+        "region_id": "G1",
+        "completed_tick": 46,
+        "completion_agent": "G2"
+      },
+      {
+        "id": "verify-P1",
+        "action": "verify",
+        "target": [
+          99.9999972184499,
+          74.99990463256836
+        ],
+        "object_id": "P1",
+        "depends_on": [],
+        "priority": 3,
+        "team_size": 1,
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [],
+        "created_tick": 57,
+        "region_id": "G1",
+        "completed_tick": 71,
+        "completion_agent": "G2"
+      },
+      {
+        "id": "rescue-P1",
+        "action": "rescue",
+        "target": [
+          99.9999972184499,
+          74.99990463256836
+        ],
+        "object_id": "P1",
+        "depends_on": [
+          "verify-P1"
+        ],
+        "priority": 3,
+        "team_size": 1,
+        "status": "completed",
+        "version": 1,
+        "assigned_agents": [],
+        "created_tick": 71,
+        "region_id": "G1",
+        "completed_tick": 83,
+        "completion_agent": "G2"
+      }
+    ],
+    "mission": {
+      "goal": "搜索两个局部街区，复核人员位置并组织地面救援，实时反馈结果。",
+      "planner_mode": "xingchen_live",
+      "model": "local-kimi-code-cli",
+      "initial_action": "search",
+      "chain": [
+        "verify",
+        "rescue"
+      ],
+      "candidate_strategies": [
+        "balanced",
+        "type_fit",
+        "nearest",
+        "energy"
+      ],
+      "rationale": "先搜索两个街区，复核人员位置后由地面Agent救援，并实时反馈结果。"
+    },
+    "known_objects": [],
+    "llm_calls": 10,
+    "llm_successes": 10,
+    "model_scopes": {
+      "device": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "team": {
+        "simulations": 3,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "region": {
+        "simulations": 3,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "global": {
+        "simulations": 3,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      }
+    }
+  },
+  "G2": {
+    "agent_id": "G2",
+    "tick": 86,
+    "agent": {
+      "id": "G2",
+      "kind": "ground",
+      "x": 95.1261,
+      "y": 74.987,
+      "energy": 99.8905,
+      "active": true,
+      "last_distance": 1.2742,
+      "last_blocked": false,
+      "last_action": "rescue",
+      "capabilities": [
+        "search",
+        "verify",
+        "rescue"
+      ]
+    },
+    "role_level": 0,
+    "team_leader": "G1",
+    "region_leader": null,
+    "global_leader": "G1",
+    "team_members": [],
+    "region_teams": [],
+    "neighbors": [
+      "G1",
+      "U1",
+      "U2"
+    ],
+    "current_task": null,
+    "pending_tasks": [],
+    "task_records": [],
+    "mission": {
+      "goal": "搜索两个局部街区，复核人员位置并组织地面救援，实时反馈结果。",
+      "planner_mode": "xingchen_live",
+      "model": "local-kimi-code-cli",
+      "initial_action": "search",
+      "chain": [
+        "verify",
+        "rescue"
+      ],
+      "candidate_strategies": [
+        "balanced",
+        "type_fit",
+        "nearest",
+        "energy"
+      ],
+      "rationale": "先搜索两个街区，复核人员位置后由地面Agent救援，并实时反馈结果。"
+    },
+    "known_objects": [
+      {
+        "id": "P1",
+        "label": "人员",
+        "x": 99.9999972184499,
+        "y": 74.99990463256836,
+        "completed_actions": [
+          "verify"
+        ],
+        "completed": false
+      }
+    ],
+    "llm_calls": 3,
+    "llm_successes": 3,
+    "model_scopes": {
+      "device": {
+        "simulations": 3,
+        "model_version": 52,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 2,
+          "aerial": 12.0
+        }
+      },
+      "team": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "region": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "global": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      }
+    }
+  },
+  "U1": {
+    "agent_id": "U1",
+    "tick": 86,
+    "agent": {
+      "id": "U1",
+      "kind": "aerial",
+      "x": 68.8467,
+      "y": 100.2813,
+      "energy": 99.1611,
+      "active": true,
+      "last_distance": 1.4958,
+      "last_blocked": false,
+      "last_action": "move",
+      "capabilities": [
+        "search",
+        "verify"
+      ]
+    },
+    "role_level": 0,
+    "team_leader": "G1",
+    "region_leader": null,
+    "global_leader": "G1",
+    "team_members": [],
+    "region_teams": [],
+    "neighbors": [
+      "G1",
+      "G2",
+      "U2"
+    ],
+    "current_task": null,
+    "pending_tasks": [],
+    "task_records": [],
+    "mission": {
+      "goal": "搜索两个局部街区，复核人员位置并组织地面救援，实时反馈结果。",
+      "planner_mode": "xingchen_live",
+      "model": "local-kimi-code-cli",
+      "initial_action": "search",
+      "chain": [
+        "verify",
+        "rescue"
+      ],
+      "candidate_strategies": [
+        "balanced",
+        "type_fit",
+        "nearest",
+        "energy"
+      ],
+      "rationale": "先搜索两个街区，复核人员位置后由地面Agent救援，并实时反馈结果。"
+    },
+    "known_objects": [
+      {
+        "id": "P1",
+        "label": "人员",
+        "x": 99.9999972184499,
+        "y": 74.99990463256836,
+        "completed_actions": [
+          "verify"
+        ],
+        "completed": false
+      }
+    ],
+    "llm_calls": 1,
+    "llm_successes": 1,
+    "model_scopes": {
+      "device": {
+        "simulations": 1,
+        "model_version": 66,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 2
+        }
+      },
+      "team": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "region": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "global": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      }
+    }
+  },
+  "U2": {
+    "agent_id": "U2",
+    "tick": 86,
+    "agent": {
+      "id": "U2",
+      "kind": "aerial",
+      "x": 150.062,
+      "y": 163.5106,
+      "energy": 100.0,
+      "active": true,
+      "last_distance": 0.0,
+      "last_blocked": false,
+      "last_action": "idle",
+      "capabilities": [
+        "search",
+        "verify"
+      ]
+    },
+    "role_level": 0,
+    "team_leader": "G1",
+    "region_leader": null,
+    "global_leader": "G1",
+    "team_members": [],
+    "region_teams": [],
+    "neighbors": [
+      "G1",
+      "G2",
+      "U1"
+    ],
+    "current_task": null,
+    "pending_tasks": [],
+    "task_records": [],
+    "mission": {
+      "goal": "搜索两个局部街区，复核人员位置并组织地面救援，实时反馈结果。",
+      "planner_mode": "xingchen_live",
+      "model": "local-kimi-code-cli",
+      "initial_action": "search",
+      "chain": [
+        "verify",
+        "rescue"
+      ],
+      "candidate_strategies": [
+        "balanced",
+        "type_fit",
+        "nearest",
+        "energy"
+      ],
+      "rationale": "先搜索两个街区，复核人员位置后由地面Agent救援，并实时反馈结果。"
+    },
+    "known_objects": [],
+    "llm_calls": 0,
+    "llm_successes": 0,
+    "model_scopes": {
+      "device": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "team": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "region": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      },
+      "global": {
+        "simulations": 0,
+        "model_version": 1,
+        "state_version": 86,
+        "model_id": "assumed_future_model_v1",
+        "model_type": "explicit_assumption_not_trained",
+        "speed": {
+          "ground": 7.0,
+          "aerial": 12.0
+        }
+      }
+    }
+  }
+}

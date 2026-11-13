@@ -1,0 +1,56 @@
+{
+  "map": "Carla/Maps/Town10HD_Opt",
+  "road_bounds": [
+    -114.58869934082031,
+    -68.69316864013672,
+    109.9569091796875,
+    140.9755401611328
+  ],
+  "effective_grid_side_m": 120.0,
+  "ground_control": "carla_vehicle_pure_pursuit_road_paths",
+  "aerial_control": "kinematic_camera_agent_no_rotor_dynamics",
+  "coordinate_transform": {
+    "center": [
+      -2.2937676906585693,
+      28.177661895751953
+    ],
+    "scale": 0.6
+  },
+  "actors": [
+    {
+      "role": "simulated_person",
+      "actor_id": 24,
+      "type_id": "walker.pedestrian.0001",
+      "grid_position": [
+        99.9999972184499,
+        74.99990463256836
+      ]
+    },
+    {
+      "role": "ground_agent",
+      "agent_id": "G1",
+      "actor_id": 25,
+      "type_id": "vehicle.tesla.model3"
+    },
+    {
+      "role": "ground_agent",
+      "agent_id": "G2",
+      "actor_id": 26,
+      "type_id": "vehicle.tesla.model3"
+    },
+    {
+      "role": "aerial_agent",
+      "agent_id": "U1",
+      "actor_id": 27,
+      "type_id": "sensor.camera.rgb",
+      "motion_model": "kinematic_camera_no_rotor_dynamics"
+    },
+    {
+      "role": "aerial_agent",
+      "agent_id": "U2",
+      "actor_id": 28,
+      "type_id": "sensor.camera.rgb",
+      "motion_model": "kinematic_camera_no_rotor_dynamics"
+    }
+  ]
+}

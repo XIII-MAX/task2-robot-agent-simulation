@@ -1,0 +1,5 @@
+﻿task_id,action,status,assigned_region,completion_agent,created_tick,completed_tick,depends_on
+SEARCH_WEST,search,completed,G1,U1,11,86,
+SEARCH_EAST,search,completed,G1,G2,11,46,
+verify-P1,verify,completed,G1,G2,57,71,
+rescue-P1,rescue,completed,G1,G2,71,83,verify-P1

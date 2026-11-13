@@ -1,0 +1,9 @@
+{
+  "video": "visualizations/iot_fabric/智联网协同交互实战演示.mp4",
+  "frames": 90,
+  "fps": 2,
+  "completed": true,
+  "duration_seconds": 45.0,
+  "query_result": "查询完成：2 个设备匹配，4 个设备应答。U1：空中 · search/verify · 位置 (64,89) · 发现 P1U2：空中 · search/verify · 位置 (150,164)",
+  "source": "real_browser_interaction_live_agents_and_sensors"
+}

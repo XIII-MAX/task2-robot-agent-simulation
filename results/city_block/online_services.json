@@ -1,0 +1,9 @@
+{
+  "processes": {
+    "driver": 3191428,
+    "web": 3191429
+  },
+  "web_port": 18600,
+  "url": "http://127.0.0.1:18600",
+  "config": "/home/dataset-assist-0/world-model-orchestration/results/iot_fabric/city_block_full_v18/live_config.json"
+}

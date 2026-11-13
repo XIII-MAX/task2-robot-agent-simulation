@@ -1,0 +1,2 @@
+﻿scenario,agents,objects_completed,tasks_completed,ticks,real_model_decisions,query_devices,discovery_devices,all_checks_passed
+single_block_search_rescue,4,1,4,86,28,4,1,True
