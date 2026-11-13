@@ -1,0 +1,6 @@
+{
+  "note": "Select a model ID available in your account. Keys remain in environment variables.",
+  "deepseek": {"provider":"deepseek","mode":"live","model":"YOUR_MODEL_ID","base_url":"https://api.deepseek.com","api_key_env":"DEEPSEEK_API_KEY"},
+  "kimi": {"provider":"kimi","mode":"live","model":"YOUR_MODEL_ID","base_url":"https://api.moonshot.ai/v1","api_key_env":"MOONSHOT_API_KEY"},
+  "agents": {"G1":"deepseek","G2":"kimi","U1":"deepseek","U2":"kimi"}
+}

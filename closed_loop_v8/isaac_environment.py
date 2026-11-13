@@ -1,0 +1,115 @@
+"""MCP-style skill and A2A message boundaries for the physical environment.
+
+Methods execute on the simulation main thread. The optional loopback HTTP
+server queues requests; a worker never invokes an Isaac API directly.
+"""
+import copy
+import json
+import math
+import queue
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from .agent import TOOLS
+
+
+class IsaacEnvironment:
+    def __init__(self,gateway,sensor_radius):
+        self.gateway=gateway;self.sensor_radius=sensor_radius
+        self.inboxes={a:[] for a in gateway.epochs};self.seen=set();self.queue=queue.Queue(maxsize=64)
+        self.server=None;self.stop_requested=False
+
+    def sense(self,actor):
+        state=self.gateway.physics.state(actor)
+        radius=self.sensor_radius[state['kind']]
+        objects=[copy.deepcopy(o) for o in self.gateway.objects.values()
+                 if math.dist(state['position'][:2],o['position'][:2])<=radius]
+        return {'self':state,'objects':objects,'sensor_mode':'structured_local_range','sim_time':self.gateway.now}
+
+    def rpc(self,actor,method,params):
+        if actor not in self.gateway.epochs:raise ValueError('unknown robot actor')
+        if method in ('initialize','server/discover'):
+            return {'serverInfo':{'name':'physical-robot-skills','version':'8.0'},'capabilities':{'tools':{}},'protocolVersion':'2025-11-25'}
+        if method=='tools/list':
+            tools=[{'name':x['function']['name'],'description':x['function']['description'],
+                    'inputSchema':x['function']['parameters']} for x in TOOLS if x['function']['name']!='communicate']
+            tools.extend([{'name':'scene_sense','description':'Local observations only','inputSchema':{'type':'object'}},
+                          {'name':'scene_move','description':'Asynchronous physical navigation','inputSchema':{'type':'object'}},
+                          {'name':'scene_action_status','description':'Read an owned action','inputSchema':{'type':'object'}}])
+            return {'tools':tools}
+        if method!='tools/call':raise ValueError('unsupported method')
+        args=copy.deepcopy(params.get('arguments',{}));name=params.get('name')
+        if args.pop('agent_id',actor)!=actor:result={'status':'rejected','reason':'identity_denied'}
+        elif name in ('scene_sense','observe'):result=self.sense(actor)
+        elif name=='scene_action_status':result=self.gateway.get(actor,args.get('action_id'))
+        else:
+            name={'scene_move':'navigate','scene_stop':'stop','scene_execute':'verify'}.get(name,name)
+            action_id=args.pop('action_id',actor+'-'+uuid.uuid4().hex)
+            epoch=args.pop('epoch',self.gateway.epochs[actor])
+            result=self.gateway.submit(actor,{'agent_id':actor,'action_id':action_id,'epoch':epoch,
+                                             'skill':name,'args':args})
+        return {'content':[{'type':'text','text':json.dumps(result)}],'structuredContent':result,
+                'isError':result.get('status') in ('rejected','failed')}
+
+    def send_message(self,actor,message):
+        if actor!=message.get('source') or actor not in self.gateway.epochs:raise ValueError('message identity denied')
+        destination=message.get('destination')
+        if destination not in self.inboxes or destination==actor:raise ValueError('invalid recipient')
+        if math.dist(self.gateway.physics.state(actor)['position'][:2],self.gateway.physics.state(destination)['position'][:2])>12:
+            raise ValueError('not a current neighbor')
+        key=(actor,message['messageId'],destination)
+        if key in self.seen:return {'duplicate':True}
+        if len(self.seen)>8192:self.seen.clear()
+        self.seen.add(key);self.inboxes[destination].append(copy.deepcopy(message))
+        self.inboxes[destination]=self.inboxes[destination][-32:]
+        return {'received':True}
+
+    def process_requests(self):
+        for _ in range(16):
+            try:job=self.queue.get_nowait()
+            except queue.Empty:break
+            fn,event,box,deadline=job
+            try:
+                if time.monotonic()>deadline:raise TimeoutError('request expired before execution')
+                box['result']=fn()
+            except Exception as exc:box['error']=str(exc)
+            finally:event.set()
+
+    def serve(self,port=31850):
+        environment=self
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):self.request_main('GET')
+            def do_POST(self):self.request_main('POST')
+            def request_main(self,method):
+                try:
+                    size=int(self.headers.get('Content-Length','0'))
+                    if size>65536:raise ValueError('request too large')
+                    body=json.loads(self.rfile.read(size)) if size else {}
+                    actor=self.headers.get('X-Agent-ID','')
+                    def execute():
+                        if self.path=='/health':return {'ok':True,'mode':'physical','sim_time':environment.gateway.now}
+                        if self.path=='/snapshot' and method=='GET':
+                            return {'agents':{a:environment.gateway.physics.state(a) for a in environment.gateway.epochs},'objects':environment.gateway.objects}
+                        if self.path=='/mcp':
+                            result=environment.rpc(actor,body['method'],body.get('params',{}))
+                            return {'jsonrpc':'2.0','id':body.get('id'),'result':result}
+                        if self.path=='/rpc' and body.get('method')=='SendMessage':
+                            return {'jsonrpc':'2.0','id':body.get('id'),'result':environment.send_message(actor,body['params']['message'])}
+                        if self.path=='/close':environment.stop_requested=True;return {'closed':True}
+                        raise ValueError('unsupported route')
+                    event=threading.Event();box={};deadline=time.monotonic()+10
+                    environment.queue.put_nowait((execute,event,box,deadline))
+                    if not event.wait(10):raise TimeoutError('simulation request timeout')
+                    if 'error' in box:raise ValueError(box['error'])
+                    data=json.dumps(box['result']).encode();self.send_response(200)
+                except Exception as exc:
+                    data=json.dumps({'error':type(exc).__name__,'message':str(exc)}).encode();self.send_response(400)
+                self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(data)
+            def log_message(self,*args):pass
+        self.server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+        threading.Thread(target=self.server.serve_forever,daemon=True).start()
+        return self.server.server_port
+
+    def close(self):
+        if self.server:self.server.shutdown();self.server.server_close()

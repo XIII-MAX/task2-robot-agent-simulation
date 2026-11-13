@@ -1,0 +1,41 @@
+"""Feedback controllers: wheel rates and body-frame force/torque."""
+import math
+import numpy as np
+from .geometry import quaternion_matrix
+
+
+class DifferentialController:
+    def __init__(self,wheel_radius=.24,wheel_base=.5,max_speed=.7,tolerance=.3):
+        if min(wheel_radius,wheel_base,max_speed,tolerance)<=0:raise ValueError('positive controller parameters required')
+        self.radius,self.base,self.speed,self.tolerance=wheel_radius,wheel_base,max_speed,tolerance
+
+    def command(self,position,yaw,target):
+        delta=np.asarray(target,dtype=float)[:2]-np.asarray(position,dtype=float)[:2]
+        distance=float(np.linalg.norm(delta))
+        if not np.isfinite(distance):raise ValueError('invalid target')
+        if distance<=self.tolerance:return 0.,0.
+        error=(math.atan2(delta[1],delta[0])-yaw+math.pi)%(2*math.pi)-math.pi
+        angular=float(np.clip(2.5*error,-1.4,1.4))
+        linear=min(self.speed,distance)*max(0.,math.cos(error)) if abs(error)<.7 else 0.
+        return (linear-angular*self.base/2)/self.radius,(linear+angular*self.base/2)/self.radius
+
+
+class FlightController:
+    def __init__(self,mass=.03):
+        if mass<=0 or not np.isfinite(mass):raise ValueError('positive drone mass required')
+        self.mass=mass
+
+    def command(self,position,orientation,velocity,angular_velocity,target):
+        position,velocity,target=map(lambda x:np.asarray(x,dtype=float),(position,velocity,target))
+        r=quaternion_matrix(orientation)
+        accel=np.clip(2.2*(target-position)-2.8*velocity,[-2.,-2.,-4.],[2.,2.,4.])
+        desired=self.mass*(accel+np.array([0.,0.,9.81]))
+        z=desired/np.linalg.norm(desired)
+        y=np.cross(z,[1.,0.,0.]);y/=np.linalg.norm(y)
+        x=np.cross(y,z);rd=np.column_stack((x,y,z))
+        skew=(rd.T@r-r.T@rd)/2
+        error=np.array([skew[2,1],skew[0,2],skew[1,0]])
+        omega=r.T@np.asarray(angular_velocity,dtype=float)
+        torque=np.clip(-.0015*error-.00018*omega,-.002,.002)
+        thrust=float(np.clip(desired@r[:,2],0,self.mass*9.81*2.5))
+        return np.array([0.,0.,thrust]),torque

@@ -1,0 +1,191 @@
+"""Isaac main-thread physical control and actual rendered RGB.
+
+Robot root poses are only authored at spawn/reset. Wheel joints and body
+wrenches drive every subsequent movement; state is read back from PhysX.
+"""
+from pathlib import Path
+import math
+import os
+import numpy as np
+from .geometry import camera_quaternion, yaw_from_quaternion, quaternion_matrix
+from .controllers import DifferentialController, FlightController
+
+
+class IsaacAdapter:
+    def __init__(self, scenario, output_dir):
+        self.scenario,self.output_dir=scenario,Path(output_dir)
+        self.output_dir.mkdir(parents=True,exist_ok=True)
+        self.dt=1/120;self.frame=0;self.closed=False
+        os.environ.setdefault('ACCEPT_EULA','Y');os.environ.setdefault('OMNI_KIT_ACCEPT_EULA','YES')
+        from isaacsim import SimulationApp
+        self.app=SimulationApp({'headless':True,'width':1280,'height':720,'multi_gpu':False,
+                                'active_gpu':0,'physics_gpu':0,'anti_aliasing':3})
+        from isaacsim.core.api import World
+        from isaacsim.core.prims import SingleArticulation, RigidPrim
+        from isaacsim.core.utils.stage import add_reference_to_stage
+        from isaacsim.sensors.camera import Camera
+        from pxr import UsdGeom,UsdPhysics,UsdLux,UsdShade,Sdf,Gf,PhysxSchema
+        import omni.usd
+        self.world=World(stage_units_in_meters=1.,physics_dt=self.dt,rendering_dt=1/30)
+        self.stage=omni.usd.get_context().get_stage()
+        self.world.scene.add_default_ground_plane(z_position=float(scenario.get('floor_z',0)))
+        if scenario.get('hide_ground'):
+            UsdGeom.Imageable(self.stage.GetPrimAtPath('/World/defaultGroundPlane')).MakeInvisible()
+        dome=UsdLux.DomeLight.Define(self.stage,'/World/Lighting/Sky');dome.CreateIntensityAttr(500)
+        sun=UsdLux.DistantLight.Define(self.stage,'/World/Lighting/Sun');sun.CreateIntensityAttr(1200)
+        UsdGeom.Xformable(sun).AddRotateXYZOp().Set(Gf.Vec3f(-35,-25,-15))
+        self.robots={};self.bodies={};self.controllers={};self.targets={};self.kinds={}
+        self._action_type=__import__('isaacsim.core.utils.types',fromlist=['ArticulationAction']).ArticulationAction
+        scene_path=scenario.get('scene_usd')
+        if scene_path:
+            if not Path(scene_path).is_file():raise FileNotFoundError(scene_path)
+            scene=add_reference_to_stage(scene_path,'/World/Reconstruction')
+            xf=UsdGeom.Xformable(scene);xf.ClearXformOpOrder()
+            xf.AddTranslateOp().Set(Gf.Vec3d(*scenario.get('scene_translation',[0,0,0])))
+            q=scenario.get('scene_orientation',[.70710678,-.70710678,0,0])
+            xf.AddOrientOp().Set(Gf.Quatf(float(q[0]),Gf.Vec3f(*map(float,q[1:]))))
+            xf.AddScaleOp().Set(Gf.Vec3f(float(scenario.get('scene_scale',1))))
+            for child in self.stage.Traverse():
+                if str(child.GetPath()).startswith('/World/Reconstruction/') and child.GetTypeName()=='Volume':
+                    if 'scene_crop_min' in scenario:
+                        child.GetAttribute('omni:nurec:crop:minBounds').Set(Gf.Vec3f(*scenario['scene_crop_min']))
+                        child.GetAttribute('omni:nurec:crop:maxBounds').Set(Gf.Vec3f(*scenario['scene_crop_max']))
+        terrain=scenario.get('terrain_npz')
+        if terrain:
+            from pxr import Vt
+            data=np.load(terrain);mesh=UsdGeom.Mesh.Define(self.stage,'/World/Collision/Terrain')
+            mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(data['vertices']))
+            mesh.CreateFaceVertexCountsAttr([3]*len(data['faces']))
+            mesh.CreateFaceVertexIndicesAttr(data['faces'].ravel().tolist());mesh.CreateSubdivisionSchemeAttr('none')
+            UsdPhysics.CollisionAPI.Apply(mesh.GetPrim());UsdGeom.Imageable(mesh).MakeInvisible()
+        self._materials={}
+        for name,color in [('body',(.065,.12,.17)),('wheel',(.018,.022,.027)),('drone',(.12,.14,.16)),('target',(.92,.18,.14))]:
+            material=UsdShade.Material.Define(self.stage,f'/World/Materials/{name}')
+            shader=UsdShade.Shader.Define(self.stage,f'/World/Materials/{name}/Surface')
+            shader.CreateIdAttr('UsdPreviewSurface');shader.CreateInput('diffuseColor',Sdf.ValueTypeNames.Color3f).Set(color)
+            shader.CreateInput('roughness',Sdf.ValueTypeNames.Float).Set(.48)
+            material.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(),'surface')
+            self._materials[name]=material
+        for index,box in enumerate(scenario.get('collision_boxes',[])):
+            prim=UsdGeom.Cube.Define(self.stage,f'/World/Collision/Box{index}')
+            prim.CreateSizeAttr(1.)
+            xf=UsdGeom.Xformable(prim);xf.AddTranslateOp().Set(Gf.Vec3d(*box['center']));xf.AddScaleOp().Set(Gf.Vec3f(*box['size']))
+            UsdPhysics.CollisionAPI.Apply(prim.GetPrim())
+            if scenario.get('show_collision',False):UsdShade.MaterialBindingAPI.Apply(prim.GetPrim()).Bind(self._materials['wheel'])
+            else:UsdGeom.Imageable(prim).MakeInvisible()
+        root=Path('/home/dataset-assist-0/assets/isaac_robots')
+        starts=scenario.get('starts',{'G1':[-2,0,.27],'U1':[0,0,2]})
+        for agent_id,start in starts.items():
+            kind='ground' if agent_id.startswith('G') else 'aerial'
+            path=f'/World/Robots/{agent_id}'
+            asset=root/('carter/carter_v1.usd' if kind=='ground' else 'crazyflie/cf2x.usd')
+            derived=Path('/home/dataset-assist-0/assets/derived_robot_models/carter/carter_v1.usd')
+            original_materials=kind=='ground' and derived.is_file()
+            if original_materials:asset=derived
+            if not asset.is_file():raise FileNotFoundError(asset)
+            prim=add_reference_to_stage(str(asset),path)
+            robot=self.world.scene.add(SingleArticulation(path,name=agent_id,position=np.array(start,dtype=float)))
+            for child in self.stage.Traverse():
+                if not str(child.GetPath()).startswith(path+'/'):continue
+                if child.IsA(UsdGeom.Mesh):
+                    if not original_materials:
+                        mat='wheel' if 'wheel' in str(child.GetPath()).lower() else ('body' if kind=='ground' else 'drone')
+                        UsdShade.MaterialBindingAPI.Apply(child).Bind(self._materials[mat])
+                if child.HasAPI(UsdPhysics.RigidBodyAPI):
+                    body_api=PhysxSchema.PhysxRigidBodyAPI.Apply(child)
+                    body_api.CreateLinearDampingAttr(.02);body_api.CreateAngularDampingAttr(.02)
+            self.robots[agent_id]=robot;self.kinds[agent_id]=kind
+            self.targets[agent_id]=np.array(start,dtype=float)
+            if kind=='ground':
+                self.controllers[agent_id]=DifferentialController(wheel_radius=.24,wheel_base=.6284,max_speed=.65)
+            else:
+                self.controllers[agent_id]=FlightController(.0282)
+                body=RigidPrim(prim_paths_expr=path+'/body',name=agent_id+'_body')
+                self.world.scene.add(body);self.bodies[agent_id]=body
+        # Visible task marker: semantic verification/arrival, not a fake transported human.
+        self.target_position=np.array(scenario.get('object_position',[0,0,.04]),dtype=float)
+        target=UsdGeom.Cylinder.Define(self.stage,'/World/TaskMarker');target.CreateRadiusAttr(.22);target.CreateHeightAttr(.06)
+        UsdGeom.Xformable(target).AddTranslateOp().Set(Gf.Vec3d(*self.target_position))
+        UsdShade.MaterialBindingAPI.Apply(target.GetPrim()).Bind(self._materials['target'])
+        self.camera=Camera('/World/Cameras/Overview',resolution=tuple(scenario.get('resolution',[1280,720])))
+        self.follow_cameras={a:Camera(f'/World/Cameras/{a}',resolution=(640,360)) for a in self.robots}
+        self.world.reset()
+        # Isaac's accessor multiplies by 10 when authoring USD focalLength.
+        # 1.8 here authors 18mm against the default 20.955mm sensor width.
+        self.camera.initialize();self.camera.set_focal_length(1.8);self.camera.set_clipping_range(.05,500.)
+        for cam in self.follow_cameras.values():
+            cam.initialize();cam.set_focal_length(1.5);cam.set_clipping_range(.01,500.)
+        for a,robot in self.robots.items():
+            if self.kinds[a]=='ground':
+                damping=np.zeros(robot.num_dof)
+                damping[[robot.get_dof_index('left_wheel'),robot.get_dof_index('right_wheel')]]=120.
+                robot.get_articulation_controller().set_gains(kps=np.zeros(robot.num_dof),kds=damping)
+        self.wheels={a:[r.get_dof_index('left_wheel'),r.get_dof_index('right_wheel')]
+                     for a,r in self.robots.items() if self.kinds[a]=='ground'}
+        self._update_cameras()
+        for _ in range(8):self.tick()
+        print('[v8] physical robots ready',list(self.robots),flush=True)
+
+    def state(self,agent_id):
+        robot=self.robots[agent_id]
+        p,q=robot.get_world_pose()
+        velocity=robot.get_linear_velocity();omega=robot.get_angular_velocity()
+        return {'id':agent_id,'kind':self.kinds[agent_id],'position':np.asarray(p).tolist(),
+                'orientation':np.asarray(q).tolist(),'velocity':np.asarray(velocity).tolist(),
+                'angular_velocity':np.asarray(omega).tolist()}
+
+    def position(self,agent_id):return self.state(agent_id)['position'][:2]
+
+    def move(self,agent_id,target):
+        p=np.asarray(target,dtype=float)
+        if p.shape not in ((2,),(3,)) or not np.isfinite(p).all():raise ValueError('invalid target')
+        current=self.state(agent_id)['position']
+        z=current[2] if self.kinds[agent_id]=='ground' else (p[2] if len(p)==3 else self.targets[agent_id][2])
+        self.targets[agent_id]=np.array([p[0],p[1],z])
+
+    def stop(self,agent_id):self.targets[agent_id]=np.array(self.state(agent_id)['position'])
+
+    def _control(self):
+        for a,robot in self.robots.items():
+            s=self.state(a)
+            if self.kinds[a]=='ground':
+                rates=self.controllers[a].command(s['position'],yaw_from_quaternion(s['orientation']),self.targets[a])
+                robot.apply_action(self._action_type(joint_velocities=np.array(rates),joint_indices=np.array(self.wheels[a])))
+            else:
+                force,torque=self.controllers[a].command(s['position'],s['orientation'],s['velocity'],s['angular_velocity'],self.targets[a])
+                self.bodies[a].apply_forces_and_torques_at_pos(forces=force.astype('float32')[None],torques=torque.astype('float32')[None],is_global=False)
+
+    def tick(self):
+        for _ in range(4):
+            self._control();self.world.step(render=False)
+        self._update_cameras();self.world.render();self.frame+=1
+
+    def _update_cameras(self):
+        eye=self.scenario.get('camera_eye',[5,-7,5]);target=self.scenario.get('camera_target',[0,0,.5])
+        self.camera.set_world_pose(position=np.array(eye,dtype=float),orientation=camera_quaternion(eye,target),camera_axes='usd')
+        for a,cam in self.follow_cameras.items():
+            s=self.state(a);p=np.asarray(s['position'])
+            delta=np.array([-1.2,-1.4,2.4]) if self.kinds[a]=='ground' else np.array([.25,-.32,.18])
+            eye=p+delta;target=p+np.array([0,0,.15 if self.kinds[a]=='ground' else .01])
+            cam.set_world_pose(position=eye,orientation=camera_quaternion(eye,target),camera_axes='usd')
+
+    def rgb(self,agent_id=None):
+        camera=self.follow_cameras[agent_id] if agent_id else self.camera
+        rgba=np.asarray(camera.get_rgba())
+        if rgba.ndim!=3 or rgba.shape[2]<3:raise RuntimeError('render not ready')
+        return rgba[:,:,:3].astype(np.uint8)
+
+    def capture(self,path,agent_id=None):
+        from PIL import Image
+        Image.fromarray(self.rgb(agent_id)).save(path)
+        return str(path)
+
+    def reset_episode(self):
+        self.world.reset()
+        self.targets={a:np.array(p,dtype=float) for a,p in self.scenario.get('starts',{'G1':[-2,0,.27],'U1':[0,0,2]}).items()}
+        self.frame=0
+        self._update_cameras()
+        for _ in range(8):self.tick()
+
+    def close(self):
+        if not self.closed:self.closed=True;self.app.close()
