@@ -1,0 +1,138 @@
+{
+  "schema_version": "world-model-orchestration/dag-v1",
+  "scenario_id": "crossfly_yingzhouyuan",
+  "name": "CrossFly 应舟园（开源 3DGS 场景）协作搜救",
+  "description": "使用 ModelScope CrossFly 开源场景的碰撞网格；3DGS 点云/渲染将在视觉层接入。地面为同一局部路段。",
+  "goal": "搜索局部区域，复核人员位置并组织地面救援，实时反馈结果。",
+  "area": [
+    80,
+    80
+  ],
+  "ground_count": 2,
+  "aerial_count": 2,
+  "object_prefix": "P",
+  "object_label": "人员",
+  "object_count": 1,
+  "object_positions": [
+    [
+      0.0,
+      2.0
+    ]
+  ],
+  "starts": [
+    [
+      -10.0,
+      -5.0
+    ],
+    [
+      10.0,
+      -5.0
+    ],
+    [
+      -10.0,
+      10.0
+    ],
+    [
+      10.0,
+      10.0
+    ]
+  ],
+  "sensor_radius": {
+    "ground": 20,
+    "aerial": 28
+  },
+  "communication_radius": {
+    "ground": 90,
+    "aerial": 110
+  },
+  "scene_mesh_ply": "/home/dataset-assist-0/datasets/CrossFly/yingzhouyuan/mesh.ply",
+  "scene_usd": "",
+  "actions": {
+    "search": {
+      "duration": 1,
+      "executors": [
+        "ground",
+        "aerial"
+      ],
+      "preferred_kind": "aerial"
+    },
+    "verify": {
+      "duration": 2,
+      "executors": [
+        "ground",
+        "aerial"
+      ],
+      "preferred_kind": "aerial"
+    },
+    "rescue": {
+      "duration": 3,
+      "executors": [
+        "ground"
+      ],
+      "preferred_kind": "ground"
+    }
+  },
+  "initial_tasks": [
+    {
+      "id": "SEARCH_WEST",
+      "action": "search",
+      "target": [
+        -7.0,
+        0.0
+      ],
+      "waypoints": [
+        [
+          -9.0,
+          -3.0
+        ],
+        [
+          -6.0,
+          3.0
+        ]
+      ]
+    },
+    {
+      "id": "SEARCH_EAST",
+      "action": "search",
+      "target": [
+        7.0,
+        0.0
+      ],
+      "waypoints": [
+        [
+          6.0,
+          -3.0
+        ],
+        [
+          9.0,
+          3.0
+        ]
+      ]
+    }
+  ],
+  "object_workflow": [
+    {
+      "id": "verify",
+      "action": "verify",
+      "depends_on": [],
+      "terminal": false
+    },
+    {
+      "id": "rescue",
+      "action": "rescue",
+      "depends_on": [
+        "verify"
+      ],
+      "terminal": true
+    }
+  ],
+  "initial_action": "search",
+  "allowed_strategies": [
+    "nearest",
+    "type_fit",
+    "energy",
+    "balanced"
+  ],
+  "buildings": [],
+  "scene_points_npz": "/home/dataset-assist-0/datasets/CrossFly/yingzhouyuan/points_sample.npz"
+}

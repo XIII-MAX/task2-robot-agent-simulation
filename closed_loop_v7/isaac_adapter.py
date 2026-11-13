@@ -45,12 +45,14 @@ class IsaacAdapter:
 
         from isaacsim.core.api import World
         from isaacsim.core.api.objects import DynamicCuboid, VisualCuboid
-        from isaacsim.core.utils.rotations import euler_angles_to_quat
+        from isaacsim.core.utils.rotations import euler_angles_to_quat, gf_quat_to_np_array, lookat_to_quatf
         from isaacsim.sensors.camera import Camera
 
         self._np = np
         self._Camera = Camera
         self._quat = euler_angles_to_quat
+        self._lookat = lookat_to_quatf
+        self._gf_to_np = gf_quat_to_np_array
         self._DynamicCuboid = DynamicCuboid
         self._VisualCuboid = VisualCuboid
 
@@ -99,19 +101,76 @@ class IsaacAdapter:
     # ------------------------------------------------------------------
     def _load_scene(self) -> None:
         scene_usd = self.scenario.get("scene_usd")
-        if not scene_usd:
-            return
-        path = Path(scene_usd)
+        if scene_usd:
+            path = Path(scene_usd)
+            if path.exists():
+                try:
+                    from isaacsim.core.utils.stage import add_reference_to_stage
+
+                    add_reference_to_stage(str(path), "/World/Scene")
+                    print(f"[isaac_adapter] referenced 3DGS/USD scene {path}", flush=True)
+                except Exception as exc:
+                    print(f"[isaac_adapter] scene reference failed: {exc}", flush=True)
+            else:
+                print(f"[isaac_adapter] scene_usd missing: {path}", flush=True)
+        mesh_ply = self.scenario.get("scene_mesh_ply")
+        if mesh_ply:
+            self._load_mesh_ply(mesh_ply)
+        points_npz = self.scenario.get("scene_points_npz")
+        if points_npz:
+            self._load_points_npz(points_npz, hide_mesh=True)
+
+    def _load_mesh_ply(self, mesh_ply: str) -> None:
+        path = Path(mesh_ply)
         if not path.exists():
-            print(f"[isaac_adapter] scene_usd missing: {path}", flush=True)
+            print(f"[isaac_adapter] scene_mesh_ply missing: {path}", flush=True)
             return
         try:
-            from isaacsim.core.utils.stage import add_reference_to_stage
+            import trimesh
+            from pxr import Gf, UsdGeom, UsdPhysics, Vt
 
-            add_reference_to_stage(str(path), "/World/Scene")
-            print(f"[isaac_adapter] referenced 3DGS/USD scene {path}", flush=True)
+            mesh = trimesh.load(str(path), force="mesh")
+            vertices = mesh.vertices.astype("float32")
+            faces = mesh.faces.astype("int32")
+            stage = __import__("omni.usd", fromlist=["get_context"]).get_context().get_stage()
+            prim = UsdGeom.Mesh.Define(stage, "/World/SceneMesh")
+            prim.CreatePointsAttr(Vt.Vec3fArray([Gf.Vec3f(*map(float, v)) for v in vertices]))
+            prim.CreateFaceVertexCountsAttr(Vt.IntArray([3] * len(faces)))
+            prim.CreateFaceVertexIndicesAttr(Vt.IntArray(faces.reshape(-1).tolist()))
+            prim.CreateSubdivisionSchemeAttr("none")
+            prim.CreateDoubleSidedAttr(True)
+            UsdPhysics.CollisionAPI.Apply(prim.GetPrim())
+            UsdPhysics.MeshCollisionAPI.Apply(prim.GetPrim())
+            self.scene_mesh_prim = prim
+            print(f"[isaac_adapter] mesh loaded {path} vertices={len(vertices)} faces={len(faces)} bounds={mesh.bounds.tolist()}", flush=True)
         except Exception as exc:
-            print(f"[isaac_adapter] scene reference failed: {exc}", flush=True)
+            print(f"[isaac_adapter] scene mesh load failed: {exc}", flush=True)
+
+    def _load_points_npz(self, points_npz: str, hide_mesh: bool = True) -> None:
+        path = Path(points_npz)
+        if not path.exists():
+            print(f"[isaac_adapter] scene_points_npz missing: {path}", flush=True)
+            return
+        try:
+            data = np.load(path)
+            xyz = data["xyz"]
+            rgb = data["rgb"] if "rgb" in data else np.full_like(xyz, 0.7)
+            from pxr import Gf, Sdf, UsdGeom, Vt
+
+            stage = __import__("omni.usd", fromlist=["get_context"]).get_context().get_stage()
+            prim = UsdGeom.Points.Define(stage, "/World/ScenePoints")
+            points = [Gf.Vec3f(float(x), float(y), float(z)) for x, y, z in xyz]
+            colors = [Gf.Vec3f(float(r), float(g), float(b)) for r, g, b in rgb]
+            prim.CreatePointsAttr(Vt.Vec3fArray(points))
+            prim.CreateWidthsAttr(Vt.FloatArray([0.018] * len(points)))
+            primvars = UsdGeom.PrimvarsAPI(prim.GetPrim())
+            color_primvar = primvars.CreatePrimvar("displayColor", Sdf.ValueTypeNames.Color3fArray, UsdGeom.Tokens.vertex)
+            color_primvar.Set(Vt.Vec3fArray(colors))
+            if hide_mesh and getattr(self, "scene_mesh_prim", None) is not None:
+                UsdGeom.Imageable(self.scene_mesh_prim).MakeInvisible()
+            print(f"[isaac_adapter] 3DGS point preview loaded {path} points={len(points)}", flush=True)
+        except Exception as exc:
+            print(f"[isaac_adapter] scene points load failed: {exc}", flush=True)
 
     def _setup_objects(self) -> None:
         starts = self.scenario.get("starts", [])
@@ -177,10 +236,14 @@ class IsaacAdapter:
         cx, cy = float(area[0]) / 2.0, float(area[1]) / 2.0
         self.overview_camera = self._Camera(prim_path="/World/Cameras/overview", resolution=(1280, 720))
         self.overview_camera.initialize()
-        self.overview_position = [cx, cy, 150.0]
+        self.overview_position = [cx, cy, 95.0]
         self.overview_camera.set_world_pose(
             position=self._np.array(self.overview_position),
-            orientation=self._quat(self._np.array([-math.pi / 2.0, 0.0, 0.0])),
+            orientation=self._gf_to_np(self._lookat(
+                __import__("pxr").Gf.Vec3f(*self.overview_position),
+                __import__("pxr").Gf.Vec3f(0.0, 0.0, 0.0),
+                __import__("pxr").Gf.Vec3f(0.0, 1.0, 0.0),
+            )),
         )
 
     # ------------------------------------------------------------------
@@ -236,19 +299,23 @@ class IsaacAdapter:
             self.capture_overview()
 
     def _update_cameras(self) -> None:
+        from pxr import Gf
+
         for agent_id, camera in self.cameras.items():
             x, y = self.agent_positions[agent_id]
             kind = self.camera_specs[agent_id]
             if kind == "ground":
-                camera.set_world_pose(
-                    position=self._np.array([x, y + 1.5, 3.0]),
-                    orientation=self._quat(self._np.array([-0.25, 0.0, 0.0])),
-                )
+                position = [x, y + 1.0, 3.2]
+                target = [x, y + 12.0, 0.8]
             else:
-                camera.set_world_pose(
-                    position=self._np.array([x, y, 50.0]),
-                    orientation=self._quat(self._np.array([-0.9, 0.0, 0.0])),
-                )
+                position = [x, y, 50.0]
+                target = [x, y, 0.0]
+            camera.set_world_pose(
+                position=self._np.array(position),
+                orientation=self._gf_to_np(self._lookat(
+                    Gf.Vec3f(*position), Gf.Vec3f(*target), Gf.Vec3f(0.0, 0.0, 1.0)
+                )),
+            )
 
     def capture(self, agent_id: str) -> dict:
         camera = self.cameras.get(agent_id)

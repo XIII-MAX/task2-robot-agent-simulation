@@ -37,3 +37,23 @@ Isaac Sim 5.1 headless（RTX 4090，Isaac Lab 0.50.2 环境）
 2. 修正渲染（相机姿态、光照、overview、传感器帧），让演示达到可展示质量。
 3. 在 `task2-work` 增加 task2 运行时/局部拍卖/故障注入/千台逻辑 Agent 测试，保留当前 handoff 编排为上层。
 4. 将占位机器人替换为 Isaac Lab 机器人资产（UGV、UAV、移动机械臂）。
+## CrossFly 开源 3DGS 场景测试（2026-11-13）
+
+- 数据源：ModelScope `bozhi233/CrossFly`（Apache 2.0，两个小场景）
+- 已下载到持久卷：`/home/dataset-assist-0/datasets/CrossFly/{yingzhouyuan,yinluyuan}`
+  - `yingzhouyuan`: 3dgs.ply（899MB，13,860,573 Gaussians）+ mesh.ply（8.3MB，231,066 verts / 402,586 faces）
+  - `yinluyuan`: 3dgs.ply（1.59GB，24,554,157 Gaussians）+ mesh.ply（7.1MB，188,251 verts / 337,275 faces）
+  - SHA256 已与 ModelScope 列表一致。
+- 数据特征：
+  - `mesh.ply` 是**碰撞/几何网格**，不是带纹理的可视化资产；yingzhouyuan 范围约 70.65×65.23×16.16m，yinluyuan 约 81.06×71.19×15.37m；网格非水密、无顶点色。
+  - `3dgs.ply` 是标准 3DGS 属性（xyz/normal/f_dc/opacity/scale/rot）；主体高斯范围约 30×28×10m，存在少量远端离群点；与 mesh 同一坐标系/米制。
+- 已完成：
+  - `IsaacAdapter` 支持 `scene_mesh_ply`：用 trimesh 读入并在 Isaac 里生成 USD Mesh + CollisionAPI/MeshCollisionAPI；场景可参与物理。
+  - 支持 `scene_points_npz`：从 3DGS PLY 采样 40 万点（SH DC→RGB）生成 UsdGeom.Points 预览；已验证 Isaac 能渲染出场景点云。
+  - 新增场景配置：`closed_loop_v7/scenario_definitions/crossfly_yingzhouyuan.json`（2 地面 + 2 空中，80×80m 区域）。
+  - 点云预览图：`/home/dataset-assist-0/datasets/CrossFly/yingzhouyuan/3dgs_preview.png`（本地副本 `D:\Dsh\works\crossfly_3dgs_preview.png`）。
+- 关键限制：
+  - Isaac Sim 5.1 **没有原生 3DGS/splat 渲染扩展**；`UsdGeom.Points` 只能做稀疏点云近似，视觉质量不足。
+  - 已克隆 3DGRUT 到 `/home/dataset-assist-0/tools/3dgrut`；其 `ply_to_usd` 产出 NuRec USDZ（自定义 UsdVolVolume 数据），需要 NuRec/Isaac 渲染侧支持，且安装/转换依赖 CUDA toolkit（当前服务器无 nvcc）。
+  - 碰撞网格视觉是灰色粗糙网格，不能直接作为演示画面。
+- 结论：数据可用、碰撞层已接入 Isaac；**真正的 3DGS 演示渲染需要 3DGRUT/NuRec 服务或第三方 3DGS 渲染器**。需要任务一/3DGS 负责人提供 3DGRUT 服务地址/API key，或确认允许我安装/构建 3DGRUT。
