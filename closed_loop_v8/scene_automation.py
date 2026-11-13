@@ -34,26 +34,34 @@ class NavigationError(ValueError):
 
 
 class SurfaceMap:
-    def __init__(self,height,safe,origin,step,reference=None):
+    def __init__(self,height,safe,origin,step,reference=None,aerial_safe=None,surface_top=None,body_clear_safe=None):
         self.height=np.asarray(height,dtype=float);self.safe=np.asarray(safe,dtype=bool)
         self.origin=np.array(origin,dtype=float);self.step=float(step)
         self.reference=self.height if reference is None else np.asarray(reference,dtype=float)
+        self.aerial_safe=None if aerial_safe is None else np.asarray(aerial_safe,dtype=bool)
+        self.surface_top=self.height if surface_top is None else np.asarray(surface_top,dtype=float)
+        self.body_clear_safe=None if body_clear_safe is None else np.asarray(body_clear_safe,dtype=bool)
         if self.height.ndim!=2 or self.height.shape!=self.safe.shape or self.reference.shape!=self.height.shape or self.step<=0:
             raise ValueError('invalid surface grid')
         self.safe &= np.isfinite(self.height)&np.isfinite(self.reference)
 
     @classmethod
     def load(cls,path):
-        with np.load(path,allow_pickle=False) as d:return cls(d['height'],d['safe'],d['origin'],float(d['step']),d['reference'])
+        with np.load(path,allow_pickle=False) as d:return cls(d['height'],d['safe'],d['origin'],float(d['step']),d['reference'],
+            d['aerial_safe'] if 'aerial_safe' in d else None,d['surface_top'] if 'surface_top' in d else None,
+            d['body_clear_safe'] if 'body_clear_safe' in d else None)
 
     def cell(self,xy):return tuple(np.rint((np.asarray(xy)-self.origin)/self.step).astype(int))
     def is_safe(self,xy):
         p=self.cell(xy)
         return all(0<=p[i]<self.safe.shape[i] for i in (0,1)) and bool(self.safe[p])
-    def z(self,xy,reference=False):
+    def body_is_clear(self,xy):
+        p=self.cell(xy)
+        return self.body_clear_safe is not None and all(0<=p[i]<self.safe.shape[i] for i in (0,1)) and bool(self.body_clear_safe[p])
+    def z(self,xy,reference=False,kind='ground'):
         p=self.cell(xy)
         if not all(0<=p[i]<self.safe.shape[i] for i in (0,1)):raise ValueError('outside geometry coverage')
-        z=(self.reference if reference else self.height)[p]
+        z=(self.surface_top if kind=='aerial' else self.reference if reference else self.height)[p]
         if not np.isfinite(z):raise ValueError('unobserved surface')
         return float(z)
     def contact_ok(self,position,bottom_offset=.250943615,tolerance=.08):
@@ -64,9 +72,12 @@ class SurfaceMap:
         if kind=='aerial':
             # Reuse the AGV map with a smaller aerial footprint. A0.2m dilation
             # retains at least0.27m of the original0.55m obstacle clearance.
-            for _ in range(int(.2/self.step)):
-                padded=np.pad(mask,1);mask=np.logical_or.reduce([padded[i:i+mask.shape[0],j:j+mask.shape[1]] for i in range(3) for j in range(3)])
-            mask &= np.isfinite(self.height)
+            if self.aerial_safe is not None:mask=self.aerial_safe.copy()
+            else:
+                for _ in range(int(.2/self.step)):
+                    padded=np.pad(mask,1);mask=np.logical_or.reduce([padded[i:i+mask.shape[0],j:j+mask.shape[1]] for i in range(3) for j in range(3)])
+            mask &= np.isfinite(self.surface_top)
+        heights=self.surface_top if kind=='aerial' else self.height
         def allowed(p):return all(0<=p[i]<mask.shape[i] for i in (0,1)) and bool(mask[p])
         if not allowed(self.cell(start[:2])) or not allowed(self.cell(goal[:2])):raise NavigationError('unsupported_endpoint')
         first,last=self.cell(start[:2]),self.cell(goal[:2]);cost={first:0.};parent={};queue=[(0.,first)]
@@ -77,7 +88,7 @@ class SurfaceMap:
                 q=(p[0]+dx,p[1]+dy)
                 if not allowed(q):continue
                 if dx and dy and (not mask[p[0]+dx,p[1]] or not mask[p[0],p[1]+dy]):continue
-                value=cost[p]+math.hypot(dx,dy)+abs(self.height[q]-self.height[p])/self.step
+                value=cost[p]+math.hypot(dx,dy)+abs(heights[q]-heights[p])/self.step
                 if value<cost.get(q,float('inf')):
                     cost[q]=value;parent[q]=p;heapq.heappush(queue,(value+math.dist(q,last),q))
         if last not in cost:raise NavigationError('no_supported_route')
@@ -88,5 +99,5 @@ class SurfaceMap:
         reduced=[]
         for i,p in enumerate(cells):
             if 0<i<len(cells)-1 and np.array_equal(np.array(p)-cells[i-1],np.array(cells[i+1])-p):continue
-            xy=self.origin+np.array(p)*self.step;reduced.append([float(xy[0]),float(xy[1]),float(self.height[p])])
+            xy=self.origin+np.array(p)*self.step;reduced.append([float(xy[0]),float(xy[1]),float(heights[p])])
         return reduced

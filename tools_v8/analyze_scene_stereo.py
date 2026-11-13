@@ -7,6 +7,8 @@ import sys
 import cv2
 import numpy as np
 
+_MODEL_CACHE={}
+
 
 def stereo_points(left,right,k,baseline,eye,rotation=None):
     gray=lambda x:cv2.cvtColor(x,cv2.COLOR_BGR2GRAY)
@@ -30,12 +32,16 @@ def run(folder,weights):
     sys.path.insert(0,'/home/dataset-assist-0/runtime/scene-tools/python')
     os.environ.setdefault('YOLO_CONFIG_DIR','/home/dataset-assist-0/runtime/scene-tools')
     from ultralytics import YOLO
-    model=YOLO(weights);aerial=YOLO('/home/dataset-assist-0/runtime/scene-tools/yolo11n-obb.pt');all_cars=[];views=[]
+    aerial_weights='/home/dataset-assist-0/runtime/scene-tools/yolo11n-obb.pt'
+    if weights not in _MODEL_CACHE:_MODEL_CACHE[weights]=YOLO(weights)
+    if aerial_weights not in _MODEL_CACHE:_MODEL_CACHE[aerial_weights]=YOLO(aerial_weights)
+    model,aerial=_MODEL_CACHE[weights],_MODEL_CACHE[aerial_weights];all_cars=[];views=[]
+    device=os.environ.get('SCENE_VISION_DEVICE','cpu')
     for index,(l,r) in enumerate(meta['pairs']):
         left=cv2.imread(str(root/meta['views'][l]['image']));right=cv2.imread(str(root/meta['views'][r]['image']))
         xyz,valid,disparity=stereo_points(left,right,k,meta['baseline'],np.array(meta['views'][l]['eye']),meta['views'][l]['rotation'])
         cv2.imwrite(str(root/f'disparity_{index}.png'),cv2.applyColorMap(np.clip(disparity/192*255,0,255).astype('uint8'),cv2.COLORMAP_TURBO))
-        result=model.predict(left,conf=.25,imgsz=1280,retina_masks=True,device='cpu',verbose=False)[0]
+        result=model.predict(left,conf=.25,imgsz=1280,retina_masks=True,device=device,verbose=False)[0]
         cv2.imwrite(str(root/f'detections_{index}.jpg'),result.plot())
         excluded=np.zeros(valid.shape,dtype=bool);cars=[];polygons=[]
         for j,box in enumerate(result.boxes):
@@ -44,7 +50,7 @@ def run(folder,weights):
             cv2.fillPoly(mask,[result.masks.xy[j].astype('int32')],1);excluded|=mask.astype(bool)
             if int(box.cls.item())!=2:continue
             polygons.append((f'seg-{j}',float(box.conf.item()),mask,'COCO car'))
-        obb=aerial.predict(left,conf=.25,imgsz=1280,device='cpu',verbose=False)[0]
+        obb=aerial.predict(left,conf=.25,imgsz=1280,device=device,verbose=False)[0]
         cv2.imwrite(str(root/f'aerial_detections_{index}.jpg'),obb.plot())
         for j,box in enumerate(obb.obb):
             if obb.names[int(box.cls.item())] not in ('small vehicle','small-vehicle','small_vehicle'):continue

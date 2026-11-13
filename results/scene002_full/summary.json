@@ -1,0 +1,796 @@
+{
+  "completed": true,
+  "mode": "live",
+  "model_live_verified": true,
+  "sim_time": 39.2,
+  "wall_time": 121.062,
+  "distance_traveled": {
+    "G1": 1.912892813127193,
+    "G2": 5.660454030658339,
+    "G3": 4.291487628023618,
+    "G4": 3.0805937290175414,
+    "G5": 2.1999794158624097,
+    "U1": 1.8526438398340972,
+    "U2": 5.448268500578266,
+    "U3": 4.25607016603379,
+    "U4": 3.0904870110360605,
+    "U5": 2.0698786492444206
+  },
+  "final_states": {
+    "G1": {
+      "id": "G1",
+      "kind": "ground",
+      "position": [
+        47.02324676513672,
+        -19.844837188720703,
+        -0.0035319970920681953
+      ],
+      "orientation": [
+        0.6476885080337524,
+        0.004412338137626648,
+        -0.003229051362723112,
+        0.7618857026100159
+      ],
+      "velocity": [
+        0.009275765158236027,
+        0.006841571535915136,
+        -3.730371417987044e-06
+      ],
+      "angular_velocity": [
+        -0.0004176502116024494,
+        0.00026744641945697367,
+        -0.0013432838022708893
+      ]
+    },
+    "G2": {
+      "id": "G2",
+      "kind": "ground",
+      "position": [
+        56.80434036254883,
+        -12.809684753417969,
+        0.023341067135334015
+      ],
+      "orientation": [
+        0.6914516687393188,
+        -0.0013063567457720637,
+        0.0003681864764075726,
+        0.7224215269088745
+      ],
+      "velocity": [
+        -0.002360566984862089,
+        -0.002999756019562483,
+        -0.00020603423763532192
+      ],
+      "angular_velocity": [
+        -0.0006503196782432497,
+        -0.00047196735977195203,
+        -0.006047672592103481
+      ]
+    },
+    "G3": {
+      "id": "G3",
+      "kind": "ground",
+      "position": [
+        59.287513732910156,
+        -22.292755126953125,
+        -0.028356174007058144
+      ],
+      "orientation": [
+        0.9965360164642334,
+        0.021609704941511154,
+        -0.004739004652947187,
+        0.08016655594110489
+      ],
+      "velocity": [
+        0.001794910291209817,
+        -0.0048371572047472,
+        -0.0005913421045988798
+      ],
+      "angular_velocity": [
+        0.0017033980693668127,
+        1.394318496750202e-05,
+        0.006824545096606016
+      ]
+    },
+    "G4": {
+      "id": "G4",
+      "kind": "ground",
+      "position": [
+        46.72525405883789,
+        -16.61804962158203,
+        0.007874319329857826
+      ],
+      "orientation": [
+        0.936802327632904,
+        0.0006449075299315155,
+        0.003927928861230612,
+        -0.34983664751052856
+      ],
+      "velocity": [
+        0.005873109679669142,
+        0.0031167876441031694,
+        -0.00015961674216669053
+      ],
+      "angular_velocity": [
+        0.0002755428431555629,
+        -0.0004173919151071459,
+        -0.01572776399552822
+      ]
+    },
+    "G5": {
+      "id": "G5",
+      "kind": "ground",
+      "position": [
+        51.98417282104492,
+        -24.01030921936035,
+        -0.055283572524785995
+      ],
+      "orientation": [
+        0.7741245031356812,
+        0.002708296524360776,
+        -5.932978820055723e-05,
+        0.6330276727676392
+      ],
+      "velocity": [
+        0.05757485330104828,
+        -0.004179360810667276,
+        -0.07761341333389282
+      ],
+      "angular_velocity": [
+        0.09997443109750748,
+        0.23108895123004913,
+        0.011960623785853386
+      ]
+    },
+    "U1": {
+      "id": "U1",
+      "kind": "aerial",
+      "position": [
+        47.02708435058594,
+        -19.802173614501953,
+        2.859140396118164
+      ],
+      "orientation": [
+        1.0,
+        3.21591175911351e-09,
+        -2.0246960048098117e-05,
+        2.5665004843578032e-11
+      ],
+      "velocity": [
+        -1.9885792426066473e-06,
+        2.6561912818579003e-05,
+        -8.718324124856736e-07
+      ],
+      "angular_velocity": [
+        -2.40832520148615e-07,
+        -0.00018496433040127158,
+        2.6313376477737904e-10
+      ]
+    },
+    "U2": {
+      "id": "U2",
+      "kind": "aerial",
+      "position": [
+        56.82795333862305,
+        -12.805997848510742,
+        3.2001168727874756
+      ],
+      "orientation": [
+        1.0,
+        -5.6058418351767614e-08,
+        1.6992817108985037e-05,
+        4.401612754834083e-11
+      ],
+      "velocity": [
+        -0.00013171492901165038,
+        8.237429938162677e-06,
+        -3.4984873309440445e-06
+      ],
+      "angular_velocity": [
+        -5.389724151427799e-07,
+        0.00022624240955337882,
+        1.2012912886660843e-09
+      ]
+    },
+    "U3": {
+      "id": "U3",
+      "kind": "aerial",
+      "position": [
+        59.3181266784668,
+        -22.306636810302734,
+        3.4878671169281006
+      ],
+      "orientation": [
+        1.0,
+        1.4059752118100732e-07,
+        1.7360338461003266e-05,
+        7.48510888687326e-12
+      ],
+      "velocity": [
+        8.976914250524715e-05,
+        1.4763945728191175e-05,
+        4.370386250229785e-06
+      ],
+      "angular_velocity": [
+        1.4167940776133037e-07,
+        -0.00015901497681625187,
+        -1.254326781330306e-10
+      ]
+    },
+    "U4": {
+      "id": "U4",
+      "kind": "aerial",
+      "position": [
+        46.74209976196289,
+        -16.606569290161133,
+        2.8455851078033447
+      ],
+      "orientation": [
+        1.0,
+        -8.368506598799286e-08,
+        3.3903247640409973e-06,
+        -2.4409863019769773e-11
+      ],
+      "velocity": [
+        0.0001453666773159057,
+        -2.7000423870049417e-05,
+        -6.867735919513507e-06
+      ],
+      "angular_velocity": [
+        -1.7012245052683284e-06,
+        -3.0765513656660914e-05,
+        1.3617221794604006e-09
+      ]
+    },
+    "U5": {
+      "id": "U5",
+      "kind": "aerial",
+      "position": [
+        51.99052429199219,
+        -24.006269454956055,
+        3.1278510093688965
+      ],
+      "orientation": [
+        1.0,
+        1.6371323852126807e-08,
+        -9.371069609187543e-06,
+        6.836792937336966e-11
+      ],
+      "velocity": [
+        -6.908726936671883e-05,
+        3.3771713788155466e-05,
+        2.454042657973332e-07
+      ],
+      "angular_velocity": [
+        -1.898963319035829e-06,
+        0.00013653264613822103,
+        1.0861249677418527e-09
+      ]
+    }
+  },
+  "objects": {
+    "P1": {
+      "id": "P1",
+      "position": [
+        52.009294424558306,
+        -23.89203335037861,
+        -0.23345694184303284
+      ],
+      "status": "safe"
+    }
+  },
+  "actions": [
+    {
+      "agent_id": "G1",
+      "action_id": "G1-call_00_x9i46i74i73vsv2mkh7q0ijm",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          47.009294424558306,
+          -19.69203335037861
+        ]
+      },
+      "status": "succeeded",
+      "started": 0.6,
+      "deadline": 45.6,
+      "finished": 9.266666666666667
+    },
+    {
+      "agent_id": "G4",
+      "action_id": "G4-call_00_7wms6dvm18ppvjhkv9k4b194",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          46.80929442455832,
+          -16.69203335037861
+        ]
+      },
+      "status": "succeeded",
+      "started": 0.7,
+      "deadline": 45.7,
+      "finished": 14.033333333333333
+    },
+    {
+      "agent_id": "G3",
+      "action_id": "G3-call_00_a7f28mvu192o793zzg7pubta",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          59.40929442455831,
+          -22.292033350378603
+        ]
+      },
+      "status": "succeeded",
+      "started": 0.8666666666666667,
+      "deadline": 45.86666666666667,
+      "finished": 29.7
+    },
+    {
+      "agent_id": "G2",
+      "action_id": "G2-call_00_tr43azfk5zkpgt6rix8vkakk",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          56.80929442455832,
+          -12.692033350378608
+        ]
+      },
+      "status": "succeeded",
+      "started": 1.0333333333333334,
+      "deadline": 48.39055928371822,
+      "finished": 33.7
+    },
+    {
+      "agent_id": "G5",
+      "action_id": "G5-call_00_wlqv5swbf5cg80sx6i1ygk6l",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          52.009294424558306,
+          -23.89203335037861
+        ]
+      },
+      "status": "succeeded",
+      "started": 1.5,
+      "deadline": 46.5,
+      "finished": 11.033333333333333
+    },
+    {
+      "agent_id": "U2",
+      "action_id": "U2-call_00_4yjgk0jgdgcm4e2jzoumii9a",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          56.80929442455832,
+          -12.692033350378608,
+          3.201046611368656
+        ]
+      },
+      "status": "succeeded",
+      "started": 1.7666666666666666,
+      "deadline": 46.766666666666666,
+      "finished": 23.566666666666666
+    },
+    {
+      "agent_id": "U1",
+      "action_id": "U1-call_f87705aced0e4aab9daa7c89",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          47.009294424558306,
+          -19.69203335037861,
+          2.860394537448883
+        ]
+      },
+      "status": "succeeded",
+      "started": 1.9666666666666666,
+      "deadline": 46.96666666666667,
+      "finished": 7.066666666666666
+    },
+    {
+      "agent_id": "U3",
+      "action_id": "U3-call_01_udhgz5sf346tosga32oakpj1",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          59.40929442455831,
+          -22.292033350378603,
+          3.4888522014021874
+        ]
+      },
+      "status": "succeeded",
+      "started": 3.8333333333333335,
+      "deadline": 48.833333333333336,
+      "finished": 24.433333333333334
+    },
+    {
+      "agent_id": "U5",
+      "action_id": "U5-call_00_e4ck63trvbvc3sliw7p5n79e",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          52.009294424558306,
+          -23.89203335037861,
+          3.1288491517305372
+        ]
+      },
+      "status": "succeeded",
+      "started": 4.733333333333333,
+      "deadline": 49.733333333333334,
+      "finished": 10.9
+    },
+    {
+      "agent_id": "U4",
+      "action_id": "U4-call_01_o0ol5q645n4bta71mbzw30za",
+      "epoch": 1,
+      "skill": "navigate",
+      "args": {
+        "target": [
+          46.80929442455832,
+          -16.69203335037861,
+          2.84710955619812
+        ]
+      },
+      "status": "succeeded",
+      "started": 5.466666666666667,
+      "deadline": 50.46666666666667,
+      "finished": 14.166666666666666
+    },
+    {
+      "agent_id": "U1",
+      "action_id": "U1-call_01_mh7cltx31vffe4z1z5kb9vw4",
+      "epoch": 1,
+      "skill": "stop",
+      "args": {},
+      "status": "succeeded",
+      "started": 9.333333333333334,
+      "deadline": 54.333333333333336
+    },
+    {
+      "agent_id": "G5",
+      "action_id": "G5-call_00_f9pedn8ebpvx856et4awro8w",
+      "epoch": 1,
+      "skill": "verify",
+      "args": {
+        "object_id": "P1"
+      },
+      "status": "succeeded",
+      "started": 12.166666666666666,
+      "deadline": 57.166666666666664,
+      "finished": 13.366666666666667
+    },
+    {
+      "agent_id": "G1",
+      "action_id": "G1-call_00_imxj2ut7wy9b2xcwp0idoodd",
+      "epoch": 1,
+      "skill": "stop",
+      "args": {},
+      "status": "succeeded",
+      "started": 12.766666666666667,
+      "deadline": 57.766666666666666
+    },
+    {
+      "agent_id": "G5",
+      "action_id": "G5-call_4e5da58e6a4e4e258e70116b",
+      "epoch": 1,
+      "skill": "mark_safe",
+      "args": {
+        "object_id": "P1"
+      },
+      "status": "succeeded",
+      "started": 14.033333333333333,
+      "deadline": 59.03333333333333,
+      "finished": 15.266666666666667
+    },
+    {
+      "agent_id": "U5",
+      "action_id": "U5-call_7d53d409c3eb460eaa8dc057",
+      "epoch": 1,
+      "skill": "stop",
+      "args": {},
+      "status": "succeeded",
+      "started": 14.633333333333333,
+      "deadline": 59.63333333333333
+    },
+    {
+      "agent_id": "G4",
+      "action_id": "G4-call_493399c3d1ba4a91b0f3c0f7",
+      "epoch": 1,
+      "skill": "stop",
+      "args": {},
+      "status": "succeeded",
+      "started": 14.766666666666667,
+      "deadline": 59.766666666666666
+    },
+    {
+      "agent_id": "U4",
+      "action_id": "U4-call_00_bv13kpkh57pega9xowgwvegg",
+      "epoch": 1,
+      "skill": "stop",
+      "args": {},
+      "status": "succeeded",
+      "started": 16.3,
+      "deadline": 61.3
+    },
+    {
+      "agent_id": "G5",
+      "action_id": "G5-call_00_yqr9iiwd88m8y2xzt5ytod3o",
+      "epoch": 1,
+      "skill": "stop",
+      "args": {},
+      "status": "succeeded",
+      "started": 18.633333333333333,
+      "deadline": 63.63333333333333
+    },
+    {
+      "agent_id": "U3",
+      "action_id": "U3-call_eee14296fe1b48038b8be4b8",
+      "epoch": 1,
+      "skill": "stop",
+      "args": {},
+      "status": "succeeded",
+      "started": 25.433333333333334,
+      "deadline": 70.43333333333334
+    },
+    {
+      "agent_id": "U2",
+      "action_id": "U2-call_2c80c3ce928c4a4ebf89dbff",
+      "epoch": 1,
+      "skill": "stop",
+      "args": {},
+      "status": "succeeded",
+      "started": 27.033333333333335,
+      "deadline": 72.03333333333333
+    },
+    {
+      "agent_id": "G3",
+      "action_id": "G3-call_00_ys0t5xve0cw26eljjutnng6z",
+      "epoch": 1,
+      "skill": "stop",
+      "args": {},
+      "status": "succeeded",
+      "started": 30.933333333333334,
+      "deadline": 75.93333333333334
+    }
+  ],
+  "live_evidence": {
+    "verified": true,
+    "missing_action_receipts": [],
+    "agents_with_action_receipts": [
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "U1",
+      "U2",
+      "U3",
+      "U4",
+      "U5"
+    ],
+    "action_receipts": {
+      "G1-call_00_x9i46i74i73vsv2mkh7q0ijm": {
+        "owner": "G1",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794576998404d2ec6088cd57f16be69183642d63bc77c2c39c",
+        "request_number": 1
+      },
+      "G4-call_00_7wms6dvm18ppvjhkv9k4b194": {
+        "owner": "G4",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794576998669841fc2298faf73f2fc5d524f9c961e711f2da2",
+        "request_number": 1
+      },
+      "G3-call_00_a7f28mvu192o793zzg7pubta": {
+        "owner": "G3",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794576998297c37b19e6f2deafccdd0d14a1cba0df7bac151d",
+        "request_number": 1
+      },
+      "G2-call_00_tr43azfk5zkpgt6rix8vkakk": {
+        "owner": "G2",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794576998347d80e86c43f25c545aaf1644cd986b2f3c1fcd9",
+        "request_number": 1
+      },
+      "G5-call_00_wlqv5swbf5cg80sx6i1ygk6l": {
+        "owner": "G5",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "0217945770000824d7552398ca1982f1d8c06d525f58d82931a9b",
+        "request_number": 1
+      },
+      "U2-call_00_4yjgk0jgdgcm4e2jzoumii9a": {
+        "owner": "U2",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "0217945770009396e0aa4b8e2b3fc35d377306409bf4419db4d2d",
+        "request_number": 1
+      },
+      "U1-call_f87705aced0e4aab9daa7c89": {
+        "owner": "U1",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "chatcmpl-942ef8fb-cfe9-9430-91f0-96408ae2e62f",
+        "request_number": 1
+      },
+      "U3-call_01_udhgz5sf346tosga32oakpj1": {
+        "owner": "U3",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794577001559c097066c207cab501b126d22ce273294a33210",
+        "request_number": 1
+      },
+      "U5-call_00_e4ck63trvbvc3sliw7p5n79e": {
+        "owner": "U5",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794577004314b861f1fcfc882386aa10fd65118951b54c1b84",
+        "request_number": 1
+      },
+      "U4-call_01_o0ol5q645n4bta71mbzw30za": {
+        "owner": "U4",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "0217945770029307353f3427d14b408829bcafe679788b6b97143",
+        "request_number": 1
+      },
+      "U1-call_01_mh7cltx31vffe4z1z5kb9vw4": {
+        "owner": "U1",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794577020669cfacb7e54fe5570d0ae3d0783d99a770b93768",
+        "request_number": 2
+      },
+      "G5-call_00_f9pedn8ebpvx856et4awro8w": {
+        "owner": "G5",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794577033114ab257ece25bd0fea81c82ca5c15ec8fd26a6f2",
+        "request_number": 2
+      },
+      "G1-call_00_imxj2ut7wy9b2xcwp0idoodd": {
+        "owner": "G1",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794577035612295492bf4fae3051b4480808ec74710f16fec0",
+        "request_number": 3
+      },
+      "G5-call_4e5da58e6a4e4e258e70116b": {
+        "owner": "G5",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "chatcmpl-bec837f1-d157-9bb2-a2e1-a6f50165e83c",
+        "request_number": 3
+      },
+      "U5-call_7d53d409c3eb460eaa8dc057": {
+        "owner": "U5",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "chatcmpl-0692f973-cb12-98b3-9838-76eafc5411e6",
+        "request_number": 3
+      },
+      "G4-call_493399c3d1ba4a91b0f3c0f7": {
+        "owner": "G4",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "chatcmpl-5e848861-f84c-9dcc-b2ef-f55ec482caa5",
+        "request_number": 2
+      },
+      "U4-call_00_bv13kpkh57pega9xowgwvegg": {
+        "owner": "U4",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794577043101bdd5db804b0f31a919b8f9d8940b3f7f6e8edc",
+        "request_number": 2
+      },
+      "G5-call_00_yqr9iiwd88m8y2xzt5ytod3o": {
+        "owner": "G5",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "021794577053827d80e86c43f25c545aaf1644cd986b2f3206cc5",
+        "request_number": 5
+      },
+      "U3-call_eee14296fe1b48038b8be4b8": {
+        "owner": "U3",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "chatcmpl-0c07b331-d297-9d82-884b-b5596133626a",
+        "request_number": 2
+      },
+      "U2-call_2c80c3ce928c4a4ebf89dbff": {
+        "owner": "U2",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "chatcmpl-79847c9e-7f89-909d-be62-4806a6304741",
+        "request_number": 3
+      },
+      "G3-call_00_ys0t5xve0cw26eljjutnng6z": {
+        "owner": "G3",
+        "mode": "live",
+        "provider": "deepseek",
+        "model": "2d5c0d9e70d3438795372f567308cc3a",
+        "response_id": "0217945770912280730b6660d857180baac0c56a1cd64489971ec",
+        "request_number": 2
+      }
+    }
+  },
+  "agent_decision_failures": 0,
+  "decision_rounds": {
+    "G1": 6,
+    "G2": 3,
+    "G3": 5,
+    "G4": 6,
+    "G5": 6,
+    "U1": 6,
+    "U2": 6,
+    "U3": 6,
+    "U4": 6,
+    "U5": 6
+  },
+  "model_calls": {
+    "G1": 6,
+    "G2": 3,
+    "G3": 5,
+    "G4": 6,
+    "G5": 6,
+    "U1": 6,
+    "U2": 6,
+    "U3": 6,
+    "U4": 6,
+    "U5": 6
+  },
+  "surface_guard": {
+    "checked_frames": 11840,
+    "violations": 0,
+    "minimum_ground_clearance_m": -0.01621470869635583,
+    "maximum_ground_clearance_m": 0.014626947332868567,
+    "shared_visual_collision_mesh": true,
+    "gaussian_body_guard_enabled": true,
+    "gaussian_body_violations": 0
+  },
+  "peer_guard": {
+    "ground_minimum_separation_m": 3.2089462395864956,
+    "aerial_minimum_separation_m": 3.18369572571113,
+    "yield_frames": 0
+  },
+  "limitations": [
+    "Automatic learned metric prior, reference-calibrated with semantic vehicle evidence; low confidence; not measured scale",
+    "Full indexed scene processed; observed shared ground mesh, conservative obstacle proxies, unknown cells forbidden",
+    "Structured range sensing, not VLM recognition",
+    "No physical carrying"
+  ]
+}

@@ -80,5 +80,14 @@ class TestModels(unittest.TestCase):
             with self.assertRaises(ValueError): self.AgentModel.content_json(text)
         self.assertEqual(self.AgentModel.content_json('```json\n{"accept":false}\n```'),{'accept':False})
 
+    def test_truncated_response_has_safe_diagnostic_and_no_action_receipt(self):
+        log=Log();model=self.AgentModel('G1',log,self.Profile('generic','mock','fixture','http://127.0.0.1:1',attempts=1))
+        result={'choices':[{'finish_reason':'length','message':{'role':'assistant','content':'sensitive-provider-body'}}]}
+        with patch('urllib.request.urlopen') as request:
+            request.return_value.__enter__.return_value.read.return_value=json.dumps(result).encode()
+            with self.assertRaisesRegex(RuntimeError,'response_truncated'):model.turn([{'role':'user','content':'test'}])
+        self.assertEqual(log.events[0]['error_reason'],'response_truncated');self.assertIsNone(model.last_receipt)
+        self.assertNotIn('sensitive-provider-body',json.dumps(log.events))
+
 
 if __name__ == '__main__': unittest.main()

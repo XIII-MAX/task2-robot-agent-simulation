@@ -12,3 +12,8 @@ config/*.private.json
 guide_repair*.tar.gz
 results/scene001_physical_agents_c*
 results/scene001_automatic_deepseek*
+results/scene002_*.mp4
+results/scene002_*.gif
+results/scene002_*_frame_*.jpg
+results/scene002_*deepseek.json
+results/scene002_full_verification.json

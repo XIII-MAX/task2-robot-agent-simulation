@@ -76,7 +76,10 @@ class SkillGateway:
                           deadline=self.now+45.,_fingerprint=fingerprint,_last_position=state['position'],_last_progress=self.now)
             self.actions[action_id]=action
             if skill=='navigate':
-                try:self.physics.move(actor,args['target'])
+                try:
+                    motion=self.physics.move(actor,args['target'])
+                    if isinstance(motion,dict) and 'eta_seconds' in motion:
+                        action['deadline']=self.now+max(45.,min(1800.,float(motion['eta_seconds'])*2+15))
                 except NavigationError as error:
                     self._finish(action,'failed',str(error))
                     return self.get(actor,action_id)

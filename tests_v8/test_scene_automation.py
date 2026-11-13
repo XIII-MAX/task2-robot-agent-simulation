@@ -68,5 +68,28 @@ class TestSceneAutomation(unittest.TestCase):
         with self.assertRaises(ValueError):m.plan([.4,.8],[1,1])
         self.assertTrue(m.plan([.4,.8],[1,1],kind='aerial'))
 
+    def test_full_scene_aerial_route_respects_observed_mask_and_roof_height(self):
+        from closed_loop_v8.scene_automation import SurfaceMap
+        ground=np.zeros((10,10),bool);air=np.zeros_like(ground);air[2:8,4]=True
+        tops=np.full((10,10),3.)
+        m=SurfaceMap(np.zeros((10,10)),ground,[0,0],1,aerial_safe=air,surface_top=tops)
+        path=m.plan([2,4],[7,4],kind='aerial')
+        self.assertTrue(all(p[2]==3 for p in path));self.assertEqual(m.z([3,4],kind='aerial'),3)
+        with self.assertRaises(ValueError):m.plan([1,4],[7,4],kind='aerial')
+
+    def test_body_clearance_guard_is_independent_of_floor_contact(self):
+        from closed_loop_v8.scene_automation import SurfaceMap
+        clear=np.ones((10,10),bool);clear[5,5]=False
+        m=SurfaceMap(np.zeros((10,10)),np.ones((10,10),bool),[0,0],1,body_clear_safe=clear)
+        self.assertTrue(m.contact_ok([5,5,.250943615]));self.assertFalse(m.body_is_clear([5,5]));self.assertTrue(m.body_is_clear([2,2]))
+
+    def test_long_navigation_deadline_uses_physical_route_eta(self):
+        from closed_loop_v8.skills import SkillGateway
+        from tests_v8.test_skills_agents import Physics
+        p=Physics();p.move=lambda *args:{'eta_seconds':70.,'path_length_m':24.5}
+        g=SkillGateway(p,{})
+        result=g.submit('G1',{'action_id':'long','agent_id':'G1','epoch':1,'skill':'navigate','args':{'target':[1,1]}})
+        self.assertEqual(result['status'],'running');self.assertEqual(result['deadline'],155.)
+
 
 if __name__=='__main__':unittest.main()

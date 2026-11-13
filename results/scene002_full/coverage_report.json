@@ -1,0 +1,878 @@
+{
+  "scene_id": "scene_002",
+  "expected_tiles": 90,
+  "processed_tiles": 89,
+  "tiles": [
+    {
+      "tile_id": "-007_+002",
+      "status": "processed",
+      "surface_cells": 8462,
+      "ground_cells": 589,
+      "obstacle_cells": 6474
+    },
+    {
+      "tile_id": "-006_-005",
+      "status": "processed",
+      "surface_cells": 2019,
+      "ground_cells": 195,
+      "obstacle_cells": 1763
+    },
+    {
+      "tile_id": "-006_-004",
+      "status": "processed",
+      "surface_cells": 8026,
+      "ground_cells": 867,
+      "obstacle_cells": 3699
+    },
+    {
+      "tile_id": "-006_+002",
+      "status": "processed",
+      "surface_cells": 11978,
+      "ground_cells": 3420,
+      "obstacle_cells": 6356
+    },
+    {
+      "tile_id": "-005_-006",
+      "status": "processed",
+      "surface_cells": 2260,
+      "ground_cells": 293,
+      "obstacle_cells": 870
+    },
+    {
+      "tile_id": "-005_-005",
+      "status": "processed",
+      "surface_cells": 8800,
+      "ground_cells": 693,
+      "obstacle_cells": 4719
+    },
+    {
+      "tile_id": "-005_-004",
+      "status": "processed",
+      "surface_cells": 11440,
+      "ground_cells": 2172,
+      "obstacle_cells": 6109
+    },
+    {
+      "tile_id": "-005_-003",
+      "status": "processed",
+      "surface_cells": 10812,
+      "ground_cells": 1447,
+      "obstacle_cells": 7601
+    },
+    {
+      "tile_id": "-005_-002",
+      "status": "processed",
+      "surface_cells": 9816,
+      "ground_cells": 2461,
+      "obstacle_cells": 6523
+    },
+    {
+      "tile_id": "-005_-001",
+      "status": "processed",
+      "surface_cells": 11556,
+      "ground_cells": 146,
+      "obstacle_cells": 9551
+    },
+    {
+      "tile_id": "-005_+000",
+      "status": "processed",
+      "surface_cells": 13437,
+      "ground_cells": 1305,
+      "obstacle_cells": 9255
+    },
+    {
+      "tile_id": "-005_+001",
+      "status": "processed",
+      "surface_cells": 12743,
+      "ground_cells": 2685,
+      "obstacle_cells": 7620
+    },
+    {
+      "tile_id": "-005_+002",
+      "status": "processed",
+      "surface_cells": 13082,
+      "ground_cells": 3627,
+      "obstacle_cells": 6005
+    },
+    {
+      "tile_id": "-004_-005",
+      "status": "processed",
+      "surface_cells": 8292,
+      "ground_cells": 1038,
+      "obstacle_cells": 5030
+    },
+    {
+      "tile_id": "-004_-004",
+      "status": "processed",
+      "surface_cells": 10593,
+      "ground_cells": 3102,
+      "obstacle_cells": 2668
+    },
+    {
+      "tile_id": "-004_-003",
+      "status": "processed",
+      "surface_cells": 11678,
+      "ground_cells": 1560,
+      "obstacle_cells": 6801
+    },
+    {
+      "tile_id": "-004_-002",
+      "status": "processed",
+      "surface_cells": 13057,
+      "ground_cells": 3307,
+      "obstacle_cells": 8279
+    },
+    {
+      "tile_id": "-004_-001",
+      "status": "processed",
+      "surface_cells": 13813,
+      "ground_cells": 5086,
+      "obstacle_cells": 8857
+    },
+    {
+      "tile_id": "-004_+000",
+      "status": "processed",
+      "surface_cells": 12995,
+      "ground_cells": 572,
+      "obstacle_cells": 11453
+    },
+    {
+      "tile_id": "-004_+001",
+      "status": "processed",
+      "surface_cells": 8607,
+      "ground_cells": 687,
+      "obstacle_cells": 7611
+    },
+    {
+      "tile_id": "-004_+002",
+      "status": "processed",
+      "surface_cells": 2554,
+      "ground_cells": 906,
+      "obstacle_cells": 1789
+    },
+    {
+      "tile_id": "-004_+004",
+      "status": "processed",
+      "surface_cells": 10175,
+      "ground_cells": 1122,
+      "obstacle_cells": 7504
+    },
+    {
+      "tile_id": "-003_-004",
+      "status": "processed",
+      "surface_cells": 12082,
+      "ground_cells": 950,
+      "obstacle_cells": 10035
+    },
+    {
+      "tile_id": "-003_-003",
+      "status": "processed",
+      "surface_cells": 11048,
+      "ground_cells": 2097,
+      "obstacle_cells": 6110
+    },
+    {
+      "tile_id": "-003_-002",
+      "status": "processed",
+      "surface_cells": 13172,
+      "ground_cells": 3490,
+      "obstacle_cells": 9579
+    },
+    {
+      "tile_id": "-003_-001",
+      "status": "processed",
+      "surface_cells": 1926,
+      "ground_cells": 354,
+      "obstacle_cells": 1555
+    },
+    {
+      "tile_id": "-003_+000",
+      "status": "processed",
+      "surface_cells": 12351,
+      "ground_cells": 3845,
+      "obstacle_cells": 7124
+    },
+    {
+      "tile_id": "-003_+001",
+      "status": "processed",
+      "surface_cells": 12975,
+      "ground_cells": 2358,
+      "obstacle_cells": 10153
+    },
+    {
+      "tile_id": "-003_+002",
+      "status": "processed",
+      "surface_cells": 11233,
+      "ground_cells": 1552,
+      "obstacle_cells": 7137
+    },
+    {
+      "tile_id": "-003_+003",
+      "status": "processed",
+      "surface_cells": 3992,
+      "ground_cells": 791,
+      "obstacle_cells": 2041
+    },
+    {
+      "tile_id": "-002_-005",
+      "status": "processed",
+      "surface_cells": 5951,
+      "ground_cells": 399,
+      "obstacle_cells": 3934
+    },
+    {
+      "tile_id": "-002_-004",
+      "status": "processed",
+      "surface_cells": 11322,
+      "ground_cells": 1727,
+      "obstacle_cells": 7209
+    },
+    {
+      "tile_id": "-002_-003",
+      "status": "processed",
+      "surface_cells": 10849,
+      "ground_cells": 2417,
+      "obstacle_cells": 6324
+    },
+    {
+      "tile_id": "-002_-002",
+      "status": "processed",
+      "surface_cells": 12733,
+      "ground_cells": 2662,
+      "obstacle_cells": 9993
+    },
+    {
+      "tile_id": "-002_-001",
+      "status": "processed",
+      "surface_cells": 4708,
+      "ground_cells": 1878,
+      "obstacle_cells": 2616
+    },
+    {
+      "tile_id": "-002_+000",
+      "status": "processed",
+      "surface_cells": 8271,
+      "ground_cells": 2682,
+      "obstacle_cells": 3433
+    },
+    {
+      "tile_id": "-002_+001",
+      "status": "processed",
+      "surface_cells": 14136,
+      "ground_cells": 1734,
+      "obstacle_cells": 12261
+    },
+    {
+      "tile_id": "-002_+002",
+      "status": "processed",
+      "surface_cells": 8816,
+      "ground_cells": 2714,
+      "obstacle_cells": 4982
+    },
+    {
+      "tile_id": "-001_-005",
+      "status": "processed",
+      "surface_cells": 3174,
+      "ground_cells": 8,
+      "obstacle_cells": 2973
+    },
+    {
+      "tile_id": "-001_-004",
+      "status": "processed",
+      "surface_cells": 10921,
+      "ground_cells": 1692,
+      "obstacle_cells": 7681
+    },
+    {
+      "tile_id": "-001_-003",
+      "status": "processed",
+      "surface_cells": 11729,
+      "ground_cells": 972,
+      "obstacle_cells": 8548
+    },
+    {
+      "tile_id": "-001_-002",
+      "status": "processed",
+      "surface_cells": 8310,
+      "ground_cells": 1908,
+      "obstacle_cells": 6629
+    },
+    {
+      "tile_id": "-001_-001",
+      "status": "processed",
+      "surface_cells": 9707,
+      "ground_cells": 3006,
+      "obstacle_cells": 5150
+    },
+    {
+      "tile_id": "-001_+000",
+      "status": "processed",
+      "surface_cells": 8466,
+      "ground_cells": 2816,
+      "obstacle_cells": 4683
+    },
+    {
+      "tile_id": "-001_+001",
+      "status": "processed",
+      "surface_cells": 13173,
+      "ground_cells": 762,
+      "obstacle_cells": 10777
+    },
+    {
+      "tile_id": "-001_+002",
+      "status": "processed",
+      "surface_cells": 9574,
+      "ground_cells": 835,
+      "obstacle_cells": 8964
+    },
+    {
+      "tile_id": "+000_-004",
+      "status": "processed",
+      "surface_cells": 10675,
+      "ground_cells": 1433,
+      "obstacle_cells": 8136
+    },
+    {
+      "tile_id": "+000_-003",
+      "status": "processed",
+      "surface_cells": 10698,
+      "ground_cells": 1536,
+      "obstacle_cells": 7001
+    },
+    {
+      "tile_id": "+000_-002",
+      "status": "processed",
+      "surface_cells": 5855,
+      "ground_cells": 1576,
+      "obstacle_cells": 4595
+    },
+    {
+      "tile_id": "+000_-001",
+      "status": "processed",
+      "surface_cells": 8078,
+      "ground_cells": 3014,
+      "obstacle_cells": 4820
+    },
+    {
+      "tile_id": "+000_+000",
+      "status": "processed",
+      "surface_cells": 8584,
+      "ground_cells": 5015,
+      "obstacle_cells": 2738
+    },
+    {
+      "tile_id": "+000_+001",
+      "status": "processed",
+      "surface_cells": 11705,
+      "ground_cells": 1122,
+      "obstacle_cells": 9542
+    },
+    {
+      "tile_id": "+000_+002",
+      "status": "processed",
+      "surface_cells": 8030,
+      "ground_cells": 336,
+      "obstacle_cells": 5799
+    },
+    {
+      "tile_id": "+001_-005",
+      "status": "processed",
+      "surface_cells": 3595,
+      "ground_cells": 343,
+      "obstacle_cells": 2482
+    },
+    {
+      "tile_id": "+001_-004",
+      "status": "processed",
+      "surface_cells": 9930,
+      "ground_cells": 1472,
+      "obstacle_cells": 6108
+    },
+    {
+      "tile_id": "+001_-003",
+      "status": "processed",
+      "surface_cells": 10636,
+      "ground_cells": 3134,
+      "obstacle_cells": 5673
+    },
+    {
+      "tile_id": "+001_-002",
+      "status": "processed",
+      "surface_cells": 12211,
+      "ground_cells": 4474,
+      "obstacle_cells": 5071
+    },
+    {
+      "tile_id": "+001_-001",
+      "status": "processed",
+      "surface_cells": 11677,
+      "ground_cells": 5610,
+      "obstacle_cells": 6213
+    },
+    {
+      "tile_id": "+001_+000",
+      "status": "processed",
+      "surface_cells": 10950,
+      "ground_cells": 5171,
+      "obstacle_cells": 6421
+    },
+    {
+      "tile_id": "+001_+001",
+      "status": "processed",
+      "surface_cells": 11879,
+      "ground_cells": 2966,
+      "obstacle_cells": 6534
+    },
+    {
+      "tile_id": "+001_+002",
+      "status": "processed",
+      "surface_cells": 4917,
+      "ground_cells": 558,
+      "obstacle_cells": 4163
+    },
+    {
+      "tile_id": "+001_+005",
+      "status": "processed",
+      "surface_cells": 4974,
+      "ground_cells": 333,
+      "obstacle_cells": 4583
+    },
+    {
+      "tile_id": "+001_+008",
+      "status": "processed",
+      "surface_cells": 7096,
+      "ground_cells": 1908,
+      "obstacle_cells": 4247
+    },
+    {
+      "tile_id": "+002_-004",
+      "status": "processed",
+      "surface_cells": 10972,
+      "ground_cells": 1139,
+      "obstacle_cells": 9128
+    },
+    {
+      "tile_id": "+002_-003",
+      "status": "processed",
+      "surface_cells": 11866,
+      "ground_cells": 2616,
+      "obstacle_cells": 6002
+    },
+    {
+      "tile_id": "+002_-002",
+      "status": "processed",
+      "surface_cells": 11817,
+      "ground_cells": 2905,
+      "obstacle_cells": 4135
+    },
+    {
+      "tile_id": "+002_-001",
+      "status": "processed",
+      "surface_cells": 13601,
+      "ground_cells": 8249,
+      "obstacle_cells": 5773
+    },
+    {
+      "tile_id": "+002_+000",
+      "status": "processed",
+      "surface_cells": 6113,
+      "ground_cells": 1956,
+      "obstacle_cells": 4071
+    },
+    {
+      "tile_id": "+002_+001",
+      "status": "processed",
+      "surface_cells": 9056,
+      "ground_cells": 1598,
+      "obstacle_cells": 4482
+    },
+    {
+      "tile_id": "+002_+002",
+      "status": "processed",
+      "surface_cells": 5203,
+      "ground_cells": 1060,
+      "obstacle_cells": 1504
+    },
+    {
+      "tile_id": "+002_+005",
+      "status": "ground_rejected",
+      "error": "not enough road observations"
+    },
+    {
+      "tile_id": "+002_+007",
+      "status": "processed",
+      "surface_cells": 8581,
+      "ground_cells": 3472,
+      "obstacle_cells": 2136
+    },
+    {
+      "tile_id": "+003_-004",
+      "status": "processed",
+      "surface_cells": 9413,
+      "ground_cells": 871,
+      "obstacle_cells": 6456
+    },
+    {
+      "tile_id": "+003_-003",
+      "status": "processed",
+      "surface_cells": 11007,
+      "ground_cells": 2659,
+      "obstacle_cells": 5561
+    },
+    {
+      "tile_id": "+003_-002",
+      "status": "processed",
+      "surface_cells": 11268,
+      "ground_cells": 2791,
+      "obstacle_cells": 4137
+    },
+    {
+      "tile_id": "+003_-001",
+      "status": "processed",
+      "surface_cells": 9304,
+      "ground_cells": 4620,
+      "obstacle_cells": 3181
+    },
+    {
+      "tile_id": "+003_+000",
+      "status": "processed",
+      "surface_cells": 6867,
+      "ground_cells": 2368,
+      "obstacle_cells": 1606
+    },
+    {
+      "tile_id": "+003_+001",
+      "status": "processed",
+      "surface_cells": 9744,
+      "ground_cells": 3620,
+      "obstacle_cells": 4020
+    },
+    {
+      "tile_id": "+003_+002",
+      "status": "processed",
+      "surface_cells": 10290,
+      "ground_cells": 1221,
+      "obstacle_cells": 5032
+    },
+    {
+      "tile_id": "+003_+003",
+      "status": "processed",
+      "surface_cells": 9058,
+      "ground_cells": 2779,
+      "obstacle_cells": 4195
+    },
+    {
+      "tile_id": "+003_+004",
+      "status": "processed",
+      "surface_cells": 5382,
+      "ground_cells": 507,
+      "obstacle_cells": 4331
+    },
+    {
+      "tile_id": "+003_+006",
+      "status": "processed",
+      "surface_cells": 9051,
+      "ground_cells": 3226,
+      "obstacle_cells": 3903
+    },
+    {
+      "tile_id": "+004_-004",
+      "status": "processed",
+      "surface_cells": 6488,
+      "ground_cells": 685,
+      "obstacle_cells": 5471
+    },
+    {
+      "tile_id": "+004_-003",
+      "status": "processed",
+      "surface_cells": 8833,
+      "ground_cells": 1428,
+      "obstacle_cells": 4178
+    },
+    {
+      "tile_id": "+004_-002",
+      "status": "processed",
+      "surface_cells": 7495,
+      "ground_cells": 3043,
+      "obstacle_cells": 2489
+    },
+    {
+      "tile_id": "+004_+001",
+      "status": "processed",
+      "surface_cells": 8153,
+      "ground_cells": 1199,
+      "obstacle_cells": 5334
+    },
+    {
+      "tile_id": "+004_+002",
+      "status": "processed",
+      "surface_cells": 7365,
+      "ground_cells": 1208,
+      "obstacle_cells": 4222
+    },
+    {
+      "tile_id": "+004_+003",
+      "status": "processed",
+      "surface_cells": 8062,
+      "ground_cells": 672,
+      "obstacle_cells": 5924
+    },
+    {
+      "tile_id": "+004_+004",
+      "status": "processed",
+      "surface_cells": 6102,
+      "ground_cells": 1234,
+      "obstacle_cells": 4484
+    },
+    {
+      "tile_id": "+004_+006",
+      "status": "processed",
+      "surface_cells": 10168,
+      "ground_cells": 1789,
+      "obstacle_cells": 7842
+    }
+  ],
+  "scale_evidence": {
+    "status": "estimated",
+    "scale": 23.436657628932803,
+    "interval": [
+      9.37466305157312,
+      37.49865220629248
+    ],
+    "metric_calibrated": false,
+    "confidence": "low",
+    "relative_uncertainty": 0.6,
+    "method": "Depth Anything V2 metric outdoor learned prior / RGB stereo normalized geometry",
+    "domain_warning": "trained on synthetic driving data; aerial Gaussian views are outside validated domain; not measured metric calibration",
+    "model_source": "depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf",
+    "model_sha256": "ad065c77a7421ca55159a1f0db9433397a607690f2d76bb8a6fc54b1be7a3124",
+    "views": [
+      {
+        "tile_id": "+002_+000",
+        "scale": 3.3522901448957807,
+        "relative_pixel_mad": 0.04159649482431138,
+        "matched_pixels": 83399
+      },
+      {
+        "tile_id": "+001_-001",
+        "scale": 4.80442132947978,
+        "relative_pixel_mad": 0.16213799742602464,
+        "matched_pixels": 103253
+      },
+      {
+        "tile_id": "+002_-001",
+        "scale": 4.238382692181399,
+        "relative_pixel_mad": 0.02211929475180273,
+        "matched_pixels": 91105
+      },
+      {
+        "tile_id": "-004_-001",
+        "scale": 4.7249574510658965,
+        "relative_pixel_mad": 0.027407891239693862,
+        "matched_pixels": 87418
+      },
+      {
+        "tile_id": "+002_+001",
+        "scale": 2.9192862896819576,
+        "relative_pixel_mad": 0.04803874760821217,
+        "matched_pixels": 79182
+      },
+      {
+        "tile_id": "-004_+000",
+        "scale": 3.3303572012390443,
+        "relative_pixel_mad": 0.0820114687175098,
+        "matched_pixels": 91769
+      },
+      {
+        "tile_id": "+000_+001",
+        "scale": 2.6197685760913636,
+        "relative_pixel_mad": 0.03281175703354142,
+        "matched_pixels": 105690
+      },
+      {
+        "tile_id": "+000_-001",
+        "scale": 4.711849174786252,
+        "relative_pixel_mad": 0.1346860891548961,
+        "matched_pixels": 92253
+      },
+      {
+        "tile_id": "+000_-002",
+        "scale": 4.71085861686388,
+        "relative_pixel_mad": 0.09868054486820753,
+        "matched_pixels": 80476
+      },
+      {
+        "tile_id": "-004_-002",
+        "scale": 4.896267482882701,
+        "relative_pixel_mad": 0.057801550172861205,
+        "matched_pixels": 83910
+      },
+      {
+        "tile_id": "-001_-001",
+        "scale": 4.6238400063596785,
+        "relative_pixel_mad": 0.07615496635565576,
+        "matched_pixels": 97381
+      },
+      {
+        "tile_id": "+002_-002",
+        "scale": 3.3945742310607168,
+        "relative_pixel_mad": 0.07912186579984691,
+        "matched_pixels": 82778
+      }
+    ],
+    "raw_unvalidated_scale": 4.431111349270539,
+    "reference_calibration": {
+      "reference_source_sha256": "1e37ea3a9b1be2754af4f6ec4f58c117823368374e6276a380053a6b3a4fc0c0",
+      "reference_method": "semantic vehicle length prior + virtual stereo",
+      "gain": 5.289115028172561,
+      "relative_gain_mad": 0.12334305686197895,
+      "measurements": [
+        {
+          "object": 0,
+          "view": 4,
+          "model_scale": 7.662554392991352,
+          "semantic_scale": 30.876303749572113,
+          "gain": 4.029505327598522
+        },
+        {
+          "object": 1,
+          "view": 4,
+          "model_scale": 7.409275337845395,
+          "semantic_scale": 40.8173264810191,
+          "gain": 5.50894987969076
+        },
+        {
+          "object": 2,
+          "view": 4,
+          "model_scale": 7.245068099195096,
+          "semantic_scale": 38.319998563586395,
+          "gain": 5.289115028172561
+        },
+        {
+          "object": 0,
+          "view": 6,
+          "model_scale": 6.666724733982437,
+          "semantic_scale": 30.876303749572113,
+          "gain": 4.63140522244539
+        },
+        {
+          "object": 1,
+          "view": 6,
+          "model_scale": 6.403690830552373,
+          "semantic_scale": 40.8173264810191,
+          "gain": 6.374031407993233
+        }
+      ],
+      "independent_objects": 3
+    },
+    "transfer_warning": "Calibration transferred from semantic vehicle priors in another Gaussian scene; large unvalidated domain uncertainty remains"
+  },
+  "grid_shape": [
+    1362,
+    1703
+  ],
+  "grid_step_m": 0.2,
+  "areas": {
+    "indexed_bbox_m2": 92741.34974055318,
+    "observed_m2": 31290.280000000006,
+    "shared_ground_m2": 5226.120000000001,
+    "ground_navigable_m2": 133.40000000000003,
+    "obstacle_proxy_m2": 19725.080000000005,
+    "unknown_m2": 60855.88000000001
+  },
+  "fleet_count": 10,
+  "ground_components": 159,
+  "ground_mesh_vertices": 123967,
+  "ground_mesh_triangles": 192846,
+  "obstacle_triangles": 1542334,
+  "starts": {
+    "G1": [
+      47.209294424558294,
+      -21.492033350378605,
+      0.03315679073333738
+    ],
+    "G2": [
+      59.80929442455832,
+      -16.292033350378603,
+      0.06947051823139189
+    ],
+    "G3": [
+      55.80929442455832,
+      -24.292033350378603,
+      -0.0048577404022217
+    ],
+    "G4": [
+      45.009294424558306,
+      -14.292033350378603,
+      0.06413745224475859
+    ],
+    "G5": [
+      50.80929442455832,
+      -25.492033350378605,
+      -0.0145356869697571
+    ],
+    "U1": [
+      47.209294424558294,
+      -21.492033350378605,
+      2.7431567907333374
+    ],
+    "U2": [
+      59.80929442455832,
+      -16.292033350378603,
+      3.0794705182313917
+    ],
+    "U3": [
+      55.80929442455832,
+      -24.292033350378603,
+      3.3051422595977784
+    ],
+    "U4": [
+      45.009294424558306,
+      -14.292033350378603,
+      2.7741374522447586
+    ],
+    "U5": [
+      50.80929442455832,
+      -25.492033350378605,
+      2.9954643130302427
+    ]
+  },
+  "route_lengths_m": {
+    "G1": 1.8828427124746072,
+    "G2": 5.662741699796954,
+    "G3": 4.428427124746184,
+    "G4": 3.1455844122715817,
+    "G5": 2.097056274847704,
+    "U1": 1.8828427124746072,
+    "U2": 5.662741699796954,
+    "U3": 4.428427124746184,
+    "U4": 3.1455844122715817,
+    "U5": 2.097056274847704
+  },
+  "seam_refinement": {
+    "source_atlas": "/home/dataset-assist-0/datasets/derived/scene002_full/atlas_01",
+    "maximum_gap_m": 0.4,
+    "maximum_observed_height_error_m": 0.35,
+    "modelled_cells": 6686,
+    "unknown_filled_cells": 0
+  },
+  "spawn_quality": {
+    "method": "qualified source-sample tile density, upper30percent of indexed tiles",
+    "minimum_tile_sample_count": 1070.0,
+    "eligible_safe_m2": 71.60000000000001,
+    "note": "Spawn quality restriction only; every indexed tile remains in the global map"
+  },
+  "gaussian_body_clearance": {
+    "source_remaining_gaussians": "/home/dataset-assist-0/datasets/derived/scene002_full/global_visual_02/global_ground_replaced.ply",
+    "minimum_opacity": 0.2,
+    "support_sigma": 3,
+    "body_band_above_ground_m": [
+      0.18,
+      0.95
+    ],
+    "candidate_gaussians": 61329,
+    "excluded_ground_m2": 3185.5200000000004
+  },
+  "attempted_tiles": 90,
+  "rejected_tiles": 1
+}

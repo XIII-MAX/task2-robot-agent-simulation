@@ -140,14 +140,18 @@ class AgentModel:
                     return copy.deepcopy(message)
                 except Exception as exc:
                     code = getattr(exc,'code',None)
+                    reasons={'model response truncated':'response_truncated','empty assistant response':'empty_response',
+                             'invalid assistant response':'invalid_role','invalid tool-call envelope':'invalid_tool_envelope',
+                             'tool arguments must be an object':'invalid_tool_arguments'}
+                    reason=reasons.get(str(exc),'invalid_json' if isinstance(exc,json.JSONDecodeError) else 'provider_or_transport_error')
                     self.log.write(event='model_error',owner=self.owner,mode=profile.mode,
                         provider=profile.provider,tick=tick,attempt=attempt,
-                        error_type=type(exc).__name__,http_status=code)
+                        error_type=type(exc).__name__,http_status=code,error_reason=reason)
                     retryable = isinstance(exc, (TimeoutError,urllib.error.URLError))
                     if isinstance(exc,urllib.error.HTTPError): retryable = code == 429 or code >= 500
                     if attempt == profile.attempts or not retryable:
                         # Never expose provider response bodies which may reflect credentials.
-                        raise RuntimeError(f'model request failed: {type(exc).__name__}, HTTP {code}') from None
+                        raise RuntimeError(f'model request failed: {type(exc).__name__}, HTTP {code}, reason={reason}') from None
                     time.sleep(0.25*attempt)
         finally: self._slots.release()
 

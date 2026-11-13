@@ -1,5 +1,6 @@
 """Compose only recorded simulator views; never reconstruct robot trajectories."""
 import argparse
+import colorsys
 import json
 import math
 from pathlib import Path
@@ -32,6 +33,10 @@ def render(run_dir,output,font_path=None):
              '-r',str(fps),'-i','-','-an','-r','30','-c:v','libx264','-preset','medium','-crf','19','-pix_fmt','yuv420p','-movflags','+faststart',str(out)]
     encoder=subprocess.Popen(command,stdin=subprocess.PIPE)
     colors={'G1':(63,200,208),'G2':(117,211,160),'U1':(255,195,78),'U2':(163,155,255)}
+    for i,a in enumerate(manifest['robots']):
+        colors.setdefault(a,tuple(round(c*255) for c in colorsys.hsv_to_rgb((i*.618033989)%1,.55,.95)))
+    ground_count=sum(a.startswith('G') for a in manifest['robots']);air_count=len(manifest['robots'])-ground_count
+    lead=min((a for a in manifest['robots'] if a.startswith('G')),key=lambda a:math.dist(cfg['sectors'][a][:2],cfg['object_position'][:2]))
     eye=np.array(cfg['camera_eye']);r=quaternion_matrix(camera_quaternion(eye,cfg['camera_target']))
     source_w,source_h=cfg.get('resolution',[1280,720]);fit=min(1320/source_w,742/source_h)
     view_w,view_h=round(source_w*fit),round(source_h*fit)
@@ -57,8 +62,8 @@ def render(run_dir,output,font_path=None):
             def text(x,y,s,size=20,color=(220,230,240)):d.text((x,y),s,font=fonts[size],fill=color)
             def panel(box,fill=(16,26,38),outline=(39,55,72),radius=14):d.rounded_rectangle(box,radius=radius,fill=fill,outline=outline,width=1)
             text(28,22,'自主搜索与协作复核',36)
-            scene_label='局部共用网格 + 外围3DGS' if cfg.get('terrain_visible') else '真实3DGS场景'
-            text(30,73,'scene_001  /  '+scene_label+'  /  2 台地面机器人 + 2 台无人机',18,(142,163,183))
+            scene_label='全场景地表网格 + 3DGS' if cfg.get('surface_representation','').startswith('full_scene') else '局部共用网格 + 外围3DGS' if cfg.get('terrain_visible') else '真实3DGS场景'
+            text(30,73,f"{cfg.get('scene_id','scene')}  /  {scene_label}  /  {ground_count} 台地面机器人 + {air_count} 台无人机",18,(142,163,183))
             mode=row['mode'];label={'rule_fallback':'规则策略运行 · 未调用模型 API','mock':'MOCK 模型 · 测试运行','live':'真实模型决策运行' if certified_live else 'LIVE 请求模式 · 模型闭环未通过验收'}[mode]
             green=mode=='live' and certified_live
             panel((1344,27,1894,78),fill=(14,49,38) if green else (53,38,16),outline=(107,80,31))
@@ -68,12 +73,18 @@ def render(run_dir,output,font_path=None):
             text(1348,86,('模型服务：'+' · '.join(names))[:60] if names else '模型适配：DeepSeek / Kimi（当前未调用）',15,(142,163,183))
             main=Image.open(run/row['image']).convert('RGB').resize((view_w,view_h),Image.Resampling.LANCZOS);canvas.paste(main,(view_x,view_y))
             d=ImageDraw.Draw(canvas)
+            occupied=[]
             for a,state in row['agents'].items():
                 uv=project(state['position'])
                 if uv and 45<uv[0]<1320 and 150<uv[1]<835:
-                    x,y=uv;d.line((x,y,x,y-23),fill=colors[a],width=2)
-                    d.rounded_rectangle((x-20,y-52,x+29,y-24),radius=5,fill=(12,22,32),outline=colors[a])
-                    text(x-12,y-53,a,18,colors[a])
+                    x,y=uv
+                    offsets=sorted(((dx*58,dy*34) for dx in range(-5,6) for dy in range(-5,6)),key=lambda p:p[0]**2+p[1]**2)
+                    for dx,dy in offsets:
+                        label_x=x-20+dx;label_y=y-52+dy;box=(label_x,label_y,label_x+49,label_y+28)
+                        if box[0]<view_x+8 or box[2]>view_x+view_w-8 or box[1]<view_y+8 or box[3]>view_y+view_h-8:continue
+                        if not any(box[0]<b[2]+4 and box[2]>b[0]-4 and box[1]<b[3]+3 and box[3]>b[1]-3 for b in occupied):break
+                    occupied.append(box);d.line((x,y,label_x+24,label_y+28),fill=colors[a],width=2)
+                    d.rounded_rectangle(box,radius=5,fill=(12,22,32),outline=colors[a]);text(label_x+8,label_y-1,a,18,colors[a])
             # Small calibrated-time overlay, with no synthetic motion or sprites.
             panel((43,137,320,180),fill=(12,22,32));text(57,144,f'仿真时间  {t:05.1f} s',20)
             for a,y,title in [('G1',118,'Carter · 地面跟随镜头'),('U1',463,'Crazyflie · 无人机外部跟拍')]:
@@ -81,9 +92,9 @@ def render(run_dir,output,font_path=None):
                 image=Image.open(run/row['cameras'][a]).convert('RGB').resize((504,283),Image.Resampling.LANCZOS)
                 canvas.paste(image,(1380,y+39));d=ImageDraw.Draw(canvas)
             text(30,884,'任务进展',24)
-            explanation=row.get('explanations',{}).get('G2','')
+            explanation=row.get('explanations',{}).get(lead,'')
             explanation=explanation.replace('RULE FALLBACK:','规则策略：').replace('navigate','前往任务点').replace('mark_safe','标记安全').replace('verify','现场复核')
-            if explanation:text(285,890,'G2 决策说明：'+explanation[:60],17,(142,163,183))
+            if explanation:text(285,890,lead+' 决策说明：'+explanation[:60],17,(142,163,183))
             for j,name in enumerate(('发现目标','接近目标','现场复核','标记安全')):
                 x=24+j*336;done=name in phase_times and t>=phase_times[name]
                 panel((x,926,x+318,1010),fill=(15,43,38) if done else (17,27,39),outline=(39,102,86) if done else (39,55,72))
@@ -94,9 +105,13 @@ def render(run_dir,output,font_path=None):
             for j,(a,state) in enumerate(row['agents'].items()):
                 p=state['position'];act=row['actions'].get(a,{}).get('skill','保持位置')
                 act={'navigate':'导航','verify':'复核','mark_safe':'标记安全'}.get(act,act)
-                text(1388,864+j*32,a,18,colors[a]);text(1440,864+j*32,f'{p[0]:+5.1f}  {p[1]:+5.1f}  {p[2]:+5.1f}',17,(168,190,210));text(1737,864+j*32,act,17)
+                if len(row['agents'])>5:
+                    col=j//5;line=j%5;x=1385+col*255;y=861+line*28
+                    text(x,y,a,17,colors[a]);text(x+35,y,f'{p[0]:+.1f}, {p[1]:+.1f}',15,(168,190,210));text(x+175,y,act[:4],15)
+                else:
+                    text(1388,864+j*32,a,18,colors[a]);text(1440,864+j*32,f'{p[0]:+5.1f}  {p[1]:+5.1f}  {p[2]:+5.1f}',17,(168,190,210));text(1737,864+j*32,act,17)
             text(30,1030,'画面、位姿与动作反馈均来自同一次仿真记录',17,(128,150,170))
-            footer='尺度自动估计 · 活动区显示与碰撞共用网格 · 不含人员搬运' if cfg.get('terrain_visible') else '场景尺度为演示估计 · 碰撞使用近似代理 · 本演示不含人员搬运'
+            footer='尺度自动估计（未实测） · 地表显示/碰撞共用 · 障碍为代理' if cfg.get('terrain_visible') else '场景尺度为演示估计 · 碰撞使用近似代理 · 本演示不含人员搬运'
             text(1210,1030,footer,15,(128,150,170))
             encoder.stdin.write(canvas.tobytes())
             if index in {0,len(rows)//4,len(rows)//2,len(rows)*3//4,len(rows)-1}:canvas.save(out.with_name(out.stem+f'_frame_{index:04d}.jpg'),quality=95)

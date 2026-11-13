@@ -1,0 +1,135 @@
+{
+  "status": "estimated",
+  "scale": 23.436657628932803,
+  "interval": [
+    9.37466305157312,
+    37.49865220629248
+  ],
+  "metric_calibrated": false,
+  "confidence": "low",
+  "relative_uncertainty": 0.6,
+  "method": "Depth Anything V2 metric outdoor learned prior / RGB stereo normalized geometry",
+  "domain_warning": "trained on synthetic driving data; aerial Gaussian views are outside validated domain; not measured metric calibration",
+  "model_source": "depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf",
+  "model_sha256": "ad065c77a7421ca55159a1f0db9433397a607690f2d76bb8a6fc54b1be7a3124",
+  "views": [
+    {
+      "tile_id": "+002_+000",
+      "scale": 3.3522901448957807,
+      "relative_pixel_mad": 0.04159649482431138,
+      "matched_pixels": 83399
+    },
+    {
+      "tile_id": "+001_-001",
+      "scale": 4.80442132947978,
+      "relative_pixel_mad": 0.16213799742602464,
+      "matched_pixels": 103253
+    },
+    {
+      "tile_id": "+002_-001",
+      "scale": 4.238382692181399,
+      "relative_pixel_mad": 0.02211929475180273,
+      "matched_pixels": 91105
+    },
+    {
+      "tile_id": "-004_-001",
+      "scale": 4.7249574510658965,
+      "relative_pixel_mad": 0.027407891239693862,
+      "matched_pixels": 87418
+    },
+    {
+      "tile_id": "+002_+001",
+      "scale": 2.9192862896819576,
+      "relative_pixel_mad": 0.04803874760821217,
+      "matched_pixels": 79182
+    },
+    {
+      "tile_id": "-004_+000",
+      "scale": 3.3303572012390443,
+      "relative_pixel_mad": 0.0820114687175098,
+      "matched_pixels": 91769
+    },
+    {
+      "tile_id": "+000_+001",
+      "scale": 2.6197685760913636,
+      "relative_pixel_mad": 0.03281175703354142,
+      "matched_pixels": 105690
+    },
+    {
+      "tile_id": "+000_-001",
+      "scale": 4.711849174786252,
+      "relative_pixel_mad": 0.1346860891548961,
+      "matched_pixels": 92253
+    },
+    {
+      "tile_id": "+000_-002",
+      "scale": 4.71085861686388,
+      "relative_pixel_mad": 0.09868054486820753,
+      "matched_pixels": 80476
+    },
+    {
+      "tile_id": "-004_-002",
+      "scale": 4.896267482882701,
+      "relative_pixel_mad": 0.057801550172861205,
+      "matched_pixels": 83910
+    },
+    {
+      "tile_id": "-001_-001",
+      "scale": 4.6238400063596785,
+      "relative_pixel_mad": 0.07615496635565576,
+      "matched_pixels": 97381
+    },
+    {
+      "tile_id": "+002_-002",
+      "scale": 3.3945742310607168,
+      "relative_pixel_mad": 0.07912186579984691,
+      "matched_pixels": 82778
+    }
+  ],
+  "raw_unvalidated_scale": 4.431111349270539,
+  "reference_calibration": {
+    "reference_source_sha256": "1e37ea3a9b1be2754af4f6ec4f58c117823368374e6276a380053a6b3a4fc0c0",
+    "reference_method": "semantic vehicle length prior + virtual stereo",
+    "gain": 5.289115028172561,
+    "relative_gain_mad": 0.12334305686197895,
+    "measurements": [
+      {
+        "object": 0,
+        "view": 4,
+        "model_scale": 7.662554392991352,
+        "semantic_scale": 30.876303749572113,
+        "gain": 4.029505327598522
+      },
+      {
+        "object": 1,
+        "view": 4,
+        "model_scale": 7.409275337845395,
+        "semantic_scale": 40.8173264810191,
+        "gain": 5.50894987969076
+      },
+      {
+        "object": 2,
+        "view": 4,
+        "model_scale": 7.245068099195096,
+        "semantic_scale": 38.319998563586395,
+        "gain": 5.289115028172561
+      },
+      {
+        "object": 0,
+        "view": 6,
+        "model_scale": 6.666724733982437,
+        "semantic_scale": 30.876303749572113,
+        "gain": 4.63140522244539
+      },
+      {
+        "object": 1,
+        "view": 6,
+        "model_scale": 6.403690830552373,
+        "semantic_scale": 40.8173264810191,
+        "gain": 6.374031407993233
+      }
+    ],
+    "independent_objects": 3
+  },
+  "transfer_warning": "Calibration transferred from semantic vehicle priors in another Gaussian scene; large unvalidated domain uncertainty remains"
+}

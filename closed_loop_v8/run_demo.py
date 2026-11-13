@@ -135,7 +135,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
             if all(o['status']=='safe' for o in gateway.objects.values()):
                 if complete_at is None:complete_at=sim_time;log.write(event='mission_completed',sim_time=sim_time)
                 if sim_time-complete_at>=6 and not active and not pending:break
-            if time.perf_counter()-started>600:raise TimeoutError('wall-time budget exhausted')
+            if time.perf_counter()-started>cfg.get('wall_time_budget_seconds',600):raise TimeoutError('wall-time budget exhausted')
         all_actions=[gateway.get(x['agent_id'],x['action_id']) for x in gateway.actions.values()]
         proof=live_evidence(all_actions,action_origins,agents)
         summary={'completed':complete_at is not None and not active and not pending,'mode':mode,'model_live_verified':mode=='live' and proof['verified'],
@@ -145,6 +145,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                  'agent_decision_failures':decision_failures,'decision_rounds':{a:x.rounds for a,x in agents.items()},
                  'model_calls':{a:(x.model.calls if x.model else 0) for a,x in agents.items()},
                  'surface_guard':copy.deepcopy(adapter.surface_audit),
+                 'peer_guard':copy.deepcopy(adapter.peer_audit),
                  'limitations':[cfg.get('scale_note'),cfg.get('collision_note'),'Structured range sensing, not VLM recognition','No physical carrying']}
         adapter.capture(out/'final_overview.png');adapter.capture(out/'final_ground.png','G1');adapter.capture(out/'final_drone.png','U1')
         manifest.update(model_live_verified=summary['model_live_verified'],live_evidence=proof,nurec_volumes=adapter.nurec_volumes)

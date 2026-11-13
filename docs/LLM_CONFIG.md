@@ -50,15 +50,17 @@ chmod 600 config/llm.local.json
 /home/dataset-assist-0/runtime/nurec-export/bin/python \
   -m closed_loop_v8.model_config --config config/llm.local.json
 
-# 使用新C比例局部物理场景；每次选择新的输出目录
+# 使用自动准备的全场景；每次选择新的输出目录
 /home/batchcom/miniconda3/envs/env_isaaclab/bin/python \
   -m tools_v8.launch_demo \
-  --scene-index /home/dataset-assist-0/datasets/derived/scene001_automatic/scene_index.json \
+  --scene-index /home/dataset-assist-0/datasets/derived/scene002_automatic/scene_index.json \
   --llm-config config/llm.local.json \
-  --mode live --seconds 120 --output runs/scene001_c_live_01
+  --mode live --seconds 120 --output runs/scene002_live_new
 ```
 
-只有配置检查通过且供应商响应被实际用于机器人动作，才能判为live验收通过。当前没有真实供应商调用证据。
+只有配置检查通过且供应商响应被实际用于机器人动作，才能判为live验收通过。scene_001及scene_002已有真实供应商调用记录；具体运行和限制见各场景验收文档。
+
+十机器人邻域观测下，当前DeepSeek网关模型曾在`max_tokens=1600`时返回截断响应，已用失败观测独立复现为`response_truncated`。十机器人模板采用`max_tokens=4096`、`timeout=90`；实际私有配置只调整这两个预算字段，密钥、base_url及模型ID保留。无效响应不会成为动作回执，也不会自动改成规则策略；日志只记录安全的错误类别。
 
 配置选择顺序：显式`--llm-config`（旧名`--profiles`也可）→环境变量`ROBOT_LLM_CONFIG`→项目`config/llm.local.json`→旧的逐项环境变量配置。配置文件存在时，旧的模型名/base URL环境变量不会覆盖文件；密钥环境变量引用仍按配置读取。`rule_fallback`模式不读取模型配置。
 

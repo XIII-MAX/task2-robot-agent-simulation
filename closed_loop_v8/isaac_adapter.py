@@ -20,12 +20,14 @@ class IsaacAdapter:
         self.surface_map=SurfaceMap.load(scenario['navigation_map']) if scenario.get('navigation_map') else None
         self.paths={};self.surface_audit={'checked_frames':0,'violations':0,'minimum_ground_clearance_m':None,'maximum_ground_clearance_m':None,
                                        'shared_visual_collision_mesh':bool(scenario.get('terrain_visible'))}
+        self.peer_audit={'ground_minimum_separation_m':None,'aerial_minimum_separation_m':None,'yield_frames':0}
+        self.surface_audit.update(gaussian_body_guard_enabled=bool(scenario.get('require_gaussian_body_guard')),gaussian_body_violations=0)
         if scenario.get('terrain_visible') and not scenario.get('gaussian_activity_exclusion'):
             raise ValueError('visible local mesh requires removal of overlapping Gaussian support')
         os.environ.setdefault('ACCEPT_EULA','Y');os.environ.setdefault('OMNI_KIT_ACCEPT_EULA','YES')
         from isaacsim import SimulationApp
         self.app=SimulationApp({'headless':True,'width':1280,'height':720,'multi_gpu':False,
-                                'active_gpu':0,'physics_gpu':0,'anti_aliasing':3})
+                                'active_gpu':0,'physics_gpu':0,'anti_aliasing':scenario.get('render_aa',3)})
         from isaacsim.core.api import World
         from isaacsim.core.prims import SingleArticulation, RigidPrim
         from isaacsim.core.utils.stage import add_reference_to_stage
@@ -83,8 +85,23 @@ class IsaacAdapter:
                 if 'colors' in data:
                     primvar=UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('displayColor',Sdf.ValueTypeNames.Color3fArray,UsdGeom.Tokens.vertex)
                     primvar.Set(Vt.Vec3fArray.FromNumpy(data['colors']))
+                    if scenario.get('terrain_emissive'):
+                        baked=UsdShade.Material.Define(self.stage,'/World/BakedGroundMaterial')
+                        shader=UsdShade.Shader.Define(self.stage,'/World/BakedGroundMaterial/Surface');shader.CreateIdAttr('UsdPreviewSurface')
+                        reader=UsdShade.Shader.Define(self.stage,'/World/BakedGroundMaterial/Color');reader.CreateIdAttr('UsdPrimvarReader_float3')
+                        reader.CreateInput('varname',Sdf.ValueTypeNames.Token).Set('displayColor')
+                        reader.CreateOutput('result',Sdf.ValueTypeNames.Float3)
+                        shader.CreateInput('diffuseColor',Sdf.ValueTypeNames.Color3f).Set((0.,0.,0.))
+                        shader.CreateInput('emissiveColor',Sdf.ValueTypeNames.Color3f).ConnectToSource(reader.ConnectableAPI(),'result')
+                        baked.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(),'surface');UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim()).Bind(baked)
             else:UsdGeom.Imageable(mesh).MakeInvisible()
             bind_physics(mesh.GetPrim())
+        if scenario.get('obstacle_mesh_npz'):
+            from pxr import Vt
+            data=np.load(scenario['obstacle_mesh_npz']);mesh=UsdGeom.Mesh.Define(self.stage,'/World/Collision/SceneObstacles')
+            mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(data['vertices']));mesh.CreateFaceVertexCountsAttr([3]*len(data['faces']))
+            mesh.CreateFaceVertexIndicesAttr(data['faces'].ravel().tolist());mesh.CreateSubdivisionSchemeAttr('none')
+            UsdPhysics.CollisionAPI.Apply(mesh.GetPrim());UsdGeom.Imageable(mesh).MakeInvisible();bind_physics(mesh.GetPrim())
         self._materials={}
         for name,color in [('body',(.065,.12,.17)),('wheel',(.018,.022,.027)),('drone',(.12,.14,.16)),('target',(.92,.18,.14))]:
             material=UsdShade.Material.Define(self.stage,f'/World/Materials/{name}')
@@ -145,11 +162,13 @@ class IsaacAdapter:
         UsdGeom.Xformable(target).AddTranslateOp().Set(Gf.Vec3d(*self.target_position))
         UsdShade.MaterialBindingAPI.Apply(target.GetPrim()).Bind(self._materials['target'])
         self.camera=Camera('/World/Cameras/Overview',resolution=tuple(scenario.get('resolution',[1280,720])))
-        self.follow_cameras={a:Camera(f'/World/Cameras/{a}',resolution=(640,360)) for a in self.robots}
+        self.follow_cameras={a:Camera(f'/World/Cameras/{a}',resolution=(640,360)) for a in scenario.get('follow_camera_agents',list(self.robots)) if a in self.robots}
         self.world.reset()
         # Isaac's accessor multiplies by 10 when authoring USD focalLength.
         # 1.8 here authors 18mm against the default 20.955mm sensor width.
-        self.camera.initialize();self.camera.set_focal_length(1.8);self.camera.set_clipping_range(.05,500.)
+        self.camera.initialize();self.camera.set_focal_length(1.8)
+        camera_distance=np.linalg.norm(np.array(scenario.get('camera_eye',[5,-7,5]))-scenario.get('camera_target',[0,0,.5]))
+        self.camera.set_clipping_range(.05,max(500.,float(camera_distance)*3))
         for cam in self.follow_cameras.values():
             cam.initialize();cam.set_focal_length(1.5);cam.set_clipping_range(.01,500.)
         for a,robot in self.robots.items():
@@ -179,25 +198,40 @@ class IsaacAdapter:
         current=self.state(agent_id)['position']
         z=current[2] if self.kinds[agent_id]=='ground' else (p[2] if len(p)==3 else self.targets[agent_id][2])
         if self.surface_map:
-            route=self.surface_map.plan(current[:2],p[:2],kind=self.kinds[agent_id]);self.paths[agent_id]=[]
+            preset=self.scenario.get('sector_routes',{}).get(agent_id)
+            if preset and np.linalg.norm(p[:2]-np.array(self.scenario['sectors'][agent_id][:2]))<1e-5 and np.linalg.norm(np.array(current[:2])-preset[0][:2])<.5:
+                if not all(self.surface_map.is_safe(w[:2]) for w in preset):raise ValueError('prepared sector route is no longer supported')
+                route=preset
+            else:route=self.surface_map.plan(current[:2],p[:2],kind=self.kinds[agent_id])
+            self.paths[agent_id]=[]
             for waypoint in route[1:]:
                 height=waypoint[2]+.250943615 if self.kinds[agent_id]=='ground' else max(z,waypoint[2]+.4)
                 self.paths[agent_id].append(np.array([*waypoint[:2],height]))
             if self.kinds[agent_id]=='ground':self.controllers[agent_id].tolerance=.04;self.controllers[agent_id].speed=.35
             self.targets[agent_id]=self.paths[agent_id].pop(0) if self.paths[agent_id] else np.array([p[0],p[1],z])
+            length=sum(np.linalg.norm(np.asarray(b)-a) for a,b in zip([current,self.targets[agent_id].tolist(),*map(list,self.paths[agent_id])],[self.targets[agent_id].tolist(),*map(list,self.paths[agent_id])]))
+            return {'path_length_m':float(length),'eta_seconds':float(length/(.35 if self.kinds[agent_id]=='ground' else 1.2))}
         else:self.targets[agent_id]=np.array([p[0],p[1],z])
 
     def stop(self,agent_id):
         self.paths[agent_id]=[];self.targets[agent_id]=np.array(self.state(agent_id)['position'])
 
     def _control(self):
+        states={a:self.state(a) for a in self.robots}
         for a,robot in self.robots.items():
-            s=self.state(a)
+            s=states[a]
             dimensions=2 if self.kinds[a]=='ground' else 3
             if self.paths.get(a) and np.linalg.norm(np.array(s['position'])[:dimensions]-self.targets[a][:dimensions])<(.08 if dimensions==2 else .12):
                 self.targets[a]=self.paths[a].pop(0)
             if self.kinds[a]=='ground':
                 rates=self.controllers[a].command(s['position'],yaw_from_quaternion(s['orientation']),self.targets[a])
+                direction=self.targets[a][:2]-np.array(s['position'][:2]);norm=np.linalg.norm(direction)
+                if norm>.04:
+                    for b,peer in states.items():
+                        if b==a or self.kinds[b]!='ground':continue
+                        delta=np.array(peer['position'][:2])-s['position'][:2];distance=np.linalg.norm(delta)
+                        if distance<1.4 and delta@direction/norm>0.25:
+                            rates=(0.,0.);self.peer_audit['yield_frames']+=1;break
                 robot.apply_action(self._action_type(joint_velocities=np.array(rates),joint_indices=np.array(self.wheels[a])))
             else:
                 force,torque=self.controllers[a].command(s['position'],s['orientation'],s['velocity'],s['angular_velocity'],self.targets[a])
@@ -212,8 +246,11 @@ class IsaacAdapter:
                 state=self.state(actor);position=state['position']
                 # Compare the physical foot with the actual visible mesh, not
                 # with the old invisible plane or an agent-reported position.
-                clearance=position[2]-self.surface_map.z(position[:2],reference=True)
+                clearance=position[2]-self.surface_map.z(position[:2],reference=True,kind=state['kind'])
                 if state['kind']=='ground':
+                    if self.scenario.get('require_gaussian_body_guard') and not self.surface_map.body_is_clear(position[:2]):
+                        self.surface_audit['gaussian_body_violations']+=1
+                        raise RuntimeError(f'Gaussian body clearance guard failed for {actor}')
                     clearance-=.250943615
                     old=self.surface_audit['minimum_ground_clearance_m'];self.surface_audit['minimum_ground_clearance_m']=clearance if old is None else min(old,clearance)
                     old=self.surface_audit['maximum_ground_clearance_m'];self.surface_audit['maximum_ground_clearance_m']=clearance if old is None else max(old,clearance)
@@ -223,6 +260,13 @@ class IsaacAdapter:
                 if not valid:
                     self.surface_audit['violations']+=1
                     raise RuntimeError(f'visible surface penetration/support guard failed for {actor}')
+            for kind,prefix in [('ground','ground'),('aerial','aerial')]:
+                peers=[self.state(a)['position'] for a in self.robots if self.kinds[a]==kind]
+                for i,a in enumerate(peers):
+                    for b in peers[i+1:]:
+                        distance=float(np.linalg.norm(np.array(a)-b));key=prefix+'_minimum_separation_m';old=self.peer_audit[key]
+                        self.peer_audit[key]=distance if old is None else min(old,distance)
+                        if distance<(.85 if kind=='ground' else .2):raise RuntimeError('robot peer separation guard failed')
 
     def _update_cameras(self):
         eye=self.scenario.get('camera_eye',[5,-7,5]);target=self.scenario.get('camera_target',[0,0,.5])
@@ -258,4 +302,5 @@ class IsaacAdapter:
             if self.surface_map:
                 import json
                 (self.output_dir/'surface_guard.json').write_text(json.dumps(self.surface_audit,indent=2))
+                (self.output_dir/'peer_guard.json').write_text(json.dumps(self.peer_audit,indent=2))
             self.app.close()
