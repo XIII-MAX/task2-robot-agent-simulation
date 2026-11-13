@@ -33,10 +33,13 @@ def render(run_dir,output,font_path=None):
     encoder=subprocess.Popen(command,stdin=subprocess.PIPE)
     colors={'G1':(63,200,208),'G2':(117,211,160),'U1':(255,195,78),'U2':(163,155,255)}
     eye=np.array(cfg['camera_eye']);r=quaternion_matrix(camera_quaternion(eye,cfg['camera_target']))
+    source_w,source_h=cfg.get('resolution',[1280,720]);fit=min(1320/source_w,742/source_h)
+    view_w,view_h=round(source_w*fit),round(source_h*fit)
+    view_x,view_y=24+(1320-view_w)//2,118+(742-view_h)//2
     def project(p):
         local=r.T@(np.array(p)-eye);depth=-local[2]
         if depth<=0:return None
-        return 24+1320/2+local[0]/depth*(1320*18/20.955),118+742/2-local[1]/depth*(1320*18/20.955)
+        return view_x+view_w/2+local[0]/depth*(view_w*18/20.955),view_y+view_h/2-local[1]/depth*(view_w*18/20.955)
     phase_times={}
     for event in events:
         t=event.get('sim_time',0)
@@ -54,15 +57,16 @@ def render(run_dir,output,font_path=None):
             def text(x,y,s,size=20,color=(220,230,240)):d.text((x,y),s,font=fonts[size],fill=color)
             def panel(box,fill=(16,26,38),outline=(39,55,72),radius=14):d.rounded_rectangle(box,radius=radius,fill=fill,outline=outline,width=1)
             text(28,22,'自主搜索与协作复核',36)
-            text(30,73,'scene_001  /  真实 3DGS 场景  /  2 台地面机器人 + 2 台无人机',18,(142,163,183))
+            scene_label='局部共用网格 + 外围3DGS' if cfg.get('terrain_visible') else '真实3DGS场景'
+            text(30,73,'scene_001  /  '+scene_label+'  /  2 台地面机器人 + 2 台无人机',18,(142,163,183))
             mode=row['mode'];label={'rule_fallback':'规则策略运行 · 未调用模型 API','mock':'MOCK 模型 · 测试运行','live':'真实模型决策运行' if certified_live else 'LIVE 请求模式 · 模型闭环未通过验收'}[mode]
             green=mode=='live' and certified_live
             panel((1344,27,1894,78),fill=(14,49,38) if green else (53,38,16),outline=(107,80,31))
             text(1365,38,label,20,(109,225,172) if green else (255,206,112))
             profiles=manifest.get('model_profiles',{})
-            names=sorted({f"{p['provider']}/{p['model']}" for p in profiles.values() if p})
-            text(1348,86,('模型：'+' · '.join(names))[:60] if names else '模型适配：DeepSeek / Kimi（当前未调用）',15,(142,163,183))
-            main=Image.open(run/row['image']).convert('RGB').resize((1320,742),Image.Resampling.LANCZOS);canvas.paste(main,(24,118))
+            names=sorted({{'deepseek':'DeepSeek','kimi':'Kimi','generic':'自定义兼容服务'}.get(p['provider'],p['provider']) for p in profiles.values() if p})
+            text(1348,86,('模型服务：'+' · '.join(names))[:60] if names else '模型适配：DeepSeek / Kimi（当前未调用）',15,(142,163,183))
+            main=Image.open(run/row['image']).convert('RGB').resize((view_w,view_h),Image.Resampling.LANCZOS);canvas.paste(main,(view_x,view_y))
             d=ImageDraw.Draw(canvas)
             for a,state in row['agents'].items():
                 uv=project(state['position'])
@@ -92,7 +96,8 @@ def render(run_dir,output,font_path=None):
                 act={'navigate':'导航','verify':'复核','mark_safe':'标记安全'}.get(act,act)
                 text(1388,864+j*32,a,18,colors[a]);text(1440,864+j*32,f'{p[0]:+5.1f}  {p[1]:+5.1f}  {p[2]:+5.1f}',17,(168,190,210));text(1737,864+j*32,act,17)
             text(30,1030,'画面、位姿与动作反馈均来自同一次仿真记录',17,(128,150,170))
-            text(1210,1030,'场景尺度为演示估计 · 碰撞使用近似代理 · 本演示不含人员搬运',15,(128,150,170))
+            footer='尺度自动估计 · 活动区显示与碰撞共用网格 · 不含人员搬运' if cfg.get('terrain_visible') else '场景尺度为演示估计 · 碰撞使用近似代理 · 本演示不含人员搬运'
+            text(1210,1030,footer,15,(128,150,170))
             encoder.stdin.write(canvas.tobytes())
             if index in {0,len(rows)//4,len(rows)//2,len(rows)*3//4,len(rows)-1}:canvas.save(out.with_name(out.stem+f'_frame_{index:04d}.jpg'),quality=95)
             if index%max(1,len(rows)//100)==0:preview.append(canvas.resize((768,432),Image.Resampling.LANCZOS))

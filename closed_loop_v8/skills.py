@@ -3,6 +3,7 @@ import copy
 import json
 import math
 import numpy as np
+from .scene_automation import NavigationError
 
 TERMINAL={'succeeded','failed','canceled','timeout','rejected'}
 
@@ -76,6 +77,9 @@ class SkillGateway:
             self.actions[action_id]=action
             if skill=='navigate':
                 try:self.physics.move(actor,args['target'])
+                except NavigationError as error:
+                    self._finish(action,'failed',str(error))
+                    return self.get(actor,action_id)
                 except Exception:
                     self._finish(action,'failed','controller_unavailable')
                     return self.get(actor,action_id)

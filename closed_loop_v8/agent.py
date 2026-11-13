@@ -20,6 +20,15 @@ TOOLS=[
 ]
 
 
+def tools_for_kind(kind):
+    tools=copy.deepcopy(TOOLS)
+    for item in tools:
+        if item['function']['name']=='navigate':
+            schema=item['function']['parameters']['properties']['target'];length=2 if kind=='ground' else 3
+            schema.update(minItems=length,maxItems=length)
+    return tools
+
+
 def validate_tool_call(call):
     """Validate the advertised model contract before adding internal RPC metadata."""
     if not isinstance(call,dict) or call.get('type')!='function' or not isinstance(call.get('id'),str) or not call['id'] or len(call['id'])>120:
@@ -49,10 +58,14 @@ class RobotAgent:
             'Never invent targets, claim actions completed, or command another robot. '
             'Use at most two provided tools per turn; navigate before operating. '
             'Obstacle or failed action requires replanning or stop. Give a brief action explanation. '
+            'Ground navigate takes exactly [x,y]; aerial navigate takes [x,y,world_z]. World Z may be negative. '
+            'Prefer reachable_waypoints exactly as provided; do not invent offset exploration coordinates. '
+            'Call stop alone when holding; do not keep issuing stop if the scene is unchanged. '
             'Task safe status means arrival/verification, not carrying a person.'}]
         self.memory={};self.rounds=0;self.last_explanation='';self.last_observation=None
         self._last_signature=None
         self.last_receipt=None
+        self._idle_scene=None
 
     def _signature(self,observation):
         state=observation['self']
@@ -62,17 +75,25 @@ class RobotAgent:
             'last_result':observation.get('last_result'),'epoch':observation.get('epoch'),
             'tool_feedback':self.memory.get('last_result')},sort_keys=True)
 
-    def needs_decision(self,observation):return self._signature(observation)!=self._last_signature
+    def _scene_signature(self,observation):
+        data=json.loads(self._signature(observation))
+        for key in ('epoch','last_result','tool_feedback'):data.pop(key,None)
+        return json.dumps(data,sort_keys=True)
+
+    def needs_decision(self,observation):
+        if self._idle_scene==self._scene_signature(observation):return False
+        return self._signature(observation)!=self._last_signature
 
     def decide(self,observation):
         if observation['self']['id']!=self.agent_id:raise ValueError('observation identity mismatch')
         self._last_signature=self._signature(observation)
+        self._idle_scene=None
         self.last_observation=copy.deepcopy(observation);self.rounds+=1
         if self.mode=='rule_fallback':return self._rule(observation)
         if len(json.dumps(self.messages))>40000:
             self.messages=self.messages[:1]+[{'role':'user','content':'Your private action summary: '+json.dumps(self.memory)}]
         self.messages.append({'role':'user','content':json.dumps(observation,ensure_ascii=False)})
-        response=self.model.turn(self.messages,TOOLS,tick=observation.get('frame'))
+        response=self.model.turn(self.messages,tools_for_kind(observation['self']['kind']),tick=observation.get('frame'))
         self.last_receipt=copy.deepcopy(getattr(self.model,'last_receipt',None))
         self.messages.append(copy.deepcopy(response))
         self.last_explanation=(response.get('content') or 'tool decision')[:160]
@@ -85,6 +106,8 @@ class RobotAgent:
     def feedback(self,call_id,result):
         self.messages.append({'role':'tool','tool_call_id':call_id,'content':json.dumps(result,ensure_ascii=False)})
         self.memory['last_result']=copy.deepcopy(result)
+        if result.get('skill')=='stop' and result.get('status')=='succeeded' and self.last_observation:
+            self._idle_scene=self._scene_signature(self.last_observation)
 
     def _rule(self,o):
         """Explicit deterministic fallback, never labeled as a model decision."""

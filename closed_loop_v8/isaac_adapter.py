@@ -9,6 +9,7 @@ import os
 import numpy as np
 from .geometry import camera_quaternion, yaw_from_quaternion, quaternion_matrix
 from .controllers import DifferentialController, FlightController
+from .scene_automation import SurfaceMap
 
 
 class IsaacAdapter:
@@ -16,6 +17,11 @@ class IsaacAdapter:
         self.scenario,self.output_dir=scenario,Path(output_dir)
         self.output_dir.mkdir(parents=True,exist_ok=True)
         self.dt=1/120;self.frame=0;self.closed=False
+        self.surface_map=SurfaceMap.load(scenario['navigation_map']) if scenario.get('navigation_map') else None
+        self.paths={};self.surface_audit={'checked_frames':0,'violations':0,'minimum_ground_clearance_m':None,'maximum_ground_clearance_m':None,
+                                       'shared_visual_collision_mesh':bool(scenario.get('terrain_visible'))}
+        if scenario.get('terrain_visible') and not scenario.get('gaussian_activity_exclusion'):
+            raise ValueError('visible local mesh requires removal of overlapping Gaussian support')
         os.environ.setdefault('ACCEPT_EULA','Y');os.environ.setdefault('OMNI_KIT_ACCEPT_EULA','YES')
         from isaacsim import SimulationApp
         self.app=SimulationApp({'headless':True,'width':1280,'height':720,'multi_gpu':False,
@@ -35,7 +41,7 @@ class IsaacAdapter:
         physics_material.CreateStaticFrictionAttr(float(coefficients['static_friction']))
         physics_material.CreateDynamicFrictionAttr(float(coefficients['dynamic_friction']))
         physics_material.CreateRestitutionAttr(float(coefficients['restitution']))
-        def bind_physics(prim):UsdShade.MaterialBindingAPI.Apply(prim).Bind(material,materialPurpose='physics')
+        def bind_physics(prim,binding=material):UsdShade.MaterialBindingAPI.Apply(prim).Bind(binding,materialPurpose='physics')
         self.world.scene.add_default_ground_plane(z_position=float(scenario.get('floor_z',0)))
         if scenario.get('hide_ground'):
             UsdGeom.Imageable(self.stage.GetPrimAtPath('/World/defaultGroundPlane')).MakeInvisible()
@@ -72,7 +78,12 @@ class IsaacAdapter:
             mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(data['vertices']))
             mesh.CreateFaceVertexCountsAttr([3]*len(data['faces']))
             mesh.CreateFaceVertexIndicesAttr(data['faces'].ravel().tolist());mesh.CreateSubdivisionSchemeAttr('none')
-            UsdPhysics.CollisionAPI.Apply(mesh.GetPrim());UsdGeom.Imageable(mesh).MakeInvisible()
+            UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+            if scenario.get('terrain_visible'):
+                if 'colors' in data:
+                    primvar=UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('displayColor',Sdf.ValueTypeNames.Color3fArray,UsdGeom.Tokens.vertex)
+                    primvar.Set(Vt.Vec3fArray.FromNumpy(data['colors']))
+            else:UsdGeom.Imageable(mesh).MakeInvisible()
             bind_physics(mesh.GetPrim())
         self._materials={}
         for name,color in [('body',(.065,.12,.17)),('wheel',(.018,.022,.027)),('drone',(.12,.14,.16)),('target',(.92,.18,.14))]:
@@ -122,7 +133,8 @@ class IsaacAdapter:
             self.robots[agent_id]=robot;self.kinds[agent_id]=kind
             self.targets[agent_id]=np.array(start,dtype=float)
             if kind=='ground':
-                self.controllers[agent_id]=DifferentialController(wheel_radius=.24,wheel_base=.6284,max_speed=.65)
+                self.controllers[agent_id]=DifferentialController(wheel_radius=.24,wheel_base=.6284,
+                    max_speed=.35 if self.surface_map else .65,tolerance=.04 if self.surface_map else .3)
             else:
                 self.controllers[agent_id]=FlightController(.0282)
                 body=RigidPrim(prim_paths_expr=path+'/body',name=agent_id+'_body')
@@ -166,13 +178,24 @@ class IsaacAdapter:
         if p.shape not in ((2,),(3,)) or not np.isfinite(p).all():raise ValueError('invalid target')
         current=self.state(agent_id)['position']
         z=current[2] if self.kinds[agent_id]=='ground' else (p[2] if len(p)==3 else self.targets[agent_id][2])
-        self.targets[agent_id]=np.array([p[0],p[1],z])
+        if self.surface_map:
+            route=self.surface_map.plan(current[:2],p[:2],kind=self.kinds[agent_id]);self.paths[agent_id]=[]
+            for waypoint in route[1:]:
+                height=waypoint[2]+.250943615 if self.kinds[agent_id]=='ground' else max(z,waypoint[2]+.4)
+                self.paths[agent_id].append(np.array([*waypoint[:2],height]))
+            if self.kinds[agent_id]=='ground':self.controllers[agent_id].tolerance=.04;self.controllers[agent_id].speed=.35
+            self.targets[agent_id]=self.paths[agent_id].pop(0) if self.paths[agent_id] else np.array([p[0],p[1],z])
+        else:self.targets[agent_id]=np.array([p[0],p[1],z])
 
-    def stop(self,agent_id):self.targets[agent_id]=np.array(self.state(agent_id)['position'])
+    def stop(self,agent_id):
+        self.paths[agent_id]=[];self.targets[agent_id]=np.array(self.state(agent_id)['position'])
 
     def _control(self):
         for a,robot in self.robots.items():
             s=self.state(a)
+            dimensions=2 if self.kinds[a]=='ground' else 3
+            if self.paths.get(a) and np.linalg.norm(np.array(s['position'])[:dimensions]-self.targets[a][:dimensions])<(.08 if dimensions==2 else .12):
+                self.targets[a]=self.paths[a].pop(0)
             if self.kinds[a]=='ground':
                 rates=self.controllers[a].command(s['position'],yaw_from_quaternion(s['orientation']),self.targets[a])
                 robot.apply_action(self._action_type(joint_velocities=np.array(rates),joint_indices=np.array(self.wheels[a])))
@@ -184,6 +207,22 @@ class IsaacAdapter:
         for _ in range(4):
             self._control();self.world.step(render=False)
         self._update_cameras();self.world.render();self.frame+=1
+        if self.surface_map and self.scenario.get('require_surface_guard'):
+            for actor in self.robots:
+                state=self.state(actor);position=state['position']
+                # Compare the physical foot with the actual visible mesh, not
+                # with the old invisible plane or an agent-reported position.
+                clearance=position[2]-self.surface_map.z(position[:2],reference=True)
+                if state['kind']=='ground':
+                    clearance-=.250943615
+                    old=self.surface_audit['minimum_ground_clearance_m'];self.surface_audit['minimum_ground_clearance_m']=clearance if old is None else min(old,clearance)
+                    old=self.surface_audit['maximum_ground_clearance_m'];self.surface_audit['maximum_ground_clearance_m']=clearance if old is None else max(old,clearance)
+                    valid=-.08<=clearance<=.12
+                else:valid=clearance>=.2
+                self.surface_audit['checked_frames']+=1
+                if not valid:
+                    self.surface_audit['violations']+=1
+                    raise RuntimeError(f'visible surface penetration/support guard failed for {actor}')
 
     def _update_cameras(self):
         eye=self.scenario.get('camera_eye',[5,-7,5]);target=self.scenario.get('camera_target',[0,0,.5])
@@ -207,10 +246,16 @@ class IsaacAdapter:
 
     def reset_episode(self):
         self.world.reset()
+        self.paths={}
         self.targets={a:np.array(p,dtype=float) for a,p in self.scenario.get('starts',{'G1':[-2,0,.27],'U1':[0,0,2]}).items()}
         self.frame=0
         self._update_cameras()
         for _ in range(8):self.tick()
 
     def close(self):
-        if not self.closed:self.closed=True;self.app.close()
+        if not self.closed:
+            self.closed=True
+            if self.surface_map:
+                import json
+                (self.output_dir/'surface_guard.json').write_text(json.dumps(self.surface_audit,indent=2))
+            self.app.close()

@@ -2,7 +2,9 @@
 
 独立开发目录：`/home/dataset-assist-0/task2-real-demo`，原始基准目录保持不变。
 
-2026-11-13按用户指南修复：采用用户选择的C比例（30，未实测标定），推荐局部道路物理配置`/home/dataset-assist-0/datasets/derived/scene001_c_local/scene001_demo.json`。模型设置统一到`config/llm.local.json`，详见[统一模型配置](docs/LLM_CONFIG.md)和[修复记录](docs/GUIDE_REPAIR_VERIFICATION.md)。旧倍率5视频保留为历史结果。
+当前入口已更新为[自动尺度与共用几何](docs/AUTOMATIC_SCENE.md)：局部可见/碰撞共用Mesh、外围高斯保留、自动车辆尺度估计与资产指纹缓存。配置通过服务器`/home/dataset-assist-0/datasets/derived/scene001_automatic/scene_index.json`读取。下文人工C比例版本和旧视频作为历史结果保留；不要将旧平面的测试通过当作视觉不穿模证据。
+
+早期人工C比例（30）和固定平面版本已被自动准备流程替代；旧视频与[历史验证](docs/GUIDE_REPAIR_VERIFICATION.md)保留。模型设置仍统一到`config/llm.local.json`，详见[统一模型配置](docs/LLM_CONFIG.md)。
 
 ## 已实现的链路
 
@@ -11,7 +13,7 @@
 - 四台机器人各有独立Agent上下文、局部观测和记忆。高层工具调用通过动作网关，物理与渲染继续运行；外部模型请求在有界线程池中执行。
 - 动作包含action_id、epoch、运行/成功/失败/取消/超时状态；检查能力、任务前置状态、物理距离和对象lease。重复动作不重复执行。
 - DeepSeek、Kimi及HTTPS OpenAI兼容服务可通过JSON profile切换；支持每台机器人选择不同profile。私有配置可填写api_key，也可引用密钥环境变量。
-- `live`、`mock`和`rule_fallback`明确区分。本交付视频使用规则策略，真实服务验收等待API key；未宣称已调用DeepSeek/Kimi。
+- `live`、`mock`和`rule_fallback`明确区分。新`scene001_automatic_deepseek.mp4`使用用户配置网关的真实模型调用并通过动作回执验收；旧v8/C视频为规则运行，Kimi真实服务仍未验收。
 
 ## 运行
 
@@ -19,7 +21,7 @@
 cd /home/dataset-assist-0/task2-real-demo
 PY=/home/batchcom/miniconda3/envs/env_isaaclab/bin/python
 $PY -m tools_v8.launch_demo \
-  --config /home/dataset-assist-0/datasets/derived/scene001_c_local/scene001_demo.json \
+  --scene-index /home/dataset-assist-0/datasets/derived/scene001_automatic/scene_index.json \
   --mode rule_fallback --seconds 45 --output runs/my_physical_demo
 ```
 
@@ -30,7 +32,7 @@ $PY -m tools_v8.launch_demo \
 ```bash
 $PY -m closed_loop_v8.model_config --config config/llm.local.json
 $PY -m tools_v8.launch_demo \
-  --config /home/dataset-assist-0/datasets/derived/scene001_c_local/scene001_demo.json \
+  --scene-index /home/dataset-assist-0/datasets/derived/scene001_automatic/scene_index.json \
   --llm-config config/llm.local.json \
   --mode live --seconds 120 --output runs/my_live_demo
 ```

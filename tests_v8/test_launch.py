@@ -28,5 +28,14 @@ class TestLaunch(unittest.TestCase):
             (Path(folder)/'failure.json').write_text('{"error":"final capture failed"}')
             with self.assertRaises(RuntimeError):check_summary(folder,'rule_fallback')
 
+    def test_scene_index_resolves_current_prepared_config_and_rejects_missing_asset(self):
+        from tools_v8.launch_demo import resolve_scene_index
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);config=root/'scene.json';config.write_text('{}')
+            index=root/'scene_index.json';index.write_text(json.dumps({'scene_config':'scene.json'}))
+            self.assertEqual(resolve_scene_index(index),str(config))
+            config.unlink()
+            with self.assertRaises(ValueError):resolve_scene_index(index)
+
 
 if __name__=='__main__':unittest.main()

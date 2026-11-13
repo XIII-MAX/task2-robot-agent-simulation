@@ -53,7 +53,7 @@ chmod 600 config/llm.local.json
 # 使用新C比例局部物理场景；每次选择新的输出目录
 /home/batchcom/miniconda3/envs/env_isaaclab/bin/python \
   -m tools_v8.launch_demo \
-  --config /home/dataset-assist-0/datasets/derived/scene001_c_local/scene001_demo.json \
+  --scene-index /home/dataset-assist-0/datasets/derived/scene001_automatic/scene_index.json \
   --llm-config config/llm.local.json \
   --mode live --seconds 120 --output runs/scene001_c_live_01
 ```

@@ -11,3 +11,4 @@ config/*.private.json
 *.env
 guide_repair*.tar.gz
 results/scene001_physical_agents_c*
+results/scene001_automatic_deepseek*

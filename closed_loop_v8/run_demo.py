@@ -54,7 +54,8 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2))
     from .isaac_adapter import IsaacAdapter
     adapter=IsaacAdapter(cfg,out);gateway=SkillGateway(adapter,{'P1':cfg['object_position']},cfg['bounds'],
-        ground_reference_z=cfg.get('ground_reference_z',0.),altitude_range=cfg.get('altitude_range',(.4,10.)))
+        ground_reference_z=cfg.get('ground_reference_z',0.),altitude_range=cfg.get('altitude_range',(.4,10.)),
+        arrival=.12 if cfg.get('navigation_map') else .35)
     environment=IsaacEnvironment(gateway,cfg['sensor_radius']);environment.serve(port)
     recorder=Recorder(out,mode);pool=ThreadPoolExecutor(max_workers=len(agents))
     pending={};pending_epochs={};active={};last_result={};next_decision={a:0 for a in agents};action_origins={}
@@ -100,7 +101,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                                 wire_args=dict(args,action_id=a+'-'+call['id'],epoch=decision_epoch)
                                 result=environment.rpc(a,'tools/call',{'name':skill,'arguments':wire_args})['structuredContent']
                                 if result['status']=='running':active[a]=result['action_id']
-                                if result['status'] in ('running','succeeded') and agents[a].last_receipt:
+                                if result.get('action_id') in gateway.actions and agents[a].last_receipt:
                                     action_origins[result['action_id']]=copy.deepcopy(agents[a].last_receipt)
                             if mode!='rule_fallback':agents[a].feedback(call['id'],result)
                             log.write(event='skill_requested',mode=mode,sim_time=sim_time,agent_id=a,skill=skill,args=args,result=result,
@@ -108,7 +109,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                         except (ValueError,KeyError,TypeError):
                             if mode!='rule_fallback':agents[a].feedback(call.get('id','invalid'),{'status':'rejected','reason':'invalid_tool_call'})
                     next_decision[a]=sim_time+.7
-                if a not in active and a not in pending and sim_time>=next_decision[a] and agents[a].rounds<64:
+                if a not in active and a not in pending and sim_time>=next_decision[a] and agents[a].rounds<cfg.get('max_agent_rounds',64):
                     neighbors=[dict(id=b,kind=s['kind'],position=s['position']) for b,s in states.items() if b!=a and math.dist(s['position'][:2],state['position'][:2])<=12]
                     messages=environment.sense(a)['messages']
                     observation={'self':copy.deepcopy(state),'objects':local,'messages':messages,
@@ -117,6 +118,8 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                                  'mode':mode,'epoch':gateway.epochs[a]}
                     observation['flight_envelope']={'ground_reference_z':gateway.ground_reference_z,
                         'height_above_reference_range':list(gateway.altitude_range),'frame_id':'world_meters'}
+                    observation['reachable_waypoints']=[cfg['sectors'][a]]
+                    if state['kind']=='ground':observation['reachable_waypoints'] += [obj['position'][:2] for obj in local]
                     if agents[a].needs_decision(observation):
                         environment.acknowledge(a,[m['messageId'] for m in messages])
                         pending_epochs[a]=gateway.epochs[a]
@@ -141,6 +144,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                  'objects':gateway.objects,'actions':all_actions,'live_evidence':proof,
                  'agent_decision_failures':decision_failures,'decision_rounds':{a:x.rounds for a,x in agents.items()},
                  'model_calls':{a:(x.model.calls if x.model else 0) for a,x in agents.items()},
+                 'surface_guard':copy.deepcopy(adapter.surface_audit),
                  'limitations':[cfg.get('scale_note'),cfg.get('collision_note'),'Structured range sensing, not VLM recognition','No physical carrying']}
         adapter.capture(out/'final_overview.png');adapter.capture(out/'final_ground.png','G1');adapter.capture(out/'final_drone.png','U1')
         manifest.update(model_live_verified=summary['model_live_verified'],live_evidence=proof,nurec_volumes=adapter.nurec_volumes)

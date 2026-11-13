@@ -17,11 +17,23 @@ def check_summary(output,mode):
     return summary
 
 
+def resolve_scene_index(path):
+    index=Path(path).resolve();data=json.loads(index.read_text(encoding='utf-8'))
+    value=data.get('scene_config')
+    if not isinstance(value,str) or not value:raise ValueError('scene index has no prepared configuration')
+    config=Path(value)
+    if not config.is_absolute():config=index.parent/config
+    if not config.is_file():raise ValueError('prepared scene config is missing; rerun prepare_auto_scene')
+    return str(config)
+
+
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--config',required=True);p.add_argument('--output',required=True)
+    p=argparse.ArgumentParser();scene=p.add_mutually_exclusive_group(required=True)
+    scene.add_argument('--config');scene.add_argument('--scene-index');p.add_argument('--output',required=True)
     p.add_argument('--mode',choices=('live','mock','rule_fallback'),default='live');p.add_argument('--seconds',type=float,default=60.)
     p.add_argument('--profiles','--llm-config',dest='profiles');p.add_argument('--port',type=int,default=31850)
     a=p.parse_args();out=Path(a.output)
+    if a.scene_index:a.config=resolve_scene_index(a.scene_index)
     if out.exists():raise SystemExit('Choose a new output directory; previous evidence is preserved')
     out.parent.mkdir(parents=True,exist_ok=True)
     command=[sys.executable,'-u','-m','closed_loop_v8.run_demo','--config',a.config,'--output',str(out),
