@@ -6,3 +6,8 @@ local_tools/
 v8_implementation_patch.tar.gz
 results/scene001_physical_agents_v8*
 results/v8_verification.json
+config/llm.local.json
+config/*.private.json
+*.env
+guide_repair*.tar.gz
+results/scene001_physical_agents_c*

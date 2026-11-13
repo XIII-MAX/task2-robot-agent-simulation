@@ -105,7 +105,7 @@ class RobotAgent:
             else:name,args=('verify' if target.get('status')=='unverified' else 'mark_safe'),{'object_id':target['id']}
         elif not self.memory.get('sector_done'):
             sector=o['sector']
-            distance=sum((pos[i]-sector[i])**2 for i in range(2))**.5
+            distance=sum((pos[i]-sector[i])**2 for i in range(3 if kind=='aerial' and len(sector)==3 else 2))**.5
             if distance<.5:self.memory['sector_done']=True;return []
             name,args='navigate',{'target':sector}
         else:return []

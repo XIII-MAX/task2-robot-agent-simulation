@@ -28,6 +28,14 @@ class IsaacAdapter:
         import omni.usd
         self.world=World(stage_units_in_meters=1.,physics_dt=self.dt,rendering_dt=1/30)
         self.stage=omni.usd.get_context().get_stage()
+        UsdGeom.SetStageMetersPerUnit(self.stage,1.);UsdGeom.SetStageUpAxis(self.stage,UsdGeom.Tokens.z)
+        material=UsdShade.Material.Define(self.stage,'/World/PhysicsMaterial')
+        physics_material=UsdPhysics.MaterialAPI.Apply(material.GetPrim())
+        coefficients=scenario.get('physics_material',{'static_friction':.8,'dynamic_friction':.65,'restitution':0.})
+        physics_material.CreateStaticFrictionAttr(float(coefficients['static_friction']))
+        physics_material.CreateDynamicFrictionAttr(float(coefficients['dynamic_friction']))
+        physics_material.CreateRestitutionAttr(float(coefficients['restitution']))
+        def bind_physics(prim):UsdShade.MaterialBindingAPI.Apply(prim).Bind(material,materialPurpose='physics')
         self.world.scene.add_default_ground_plane(z_position=float(scenario.get('floor_z',0)))
         if scenario.get('hide_ground'):
             UsdGeom.Imageable(self.stage.GetPrimAtPath('/World/defaultGroundPlane')).MakeInvisible()
@@ -65,6 +73,7 @@ class IsaacAdapter:
             mesh.CreateFaceVertexCountsAttr([3]*len(data['faces']))
             mesh.CreateFaceVertexIndicesAttr(data['faces'].ravel().tolist());mesh.CreateSubdivisionSchemeAttr('none')
             UsdPhysics.CollisionAPI.Apply(mesh.GetPrim());UsdGeom.Imageable(mesh).MakeInvisible()
+            bind_physics(mesh.GetPrim())
         self._materials={}
         for name,color in [('body',(.065,.12,.17)),('wheel',(.018,.022,.027)),('drone',(.12,.14,.16)),('target',(.92,.18,.14))]:
             material=UsdShade.Material.Define(self.stage,f'/World/Materials/{name}')
@@ -78,8 +87,17 @@ class IsaacAdapter:
             prim.CreateSizeAttr(1.)
             xf=UsdGeom.Xformable(prim);xf.AddTranslateOp().Set(Gf.Vec3d(*box['center']));xf.AddScaleOp().Set(Gf.Vec3f(*box['size']))
             UsdPhysics.CollisionAPI.Apply(prim.GetPrim())
+            bind_physics(prim.GetPrim())
             if scenario.get('show_collision',False):UsdShade.MaterialBindingAPI.Apply(prim.GetPrim()).Bind(self._materials['wheel'])
             else:UsdGeom.Imageable(prim).MakeInvisible()
+        self.dynamic_objects={}
+        for box in scenario.get('dynamic_boxes',[]):
+            path='/World/Dynamic/'+box['id'];prim=UsdGeom.Cube.Define(self.stage,path);prim.CreateSizeAttr(1.)
+            xf=UsdGeom.Xformable(prim);xf.AddTranslateOp().Set(Gf.Vec3d(*box['center']));xf.AddScaleOp().Set(Gf.Vec3f(*box['size']))
+            UsdPhysics.CollisionAPI.Apply(prim.GetPrim());UsdPhysics.RigidBodyAPI.Apply(prim.GetPrim())
+            UsdPhysics.MassAPI.Apply(prim.GetPrim()).CreateMassAttr(float(box['mass']));bind_physics(prim.GetPrim())
+            UsdShade.MaterialBindingAPI.Apply(prim.GetPrim()).Bind(self._materials['target'])
+            body=RigidPrim(prim_paths_expr=path,name=box['id']);self.world.scene.add(body);self.dynamic_objects[box['id']]=body
         root=Path('/home/dataset-assist-0/assets/isaac_robots')
         starts=scenario.get('starts',{'G1':[-2,0,.27],'U1':[0,0,2]})
         for agent_id,start in starts.items():

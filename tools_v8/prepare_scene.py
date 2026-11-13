@@ -4,6 +4,57 @@ import json
 from pathlib import Path
 import numpy as np
 from closed_loop_v8.geometry import SOURCE_TO_WORLD,matrix_quaternion
+from closed_loop_v8.alignment import SceneAlignment
+
+
+def local_road_config(alignment_path=None):
+    """Small authored physics patch, not a mesh reconstructed from Gaussian means."""
+    path=Path(alignment_path) if alignment_path else Path(__file__).resolve().parents[1]/'config/scene_alignment.json'
+    alignment=SceneAlignment.load(path)
+    # Source-anchored approximate road centre; dimensions below stay in metres.
+    center=alignment.transform([-.7890455414736167,1.0729462768517075,1.788629804497412])
+    cx,cy,floor=map(float,center)
+    xmin,xmax=cx-3.2,cx+3.3;ymin,ymax=cy-5.6,cy+5.9
+    xs=np.arange(xmin,xmax+.001,.25);ys=np.arange(ymin,ymax+.001,.25)
+    vertices=np.array([[x,y,floor] for x in xs for y in ys],dtype='float32');faces=[];ny=len(ys)
+    for i in range(len(xs)-1):
+        for j in range(ny-1):
+            a=i*ny+j;b=(i+1)*ny+j;faces.extend([[a,b,a+1],[a+1,b,b+1]])
+    def ground(x,y):return [cx+x,cy+y,floor+.29]
+    def air(x,y,h):return [cx+x,cy+y,floor+h]
+    # Authored barriers have a real 1.8m opening; they are visible test props.
+    gap_center=cx-.3;wall_y=cy+.4;gap=1.8
+    walls=[]
+    for left,right in [(xmin,gap_center-gap/2),(gap_center+gap/2,xmax)]:
+        walls.append({'center':[(left+right)/2,wall_y,floor+.5],'size':[right-left,.18,1.]})
+    cfg={'scene_usd':'/home/dataset-assist-0/datasets/derived/scene001_nurec/scene001.usdz',
+         'scene_scale':alignment.scale,'scene_translation':alignment.translation.tolist(),
+         'scene_orientation':matrix_quaternion(alignment.rotation).tolist(),'alignment':alignment.to_dict(),
+         'floor_z':floor-.2,'hide_ground':True,'ground_reference_z':floor,'altitude_range':[.4,6.],
+         'starts':{'G1':ground(-.3,-3.1),'G2':ground(-1.7,1.9),'U1':air(-1.7,-3.1,2),'U2':air(1.8,-3.1,3)},
+         'sectors':{'G1':[gap_center,cy+3.6],'G2':[cx-1.7,cy+3.8],
+                    'U1':air(-1.7,3,2),'U2':air(1.8,3,3)},
+         'object_position':[cx-1.7,cy+3.8,floor+.06],
+         'bounds':[xmin+.4,xmax-.4,ymin+.4,ymax-.4],
+         'collision_boxes':walls,'show_collision':True,
+         'dynamic_boxes':[{'id':'PushBox','center':[cx+1.8,cy-1.4,floor+.225],
+                           'size':[.45,.45,.45],'mass':.3}],
+         'camera_eye':[cx-8,cy-11,floor+10],'camera_target':[cx,cy+.4,floor+.5],
+         'resolution':[1280,720],'sensor_radius':{'ground':1.6,'aerial':5.},
+         'collision_grid_step_m':.25,'physics_material':{'static_friction':.8,'dynamic_friction':.65,'restitution':0.},
+         'scale_note':'User selected C: 30 metres/source unit; estimated, not measured calibration; robots retain source dimensions',
+         'collision_note':'Authored local flat road proxy and test barriers, not reconstructed building geometry; surface alignment is approximate'}
+    return cfg,vertices,np.array(faces,dtype='int32')
+
+
+def prepare_local(output,alignment_path=None):
+    out=Path(output);out.mkdir(parents=True,exist_ok=True)
+    cfg,vertices,faces=local_road_config(alignment_path)
+    np.savez_compressed(out/'collision_terrain.npz',vertices=vertices,faces=faces)
+    cfg['terrain_npz']=str((out/'collision_terrain.npz').resolve())
+    (out/'scene001_demo.json').write_text(json.dumps(cfg,indent=2),encoding='utf-8')
+    (out/'scene_alignment.json').write_text(json.dumps(cfg['alignment'],indent=2),encoding='utf-8')
+    print('LOCAL_SCENE_CONFIG',out/'scene001_demo.json',flush=True)
 
 
 def prepare(output,scale=5.):
@@ -72,5 +123,8 @@ def prepare(output,scale=5.):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--output',required=True);p.add_argument('--scale',type=float,default=5.)
-    a=p.parse_args();prepare(a.output,a.scale)
+    p=argparse.ArgumentParser();p.add_argument('--output',required=True);p.add_argument('--scale',type=float,default=30.)
+    p.add_argument('--local-road',action='store_true');p.add_argument('--alignment')
+    a=p.parse_args()
+    if a.local_road:prepare_local(a.output,a.alignment)
+    else:prepare(a.output,a.scale)

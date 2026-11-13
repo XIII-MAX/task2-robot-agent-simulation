@@ -55,7 +55,7 @@ def render(run_dir,output,font_path=None):
             def panel(box,fill=(16,26,38),outline=(39,55,72),radius=14):d.rounded_rectangle(box,radius=radius,fill=fill,outline=outline,width=1)
             text(28,22,'自主搜索与协作复核',36)
             text(30,73,'scene_001  /  真实 3DGS 场景  /  2 台地面机器人 + 2 台无人机',18,(142,163,183))
-            mode=row['mode'];label={'rule_fallback':'规则策略运行 · 模型 API 尚未配置','mock':'MOCK 模型 · 测试运行','live':'真实模型决策运行' if certified_live else 'LIVE 请求模式 · 模型闭环未通过验收'}[mode]
+            mode=row['mode'];label={'rule_fallback':'规则策略运行 · 未调用模型 API','mock':'MOCK 模型 · 测试运行','live':'真实模型决策运行' if certified_live else 'LIVE 请求模式 · 模型闭环未通过验收'}[mode]
             green=mode=='live' and certified_live
             panel((1344,27,1894,78),fill=(14,49,38) if green else (53,38,16),outline=(107,80,31))
             text(1365,38,label,20,(109,225,172) if green else (255,206,112))

@@ -2,13 +2,15 @@
 
 独立开发目录：`/home/dataset-assist-0/task2-real-demo`，原始基准目录保持不变。
 
+2026-11-13按用户指南修复：采用用户选择的C比例（30，未实测标定），推荐局部道路物理配置`/home/dataset-assist-0/datasets/derived/scene001_c_local/scene001_demo.json`。模型设置统一到`config/llm.local.json`，详见[统一模型配置](docs/LLM_CONFIG.md)和[修复记录](docs/GUIDE_REPAIR_VERIFICATION.md)。旧倍率5视频保留为历史结果。
+
 ## 已实现的链路
 
-- 用户4M Gaussian PLY通过3DGRUT转为NuRec Volume USDZ，由Isaac5.1真实渲染，与机器人共享相机和深度遮挡。
+- 用户4M Gaussian PLY通过3DGRUT转为NuRec Volume USDZ，由Isaac5.1真实渲染，与机器人共享RGB相机；不等同于传感器能输出可靠的高斯深度。
 - Carter使用实际轮关节速度控制；Crazyflie使用姿态/位置反馈与身体推力/力矩控制。移动过程中不写根节点位姿。
 - 四台机器人各有独立Agent上下文、局部观测和记忆。高层工具调用通过动作网关，物理与渲染继续运行；外部模型请求在有界线程池中执行。
 - 动作包含action_id、epoch、运行/成功/失败/取消/超时状态；检查能力、任务前置状态、物理距离和对象lease。重复动作不重复执行。
-- DeepSeek、Kimi及HTTPS OpenAI兼容服务可通过profile切换；支持每台机器人选择不同profile。密钥仅由环境变量引用。
+- DeepSeek、Kimi及HTTPS OpenAI兼容服务可通过JSON profile切换；支持每台机器人选择不同profile。私有配置可填写api_key，也可引用密钥环境变量。
 - `live`、`mock`和`rule_fallback`明确区分。本交付视频使用规则策略，真实服务验收等待API key；未宣称已调用DeepSeek/Kimi。
 
 ## 运行
@@ -17,24 +19,23 @@
 cd /home/dataset-assist-0/task2-real-demo
 PY=/home/batchcom/miniconda3/envs/env_isaaclab/bin/python
 $PY -m tools_v8.launch_demo \
-  --config /home/dataset-assist-0/datasets/derived/scene001_nurec/scene001_demo.json \
+  --config /home/dataset-assist-0/datasets/derived/scene001_c_local/scene001_demo.json \
   --mode rule_fallback --seconds 45 --output runs/my_physical_demo
 ```
 
 输出目录必须是新目录。使用`tools_v8.launch_demo`作为验收入口：原生Isaac关闭可能终止解释器，启动器会独立检查summary，而不单凭子进程退出码认定成功。
 
-真实模型配置：在服务器环境中设置`DEEPSEEK_API_KEY`或`MOONSHOT_API_KEY`，以及以下非秘密配置。模型ID选择你的账号实际可用版本。
+真实模型配置：编辑服务器`config/llm.local.json`，填写所选profile的base_url、model以及api_key（或api_key_env）。模型ID选择账号实际可用版本。
 
 ```bash
-export ROBOT_LLM_PROVIDER=deepseek    # 或 kimi
-export ROBOT_LLM_MODEL=YOUR_AVAILABLE_MODEL_ID
-# 可选 ROBOT_LLM_BASE_URL，默认使用所选供应商官方HTTPS地址。
+$PY -m closed_loop_v8.model_config --config config/llm.local.json
 $PY -m tools_v8.launch_demo \
-  --config /home/dataset-assist-0/datasets/derived/scene001_nurec/scene001_demo.json \
+  --config /home/dataset-assist-0/datasets/derived/scene001_c_local/scene001_demo.json \
+  --llm-config config/llm.local.json \
   --mode live --seconds 120 --output runs/my_live_demo
 ```
 
-缺少密钥或模型配置会在Isaac启动前报错。`model_profiles.example.json`可配置每个机器人的provider/model，再用`--profiles /path/to/your_profiles.json`加载。文件只填写密钥环境变量名，不填写密钥本身。
+缺少密钥或模型配置会在Isaac启动前报错。旧的`--profiles`文件格式与环境变量配置仍兼容；优先顺序见LLM_CONFIG.md。私有llm.local.json已加入Git忽略规则。
 
 只有实际供应商回执绑定到本次接受的机器人动作、所有参与Agent均有动作回执且任务完成，才通过live验收；操作员从公开接口完成任务不能替代模型闭环证据。mock模式始终使用非秘密测试token，不读取或发送生产密钥。
 
@@ -75,7 +76,7 @@ cd /home/dataset-assist-0/tools/3dgrut
   -o /home/dataset-assist-0/datasets/derived/scene001_nurec/scene001.usdz --format nurec --no-usd-validate
 
 cd /home/dataset-assist-0/task2-real-demo
-$PY -m tools_v8.prepare_scene --scale 5 --output /home/dataset-assist-0/datasets/derived/scene001_nurec
+$PY -m tools_v8.prepare_scene --local-road --alignment config/scene_alignment.json --output /home/dataset-assist-0/datasets/derived/scene001_c_local
 $PY -m tools_v8.render_video --run runs/my_physical_demo --output results/my_demo.mp4 --font /path/to/chinese-font.ttf
 ```
 

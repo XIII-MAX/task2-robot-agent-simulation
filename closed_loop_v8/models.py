@@ -4,7 +4,8 @@ No provider credentials or reasoning traces are written to event logs.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass,field
+import math
 import copy
 import json
 import os
@@ -33,6 +34,7 @@ class ModelProfile:
     timeout: float = 30.0
     attempts: int = 2
     max_tokens: int = 1600
+    api_key: str = field(default='',repr=False,compare=False)
 
     @classmethod
     def from_env(cls, provider=None, mode=None):
@@ -52,15 +54,19 @@ class ModelProfile:
     def validate(self):
         if self.provider not in DEFAULTS: raise ValueError('unknown provider')
         if self.mode not in ('live', 'mock'): raise ValueError('mode must be live or mock')
-        if not self.model.strip(): raise ValueError('configure ROBOT_LLM_MODEL or provider MODEL')
+        if not isinstance(self.model,str) or not self.model.strip(): raise ValueError('configure model in LLM config or environment')
+        if not isinstance(self.base_url,str) or not isinstance(self.api_key,str) or not isinstance(self.api_key_env,str):
+            raise ValueError('model URL and key settings must be strings')
         parsed = urllib.parse.urlparse(self.endpoint)
-        if parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username or parsed.password:
+        if parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError('model endpoint must be an HTTP URL without credentials')
         local = parsed.hostname in ('localhost','127.0.0.1','::1')
         if self.mode == 'mock' and not local: raise ValueError('mock endpoint must be loopback')
         if self.mode == 'live' and (local or parsed.scheme != 'https'):
             raise ValueError('live model requires a non-loopback HTTPS endpoint')
-        if not 0 < self.timeout <= 120 or not 1 <= self.attempts <= 3 or self.max_tokens <= 0:
+        if (type(self.timeout) not in (int,float) or not math.isfinite(self.timeout) or not 0<self.timeout<=120
+            or type(self.attempts) is not int or not 1<=self.attempts<=3
+            or type(self.max_tokens) is not int or not 0<self.max_tokens<=65536):
             raise ValueError('invalid model request budget')
         return self
 
@@ -77,8 +83,9 @@ class AgentModel:
     def __init__(self, owner, log, profile: ModelProfile | None = None):
         self.owner, self.log = owner, log
         self.profile = (profile or ModelProfile.from_env()).validate()
+        if self.profile.model=='YOUR_MODEL_ID':raise ValueError('Replace YOUR_MODEL_ID in the selected LLM profile')
         key_name = self.profile.api_key_env or DEFAULTS[self.profile.provider][1]
-        self._key = os.environ.get(key_name, '') if self.profile.mode=='live' else ''
+        self._key = (self.profile.api_key or os.environ.get(key_name, '')) if self.profile.mode=='live' else ''
         if self.profile.mode == 'live' and not self._key.strip():
             raise ValueError(f'{key_name} missing; live model not started')
         self.model, self.calls, self.successes = self.profile.model, 0, 0

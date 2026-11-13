@@ -8,8 +8,11 @@ TERMINAL={'succeeded','failed','canceled','timeout','rejected'}
 
 
 class SkillGateway:
-    def __init__(self,physics,objects,bounds=(-20,20,-20,20),arrival=.35,operation_range=1.):
+    def __init__(self,physics,objects,bounds=(-20,20,-20,20),arrival=.35,operation_range=1.,ground_reference_z=0.,altitude_range=(.4,10.)):
         self.physics=physics;self.bounds=bounds;self.arrival=arrival;self.operation_range=operation_range
+        if not math.isfinite(ground_reference_z) or len(altitude_range)!=2 or not all(math.isfinite(v) for v in altitude_range) or not 0<altitude_range[0]<altitude_range[1]:
+            raise ValueError('invalid relative flight envelope')
+        self.ground_reference_z=ground_reference_z;self.altitude_range=altitude_range
         for p in objects.values():
             if len(p)!=3 or any(type(x) not in (int,float) or not math.isfinite(x) for x in p):raise ValueError('invalid object coordinates')
         self.objects={o:{'id':o,'position':list(p),'status':'unverified'} for o,p in objects.items()}
@@ -55,7 +58,7 @@ class SkillGateway:
                 if target.shape not in ((2,),(3,)) or not np.isfinite(target).all():return self._reject(request,'invalid_target')
                 x0,x1,y0,y1=self.bounds
                 if not (x0<=target[0]<=x1 and y0<=target[1]<=y1):return self._reject(request,'outside_bounds')
-                if len(target)==3 and not (.4<=target[2]<=10):return self._reject(request,'invalid_altitude')
+                if len(target)==3 and not (self.altitude_range[0]<=target[2]-self.ground_reference_z<=self.altitude_range[1]):return self._reject(request,'invalid_altitude')
                 if state['kind']=='ground' and len(target)==3:return self._reject(request,'ground_target_requires_xy')
             if skill in ('verify','mark_safe'):
                 if set(args)!={'object_id'} or args['object_id'] not in self.objects:return self._reject(request,'unknown_object')
@@ -117,7 +120,7 @@ class SkillGateway:
                 distance=math.dist(p[:dim],target)
                 if distance<=self.arrival and np.linalg.norm(state['velocity'][:dim])<.25:
                     self._finish(action,'succeeded');continue
-                if math.dist(p[:2],action['_last_position'][:2])>.05:
+                if math.dist(p[:dim],action['_last_position'][:dim])>.05:
                     action['_last_position']=p;action['_last_progress']=self.now
                 elif self.now-action['_last_progress']>6 and distance>self.arrival:
                     self._finish(action,'failed','blocked')

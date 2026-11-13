@@ -10,6 +10,7 @@ import time
 import uuid
 from .agent import RobotAgent,validate_tool_call
 from .models import AgentModel,ModelProfile
+from .model_config import load_settings
 from .recording import Recorder
 from .skills import SkillGateway
 from .isaac_environment import IsaacEnvironment
@@ -28,9 +29,9 @@ class EventLog:
 def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
     cfg=json.loads(Path(config).read_text());out=Path(output)
     validate_mission_assets(cfg);cfg['require_nurec']=True
+    profile_config=load_settings(profiles) if mode!='rule_fallback' else None
     out.mkdir(parents=True,exist_ok=False)
     log=EventLog(out/'events.jsonl')
-    profile_config=json.loads(Path(profiles).read_text()) if profiles else None
     agents={}
     # This entire preflight happens before importing/launching Isaac.
     try:
@@ -38,8 +39,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
             profile=None;model=None
             if mode!='rule_fallback':
                 if profile_config:
-                    profile=ModelProfile(**profile_config[profile_config['agents'][a]])
-                    if profile.mode!=mode:raise ValueError('profile and requested run modes differ')
+                    profile=profile_config.for_agent(a,mode)
                 else:profile=ModelProfile.from_env(mode=mode)
                 model=AgentModel(a,log,profile)
             agents[a]=RobotAgent(a,model,mode)
@@ -53,7 +53,8 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
               'model_profiles':{a:(dict(provider=x.model.profile.provider,model=x.model.model) if x.model else None) for a,x in agents.items()}}
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2))
     from .isaac_adapter import IsaacAdapter
-    adapter=IsaacAdapter(cfg,out);gateway=SkillGateway(adapter,{'P1':cfg['object_position']},cfg['bounds'])
+    adapter=IsaacAdapter(cfg,out);gateway=SkillGateway(adapter,{'P1':cfg['object_position']},cfg['bounds'],
+        ground_reference_z=cfg.get('ground_reference_z',0.),altitude_range=cfg.get('altitude_range',(.4,10.)))
     environment=IsaacEnvironment(gateway,cfg['sensor_radius']);environment.serve(port)
     recorder=Recorder(out,mode);pool=ThreadPoolExecutor(max_workers=len(agents))
     pending={};pending_epochs={};active={};last_result={};next_decision={a:0 for a in agents};action_origins={}
@@ -114,6 +115,8 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                                  'neighbors':neighbors,'sector':cfg['sectors'][a],'frame':frame,'sim_time':sim_time,
                                  'last_result':last_result.get(a),'bounds':cfg['bounds'],'active_action':None,
                                  'mode':mode,'epoch':gateway.epochs[a]}
+                    observation['flight_envelope']={'ground_reference_z':gateway.ground_reference_z,
+                        'height_above_reference_range':list(gateway.altitude_range),'frame_id':'world_meters'}
                     if agents[a].needs_decision(observation):
                         environment.acknowledge(a,[m['messageId'] for m in messages])
                         pending_epochs[a]=gateway.epochs[a]
@@ -128,11 +131,11 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
             if frame%90==0:print('FRAME',frame,'TIME',round(sim_time,1),'OBJECTS',gateway.objects,'ACTIVE',active,flush=True)
             if all(o['status']=='safe' for o in gateway.objects.values()):
                 if complete_at is None:complete_at=sim_time;log.write(event='mission_completed',sim_time=sim_time)
-                if sim_time-complete_at>=6:break
+                if sim_time-complete_at>=6 and not active and not pending:break
             if time.perf_counter()-started>600:raise TimeoutError('wall-time budget exhausted')
         all_actions=[gateway.get(x['agent_id'],x['action_id']) for x in gateway.actions.values()]
         proof=live_evidence(all_actions,action_origins,agents)
-        summary={'completed':complete_at is not None,'mode':mode,'model_live_verified':mode=='live' and proof['verified'],
+        summary={'completed':complete_at is not None and not active and not pending,'mode':mode,'model_live_verified':mode=='live' and proof['verified'],
                  'sim_time':round((frame+1)/30,3),'wall_time':round(time.perf_counter()-started,3),
                  'distance_traveled':traveled,'final_states':{a:adapter.state(a) for a in agents},
                  'objects':gateway.objects,'actions':all_actions,'live_evidence':proof,
@@ -157,7 +160,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--config',required=True);p.add_argument('--output',required=True)
-    p.add_argument('--mode',choices=['live','mock','rule_fallback'],default='live');p.add_argument('--seconds',type=float,default=60);p.add_argument('--profiles');p.add_argument('--port',type=int,default=31850)
+    p.add_argument('--mode',choices=['live','mock','rule_fallback'],default='live');p.add_argument('--seconds',type=float,default=60);p.add_argument('--profiles','--llm-config',dest='profiles');p.add_argument('--port',type=int,default=31850)
     a=p.parse_args();summary=run(a.config,a.output,a.mode,a.seconds,a.profiles,a.port)
     if not summary['completed']:raise SystemExit('mission incomplete; inspect summary.json and events.jsonl')
 

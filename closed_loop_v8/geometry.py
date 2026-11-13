@@ -34,10 +34,13 @@ def matrix_quaternion(r):
 
 def camera_quaternion(eye,target,up=(0,0,1)):
     eye,target,up=map(lambda x:np.asarray(x,dtype=float),(eye,target,up))
+    if any(x.shape!=(3,) or not np.isfinite(x).all() for x in (eye,target,up)) or np.linalg.norm(up)<1e-8:
+        raise ValueError('invalid camera vectors')
     forward=target-eye
     if not np.isfinite(forward).all() or np.linalg.norm(forward)<1e-8: raise ValueError('camera target equals eye')
     forward/=np.linalg.norm(forward)
-    if np.linalg.norm(np.cross(forward,up))<1e-6: up=np.array([0.,1.,0.])
+    up=up/np.linalg.norm(up)
+    if np.linalg.norm(np.cross(forward,up))<1e-6:up=np.eye(3)[np.argmin(np.abs(forward))]
     right=np.cross(forward,up);right/=np.linalg.norm(right)
     true_up=np.cross(right,forward)
     return matrix_quaternion(np.column_stack([right,true_up,-forward]))

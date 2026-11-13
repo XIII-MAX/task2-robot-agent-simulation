@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "scale": 30,
+  "rotation": [
+    [
+      0.9998025009218168,
+      0.01934655128989194,
+      0.004546438569721766
+    ],
+    [
+      0.004546438569721766,
+      -0.4453585696933764,
+      0.8953407587600386
+    ],
+    [
+      0.01934655128989194,
+      -0.8951432596818554,
+      -0.4453585696933764
+    ]
+  ],
+  "translation": [
+    0,
+    0,
+    44.52862647613916
+  ],
+  "metric_calibrated": false,
+  "world_units": "meters",
+  "up_axis": "Z",
+  "evidence": "User selected visual candidate C on 2026-11-13; no measured reference distance. Rotation from approximate ground-plane fit."
+}

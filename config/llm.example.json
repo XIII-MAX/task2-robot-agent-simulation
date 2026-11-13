@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "default_profile": "deepseek",
+  "profiles": {
+    "deepseek": {
+      "provider": "deepseek", "mode": "live", "model": "YOUR_MODEL_ID",
+      "base_url": "https://api.deepseek.com", "api_key": "",
+      "api_key_env": "DEEPSEEK_API_KEY", "timeout": 45,
+      "attempts": 2, "max_tokens": 1600
+    },
+    "kimi": {
+      "provider": "kimi", "mode": "live", "model": "YOUR_MODEL_ID",
+      "base_url": "https://api.moonshot.ai/v1", "api_key": "",
+      "api_key_env": "MOONSHOT_API_KEY", "timeout": 60,
+      "attempts": 2, "max_tokens": 1600
+    }
+  },
+  "agents": {}
+}

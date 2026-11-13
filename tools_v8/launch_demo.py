@@ -20,7 +20,7 @@ def check_summary(output,mode):
 def main():
     p=argparse.ArgumentParser();p.add_argument('--config',required=True);p.add_argument('--output',required=True)
     p.add_argument('--mode',choices=('live','mock','rule_fallback'),default='live');p.add_argument('--seconds',type=float,default=60.)
-    p.add_argument('--profiles');p.add_argument('--port',type=int,default=31850)
+    p.add_argument('--profiles','--llm-config',dest='profiles');p.add_argument('--port',type=int,default=31850)
     a=p.parse_args();out=Path(a.output)
     if out.exists():raise SystemExit('Choose a new output directory; previous evidence is preserved')
     out.parent.mkdir(parents=True,exist_ok=True)
