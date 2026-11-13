@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import cv2
 import numpy as np
+from closed_loop_v8.scale_references import merge_proposals
 
 _MODEL_CACHE={}
 
@@ -27,7 +28,7 @@ def stereo_points(left,right,k,baseline,eye,rotation=None):
     return xyz.astype('float32'),valid,d
 
 
-def run(folder,weights):
+def run(folder,weights,detection_size=1280):
     root=Path(folder);meta=json.loads((root/'capture.json').read_text());k=np.array(meta['intrinsics'])
     sys.path.insert(0,'/home/dataset-assist-0/runtime/scene-tools/python')
     os.environ.setdefault('YOLO_CONFIG_DIR','/home/dataset-assist-0/runtime/scene-tools')
@@ -41,7 +42,7 @@ def run(folder,weights):
         left=cv2.imread(str(root/meta['views'][l]['image']));right=cv2.imread(str(root/meta['views'][r]['image']))
         xyz,valid,disparity=stereo_points(left,right,k,meta['baseline'],np.array(meta['views'][l]['eye']),meta['views'][l]['rotation'])
         cv2.imwrite(str(root/f'disparity_{index}.png'),cv2.applyColorMap(np.clip(disparity/192*255,0,255).astype('uint8'),cv2.COLORMAP_TURBO))
-        result=model.predict(left,conf=.25,imgsz=1280,retina_masks=True,device=device,verbose=False)[0]
+        result=model.predict(left,conf=.25,imgsz=detection_size,retina_masks=True,device=device,verbose=False)[0]
         cv2.imwrite(str(root/f'detections_{index}.jpg'),result.plot())
         excluded=np.zeros(valid.shape,dtype=bool);cars=[];polygons=[]
         for j,box in enumerate(result.boxes):
@@ -50,7 +51,7 @@ def run(folder,weights):
             cv2.fillPoly(mask,[result.masks.xy[j].astype('int32')],1);excluded|=mask.astype(bool)
             if int(box.cls.item())!=2:continue
             polygons.append((f'seg-{j}',float(box.conf.item()),mask,'COCO car'))
-        obb=aerial.predict(left,conf=.25,imgsz=1280,device=device,verbose=False)[0]
+        obb=aerial.predict(left,conf=.25,imgsz=detection_size,device=device,verbose=False)[0]
         cv2.imwrite(str(root/f'aerial_detections_{index}.jpg'),obb.plot())
         for j,box in enumerate(obb.obb):
             if obb.names[int(box.cls.item())] not in ('small vehicle','small-vehicle','small_vehicle'):continue
@@ -73,11 +74,10 @@ def run(folder,weights):
         info={'pair':index,'stereo_valid_fraction':float(valid.mean()),'cars':cars,
               'height_percentiles_source':np.nanpercentile(xyz[:,:,2],[1,10,50,90,99]).tolist()}
         print('STEREO_GEOMETRY',json.dumps(info),flush=True);views.append(info)
-    unique=[]
-    for car in sorted(all_cars,key=lambda x:x['confidence'],reverse=True):
-        if not any(np.linalg.norm(np.array(car['center_source'])[:2]-np.array(x['center_source'])[:2])<.12 for x in unique):unique.append(car)
+    unique=merge_proposals(all_cars)
     scales=[x['scale_from_4_5m_length_prior'] for x in unique]
     report={'method':'vehicle category length prior with RGB stereo geometry','metric_calibrated':False,
+            'source_ply_sha256':meta.get('source_ply_sha256'),'detection_size':detection_size,
             'prior_length_m':4.5,'prior_relative_uncertainty':.2,'views':views,'independent_cars':unique,
             'candidate_scale':float(np.median(scales)) if scales else None,
             'relative_mad':float(np.median(np.abs(scales-np.median(scales)))/np.median(scales)) if scales else None}
@@ -85,4 +85,5 @@ def run(folder,weights):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--capture',required=True);p.add_argument('--weights',default='/home/dataset-assist-0/runtime/scene-tools/yolo11n-seg.pt');a=p.parse_args();run(a.capture,a.weights)
+    p=argparse.ArgumentParser();p.add_argument('--capture',required=True);p.add_argument('--weights',default='/home/dataset-assist-0/runtime/scene-tools/yolo11n-seg.pt');p.add_argument('--detection-size',type=int,default=1280)
+    a=p.parse_args();run(a.capture,a.weights,a.detection_size)

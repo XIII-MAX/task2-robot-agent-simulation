@@ -6,6 +6,9 @@ import numpy as np
 
 
 def validate_mission_assets(config):
+    if config.get('surface_representation','').startswith('full_scene'):
+        from .scale_references import require_scene_scale
+        require_scene_scale(config.get('scale_evidence',{}),config.get('source_ply_sha256'))
     scene=Path(config.get('scene_usd',''));terrain=Path(config.get('terrain_npz',''))
     if not scene.is_file() or not terrain.is_file():raise ValueError('mission requires scene_usd and terrain_npz')
     try:

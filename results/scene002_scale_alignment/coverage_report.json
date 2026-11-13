@@ -1,0 +1,1086 @@
+{
+  "scene_id": "scene_002",
+  "expected_tiles": 90,
+  "processed_tiles": 89,
+  "tiles": [
+    {
+      "tile_id": "-007_+002",
+      "status": "processed",
+      "surface_cells": 8462,
+      "ground_cells": 589,
+      "obstacle_cells": 6474
+    },
+    {
+      "tile_id": "-006_-005",
+      "status": "processed",
+      "surface_cells": 2019,
+      "ground_cells": 195,
+      "obstacle_cells": 1763
+    },
+    {
+      "tile_id": "-006_-004",
+      "status": "processed",
+      "surface_cells": 8026,
+      "ground_cells": 867,
+      "obstacle_cells": 3699
+    },
+    {
+      "tile_id": "-006_+002",
+      "status": "processed",
+      "surface_cells": 11978,
+      "ground_cells": 3420,
+      "obstacle_cells": 6356
+    },
+    {
+      "tile_id": "-005_-006",
+      "status": "processed",
+      "surface_cells": 2260,
+      "ground_cells": 293,
+      "obstacle_cells": 870
+    },
+    {
+      "tile_id": "-005_-005",
+      "status": "processed",
+      "surface_cells": 8800,
+      "ground_cells": 693,
+      "obstacle_cells": 4719
+    },
+    {
+      "tile_id": "-005_-004",
+      "status": "processed",
+      "surface_cells": 11440,
+      "ground_cells": 2172,
+      "obstacle_cells": 6109
+    },
+    {
+      "tile_id": "-005_-003",
+      "status": "processed",
+      "surface_cells": 10812,
+      "ground_cells": 1447,
+      "obstacle_cells": 7601
+    },
+    {
+      "tile_id": "-005_-002",
+      "status": "processed",
+      "surface_cells": 9816,
+      "ground_cells": 2461,
+      "obstacle_cells": 6523
+    },
+    {
+      "tile_id": "-005_-001",
+      "status": "processed",
+      "surface_cells": 11556,
+      "ground_cells": 146,
+      "obstacle_cells": 9551
+    },
+    {
+      "tile_id": "-005_+000",
+      "status": "processed",
+      "surface_cells": 13437,
+      "ground_cells": 1305,
+      "obstacle_cells": 9255
+    },
+    {
+      "tile_id": "-005_+001",
+      "status": "processed",
+      "surface_cells": 12743,
+      "ground_cells": 2685,
+      "obstacle_cells": 7620
+    },
+    {
+      "tile_id": "-005_+002",
+      "status": "processed",
+      "surface_cells": 13082,
+      "ground_cells": 3627,
+      "obstacle_cells": 6005
+    },
+    {
+      "tile_id": "-004_-005",
+      "status": "processed",
+      "surface_cells": 8292,
+      "ground_cells": 1038,
+      "obstacle_cells": 5030
+    },
+    {
+      "tile_id": "-004_-004",
+      "status": "processed",
+      "surface_cells": 10593,
+      "ground_cells": 3102,
+      "obstacle_cells": 2668
+    },
+    {
+      "tile_id": "-004_-003",
+      "status": "processed",
+      "surface_cells": 11678,
+      "ground_cells": 1560,
+      "obstacle_cells": 6801
+    },
+    {
+      "tile_id": "-004_-002",
+      "status": "processed",
+      "surface_cells": 13057,
+      "ground_cells": 3307,
+      "obstacle_cells": 8279
+    },
+    {
+      "tile_id": "-004_-001",
+      "status": "processed",
+      "surface_cells": 13813,
+      "ground_cells": 5086,
+      "obstacle_cells": 8857
+    },
+    {
+      "tile_id": "-004_+000",
+      "status": "processed",
+      "surface_cells": 12995,
+      "ground_cells": 572,
+      "obstacle_cells": 11453
+    },
+    {
+      "tile_id": "-004_+001",
+      "status": "processed",
+      "surface_cells": 8607,
+      "ground_cells": 687,
+      "obstacle_cells": 7611
+    },
+    {
+      "tile_id": "-004_+002",
+      "status": "processed",
+      "surface_cells": 2554,
+      "ground_cells": 906,
+      "obstacle_cells": 1789
+    },
+    {
+      "tile_id": "-004_+004",
+      "status": "processed",
+      "surface_cells": 10175,
+      "ground_cells": 1122,
+      "obstacle_cells": 7504
+    },
+    {
+      "tile_id": "-003_-004",
+      "status": "processed",
+      "surface_cells": 12082,
+      "ground_cells": 950,
+      "obstacle_cells": 10035
+    },
+    {
+      "tile_id": "-003_-003",
+      "status": "processed",
+      "surface_cells": 11048,
+      "ground_cells": 2097,
+      "obstacle_cells": 6110
+    },
+    {
+      "tile_id": "-003_-002",
+      "status": "processed",
+      "surface_cells": 13172,
+      "ground_cells": 3490,
+      "obstacle_cells": 9579
+    },
+    {
+      "tile_id": "-003_-001",
+      "status": "processed",
+      "surface_cells": 1926,
+      "ground_cells": 354,
+      "obstacle_cells": 1555
+    },
+    {
+      "tile_id": "-003_+000",
+      "status": "processed",
+      "surface_cells": 12351,
+      "ground_cells": 3845,
+      "obstacle_cells": 7124
+    },
+    {
+      "tile_id": "-003_+001",
+      "status": "processed",
+      "surface_cells": 12975,
+      "ground_cells": 2358,
+      "obstacle_cells": 10153
+    },
+    {
+      "tile_id": "-003_+002",
+      "status": "processed",
+      "surface_cells": 11233,
+      "ground_cells": 1552,
+      "obstacle_cells": 7137
+    },
+    {
+      "tile_id": "-003_+003",
+      "status": "processed",
+      "surface_cells": 3992,
+      "ground_cells": 791,
+      "obstacle_cells": 2041
+    },
+    {
+      "tile_id": "-002_-005",
+      "status": "processed",
+      "surface_cells": 5951,
+      "ground_cells": 399,
+      "obstacle_cells": 3934
+    },
+    {
+      "tile_id": "-002_-004",
+      "status": "processed",
+      "surface_cells": 11322,
+      "ground_cells": 1727,
+      "obstacle_cells": 7209
+    },
+    {
+      "tile_id": "-002_-003",
+      "status": "processed",
+      "surface_cells": 10849,
+      "ground_cells": 2417,
+      "obstacle_cells": 6324
+    },
+    {
+      "tile_id": "-002_-002",
+      "status": "processed",
+      "surface_cells": 12733,
+      "ground_cells": 2662,
+      "obstacle_cells": 9993
+    },
+    {
+      "tile_id": "-002_-001",
+      "status": "processed",
+      "surface_cells": 4708,
+      "ground_cells": 1878,
+      "obstacle_cells": 2616
+    },
+    {
+      "tile_id": "-002_+000",
+      "status": "processed",
+      "surface_cells": 8271,
+      "ground_cells": 2682,
+      "obstacle_cells": 3433
+    },
+    {
+      "tile_id": "-002_+001",
+      "status": "processed",
+      "surface_cells": 14136,
+      "ground_cells": 1734,
+      "obstacle_cells": 12261
+    },
+    {
+      "tile_id": "-002_+002",
+      "status": "processed",
+      "surface_cells": 8816,
+      "ground_cells": 2714,
+      "obstacle_cells": 4982
+    },
+    {
+      "tile_id": "-001_-005",
+      "status": "processed",
+      "surface_cells": 3174,
+      "ground_cells": 8,
+      "obstacle_cells": 2973
+    },
+    {
+      "tile_id": "-001_-004",
+      "status": "processed",
+      "surface_cells": 10921,
+      "ground_cells": 1692,
+      "obstacle_cells": 7681
+    },
+    {
+      "tile_id": "-001_-003",
+      "status": "processed",
+      "surface_cells": 11729,
+      "ground_cells": 972,
+      "obstacle_cells": 8548
+    },
+    {
+      "tile_id": "-001_-002",
+      "status": "processed",
+      "surface_cells": 8310,
+      "ground_cells": 1908,
+      "obstacle_cells": 6629
+    },
+    {
+      "tile_id": "-001_-001",
+      "status": "processed",
+      "surface_cells": 9707,
+      "ground_cells": 3006,
+      "obstacle_cells": 5150
+    },
+    {
+      "tile_id": "-001_+000",
+      "status": "processed",
+      "surface_cells": 8466,
+      "ground_cells": 2816,
+      "obstacle_cells": 4683
+    },
+    {
+      "tile_id": "-001_+001",
+      "status": "processed",
+      "surface_cells": 13173,
+      "ground_cells": 762,
+      "obstacle_cells": 10777
+    },
+    {
+      "tile_id": "-001_+002",
+      "status": "processed",
+      "surface_cells": 9574,
+      "ground_cells": 835,
+      "obstacle_cells": 8964
+    },
+    {
+      "tile_id": "+000_-004",
+      "status": "processed",
+      "surface_cells": 10675,
+      "ground_cells": 1433,
+      "obstacle_cells": 8136
+    },
+    {
+      "tile_id": "+000_-003",
+      "status": "processed",
+      "surface_cells": 10698,
+      "ground_cells": 1536,
+      "obstacle_cells": 7001
+    },
+    {
+      "tile_id": "+000_-002",
+      "status": "processed",
+      "surface_cells": 5855,
+      "ground_cells": 1576,
+      "obstacle_cells": 4595
+    },
+    {
+      "tile_id": "+000_-001",
+      "status": "processed",
+      "surface_cells": 8078,
+      "ground_cells": 3014,
+      "obstacle_cells": 4820
+    },
+    {
+      "tile_id": "+000_+000",
+      "status": "processed",
+      "surface_cells": 8584,
+      "ground_cells": 5015,
+      "obstacle_cells": 2738
+    },
+    {
+      "tile_id": "+000_+001",
+      "status": "processed",
+      "surface_cells": 11705,
+      "ground_cells": 1122,
+      "obstacle_cells": 9542
+    },
+    {
+      "tile_id": "+000_+002",
+      "status": "processed",
+      "surface_cells": 8030,
+      "ground_cells": 336,
+      "obstacle_cells": 5799
+    },
+    {
+      "tile_id": "+001_-005",
+      "status": "processed",
+      "surface_cells": 3595,
+      "ground_cells": 343,
+      "obstacle_cells": 2482
+    },
+    {
+      "tile_id": "+001_-004",
+      "status": "processed",
+      "surface_cells": 9930,
+      "ground_cells": 1472,
+      "obstacle_cells": 6108
+    },
+    {
+      "tile_id": "+001_-003",
+      "status": "processed",
+      "surface_cells": 10636,
+      "ground_cells": 3134,
+      "obstacle_cells": 5673
+    },
+    {
+      "tile_id": "+001_-002",
+      "status": "processed",
+      "surface_cells": 12211,
+      "ground_cells": 4474,
+      "obstacle_cells": 5071
+    },
+    {
+      "tile_id": "+001_-001",
+      "status": "processed",
+      "surface_cells": 11677,
+      "ground_cells": 5610,
+      "obstacle_cells": 6213
+    },
+    {
+      "tile_id": "+001_+000",
+      "status": "processed",
+      "surface_cells": 10950,
+      "ground_cells": 5171,
+      "obstacle_cells": 6421
+    },
+    {
+      "tile_id": "+001_+001",
+      "status": "processed",
+      "surface_cells": 11879,
+      "ground_cells": 2966,
+      "obstacle_cells": 6534
+    },
+    {
+      "tile_id": "+001_+002",
+      "status": "processed",
+      "surface_cells": 4917,
+      "ground_cells": 558,
+      "obstacle_cells": 4163
+    },
+    {
+      "tile_id": "+001_+005",
+      "status": "processed",
+      "surface_cells": 4974,
+      "ground_cells": 333,
+      "obstacle_cells": 4583
+    },
+    {
+      "tile_id": "+001_+008",
+      "status": "processed",
+      "surface_cells": 7096,
+      "ground_cells": 1908,
+      "obstacle_cells": 4247
+    },
+    {
+      "tile_id": "+002_-004",
+      "status": "processed",
+      "surface_cells": 10972,
+      "ground_cells": 1139,
+      "obstacle_cells": 9128
+    },
+    {
+      "tile_id": "+002_-003",
+      "status": "processed",
+      "surface_cells": 11866,
+      "ground_cells": 2616,
+      "obstacle_cells": 6002
+    },
+    {
+      "tile_id": "+002_-002",
+      "status": "processed",
+      "surface_cells": 11817,
+      "ground_cells": 2905,
+      "obstacle_cells": 4135
+    },
+    {
+      "tile_id": "+002_-001",
+      "status": "processed",
+      "surface_cells": 13601,
+      "ground_cells": 8249,
+      "obstacle_cells": 5773
+    },
+    {
+      "tile_id": "+002_+000",
+      "status": "processed",
+      "surface_cells": 6113,
+      "ground_cells": 1956,
+      "obstacle_cells": 4071
+    },
+    {
+      "tile_id": "+002_+001",
+      "status": "processed",
+      "surface_cells": 9056,
+      "ground_cells": 1598,
+      "obstacle_cells": 4482
+    },
+    {
+      "tile_id": "+002_+002",
+      "status": "processed",
+      "surface_cells": 5203,
+      "ground_cells": 1060,
+      "obstacle_cells": 1504
+    },
+    {
+      "tile_id": "+002_+005",
+      "status": "ground_rejected",
+      "error": "not enough road observations"
+    },
+    {
+      "tile_id": "+002_+007",
+      "status": "processed",
+      "surface_cells": 8581,
+      "ground_cells": 3472,
+      "obstacle_cells": 2136
+    },
+    {
+      "tile_id": "+003_-004",
+      "status": "processed",
+      "surface_cells": 9413,
+      "ground_cells": 871,
+      "obstacle_cells": 6456
+    },
+    {
+      "tile_id": "+003_-003",
+      "status": "processed",
+      "surface_cells": 11007,
+      "ground_cells": 2659,
+      "obstacle_cells": 5561
+    },
+    {
+      "tile_id": "+003_-002",
+      "status": "processed",
+      "surface_cells": 11268,
+      "ground_cells": 2791,
+      "obstacle_cells": 4137
+    },
+    {
+      "tile_id": "+003_-001",
+      "status": "processed",
+      "surface_cells": 9304,
+      "ground_cells": 4620,
+      "obstacle_cells": 3181
+    },
+    {
+      "tile_id": "+003_+000",
+      "status": "processed",
+      "surface_cells": 6867,
+      "ground_cells": 2368,
+      "obstacle_cells": 1606
+    },
+    {
+      "tile_id": "+003_+001",
+      "status": "processed",
+      "surface_cells": 9744,
+      "ground_cells": 3620,
+      "obstacle_cells": 4020
+    },
+    {
+      "tile_id": "+003_+002",
+      "status": "processed",
+      "surface_cells": 10290,
+      "ground_cells": 1221,
+      "obstacle_cells": 5032
+    },
+    {
+      "tile_id": "+003_+003",
+      "status": "processed",
+      "surface_cells": 9058,
+      "ground_cells": 2779,
+      "obstacle_cells": 4195
+    },
+    {
+      "tile_id": "+003_+004",
+      "status": "processed",
+      "surface_cells": 5382,
+      "ground_cells": 507,
+      "obstacle_cells": 4331
+    },
+    {
+      "tile_id": "+003_+006",
+      "status": "processed",
+      "surface_cells": 9051,
+      "ground_cells": 3226,
+      "obstacle_cells": 3903
+    },
+    {
+      "tile_id": "+004_-004",
+      "status": "processed",
+      "surface_cells": 6488,
+      "ground_cells": 685,
+      "obstacle_cells": 5471
+    },
+    {
+      "tile_id": "+004_-003",
+      "status": "processed",
+      "surface_cells": 8833,
+      "ground_cells": 1428,
+      "obstacle_cells": 4178
+    },
+    {
+      "tile_id": "+004_-002",
+      "status": "processed",
+      "surface_cells": 7495,
+      "ground_cells": 3043,
+      "obstacle_cells": 2489
+    },
+    {
+      "tile_id": "+004_+001",
+      "status": "processed",
+      "surface_cells": 8153,
+      "ground_cells": 1199,
+      "obstacle_cells": 5334
+    },
+    {
+      "tile_id": "+004_+002",
+      "status": "processed",
+      "surface_cells": 7365,
+      "ground_cells": 1208,
+      "obstacle_cells": 4222
+    },
+    {
+      "tile_id": "+004_+003",
+      "status": "processed",
+      "surface_cells": 8062,
+      "ground_cells": 672,
+      "obstacle_cells": 5924
+    },
+    {
+      "tile_id": "+004_+004",
+      "status": "processed",
+      "surface_cells": 6102,
+      "ground_cells": 1234,
+      "obstacle_cells": 4484
+    },
+    {
+      "tile_id": "+004_+006",
+      "status": "processed",
+      "surface_cells": 10168,
+      "ground_cells": 1789,
+      "obstacle_cells": 7842
+    }
+  ],
+  "scale_evidence": {
+    "status": "estimated",
+    "scale": 93.86169435821822,
+    "interval": [
+      65.70318605075275,
+      122.02020266568368
+    ],
+    "metric_calibrated": false,
+    "method": "same_scene_vehicle_stereo",
+    "prior_length_m": 4.5,
+    "relative_uncertainty": 0.3,
+    "independent_objects": 3,
+    "objects": [
+      {
+        "view_pair": 5,
+        "detection": "seg-0",
+        "confidence": 0.5069646835327148,
+        "category": "COCO car",
+        "points": 6331,
+        "stereo_coverage": 1.0,
+        "center_source": [
+          1.8955293893814087,
+          -0.46046173572540283,
+          -0.006527969613671303
+        ],
+        "length_source": 0.047021228820085526,
+        "width_source": 0.02401113323867321,
+        "scale_from_4_5m_length_prior": 95.70145470289764,
+        "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01",
+        "distinct_views": 7,
+        "relative_length_mad": 0.02065097390186232,
+        "measurements": [
+          {
+            "view_pair": 5,
+            "detection": "seg-0",
+            "confidence": 0.5069646835327148,
+            "category": "COCO car",
+            "points": 6331,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.89553701877594,
+              -0.4604783058166504,
+              -0.006527969613671303
+            ],
+            "length_source": 0.04713154956698418,
+            "width_source": 0.024855751544237137,
+            "scale_from_4_5m_length_prior": 95.47744645239219,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 7,
+            "detection": "seg-0",
+            "confidence": 0.501500129699707,
+            "category": "COCO car",
+            "points": 6336,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.8951232433319092,
+              -0.45965367555618286,
+              -0.007440661545842886
+            ],
+            "length_source": 0.047021228820085526,
+            "width_source": 0.024490393698215485,
+            "scale_from_4_5m_length_prior": 95.70145470289764,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 3,
+            "detection": "seg-0",
+            "confidence": 0.49987128376960754,
+            "category": "COCO car",
+            "points": 6309,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.895393967628479,
+              -0.45990321040153503,
+              -0.006689349189400673
+            ],
+            "length_source": 0.04693896695971489,
+            "width_source": 0.024944419041275978,
+            "scale_from_4_5m_length_prior": 95.86917419512237,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 1,
+            "detection": "seg-1",
+            "confidence": 0.414675235748291,
+            "category": "COCO car",
+            "points": 4785,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.8967758417129517,
+              -0.4666292071342468,
+              -0.004106048494577408
+            ],
+            "length_source": 0.03703257441520691,
+            "width_source": 0.02336658537387848,
+            "scale_from_4_5m_length_prior": 121.51464139506699,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 4,
+            "detection": "seg-0",
+            "confidence": 0.3590087294578552,
+            "category": "COCO car",
+            "points": 6030,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.8955293893814087,
+              -0.46046173572540283,
+              -0.006055789068341255
+            ],
+            "length_source": 0.04799226298928261,
+            "width_source": 0.023277021944522858,
+            "scale_from_4_5m_length_prior": 93.76511378521404,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 2,
+            "detection": "seg-0",
+            "confidence": 0.34169960021972656,
+            "category": "COCO car",
+            "points": 6091,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.895306944847107,
+              -0.45838552713394165,
+              -0.00679035997018218
+            ],
+            "length_source": 0.04589538648724556,
+            "width_source": 0.02401113323867321,
+            "scale_from_4_5m_length_prior": 98.04907082001719,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 6,
+            "detection": "seg-0",
+            "confidence": 0.3330094814300537,
+            "category": "COCO car",
+            "points": 6025,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.8956047296524048,
+              -0.46247977018356323,
+              -0.005936645437031984
+            ],
+            "length_source": 0.04841497913002968,
+            "width_source": 0.02279539778828621,
+            "scale_from_4_5m_length_prior": 92.94644097468687,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          }
+        ]
+      },
+      {
+        "view_pair": 5,
+        "detection": "seg-1",
+        "confidence": 0.29866454005241394,
+        "category": "COCO car",
+        "points": 4488,
+        "stereo_coverage": 1.0,
+        "center_source": [
+          1.8283107280731201,
+          -0.4799049496650696,
+          -0.004394161514937878
+        ],
+        "length_source": 0.05090503394603729,
+        "width_source": 0.029235100373625755,
+        "scale_from_4_5m_length_prior": 88.39990176158803,
+        "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01",
+        "distinct_views": 5,
+        "relative_length_mad": 0.018795780314790296,
+        "measurements": [
+          {
+            "view_pair": 5,
+            "detection": "seg-1",
+            "confidence": 0.29866454005241394,
+            "category": "COCO car",
+            "points": 4488,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.8283107280731201,
+              -0.4799049496650696,
+              -0.004394161514937878
+            ],
+            "length_source": 0.05186183378100395,
+            "width_source": 0.02994709648191929,
+            "scale_from_4_5m_length_prior": 86.76901050205957,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 7,
+            "detection": "seg-1",
+            "confidence": 0.2704954445362091,
+            "category": "COCO car",
+            "points": 4491,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.827721118927002,
+              -0.47840312123298645,
+              -0.0049077048897743225
+            ],
+            "length_source": 0.05094622075557709,
+            "width_source": 0.029235100373625755,
+            "scale_from_4_5m_length_prior": 88.32843601077877,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 3,
+            "detection": "seg-1",
+            "confidence": 0.26901623606681824,
+            "category": "COCO car",
+            "points": 4478,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.8279609680175781,
+              -0.47811633348464966,
+              -0.004736378788948059
+            ],
+            "length_source": 0.05090503394603729,
+            "width_source": 0.02963995188474655,
+            "scale_from_4_5m_length_prior": 88.39990176158803,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 4,
+            "detection": "seg-1",
+            "confidence": 0.2681456506252289,
+            "category": "COCO car",
+            "points": 4547,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.8286924362182617,
+              -0.48187682032585144,
+              -0.0037764613516628742
+            ],
+            "length_source": 0.04797208309173584,
+            "width_source": 0.027527114376425743,
+            "scale_from_4_5m_length_prior": 93.80455694189389,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          },
+          {
+            "view_pair": 6,
+            "detection": "seg-1",
+            "confidence": 0.2547086179256439,
+            "category": "COCO car",
+            "points": 4547,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.8301477432250977,
+              -0.4827958047389984,
+              -0.0031883844640105963
+            ],
+            "length_source": 0.047515399754047394,
+            "width_source": 0.027496786788105965,
+            "scale_from_4_5m_length_prior": 94.70613786884297,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          }
+        ]
+      },
+      {
+        "view_pair": 1,
+        "detection": "seg-4",
+        "confidence": 0.2654557228088379,
+        "category": "COCO car",
+        "points": 3239,
+        "stereo_coverage": 1.0,
+        "center_source": [
+          1.7527072429656982,
+          -0.4708123207092285,
+          -0.009119829162955284
+        ],
+        "length_source": 0.0479428805410862,
+        "width_source": 0.027167629450559616,
+        "scale_from_4_5m_length_prior": 93.86169435821822,
+        "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01",
+        "distinct_views": 1,
+        "relative_length_mad": 0.0,
+        "measurements": [
+          {
+            "view_pair": 1,
+            "detection": "seg-4",
+            "confidence": 0.2654557228088379,
+            "category": "COCO car",
+            "points": 3239,
+            "stereo_coverage": 1.0,
+            "center_source": [
+              1.7527072429656982,
+              -0.4708123207092285,
+              -0.009119829162955284
+            ],
+            "length_source": 0.0479428805410862,
+            "width_source": 0.027167629450559616,
+            "scale_from_4_5m_length_prior": 93.86169435821822,
+            "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01"
+          }
+        ]
+      }
+    ],
+    "source_ply_sha256": "9f66cf38188e0a24a9cbbe47becc63153e216cf19dac1ef20fca374189425e59",
+    "confidence": "medium",
+    "reference_kind": "passenger_vehicle_category_prior",
+    "evidence_coverage": {
+      "independent_vehicles": 3,
+      "multi_view_vehicles": 2,
+      "single_view_vehicles": 1,
+      "total_measurements": 13
+    },
+    "limitations": [
+      "Vehicle length is a category prior, not measured vehicle CAD",
+      "References are clustered in one parking area",
+      "Any single-view reference is explicitly counted; systematic renderer/stereo errors remain"
+    ],
+    "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01",
+    "measurement_log": "/home/dataset-assist-0/datasets/derived/scene002_scale_review_observer_analysis.log",
+    "identity_review": {
+      "status": "agent_visually_reviewed",
+      "source_ply_sha256": "9f66cf38188e0a24a9cbbe47becc63153e216cf19dac1ef20fca374189425e59",
+      "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01",
+      "images": [
+        "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01/view_0.png"
+      ],
+      "accepted_identity": "Passenger cars parked under trees in the same scene; observed in native observer RGB",
+      "rejected_identity": "Industrial trailers and signage in reference_capture_01 are not passenger-car scale references"
+    }
+  },
+  "grid_shape": [
+    1362,
+    1703
+  ],
+  "grid_step_m": 0.8009819134136683,
+  "areas": {
+    "indexed_bbox_m2": 1487506.3902848002,
+    "observed_m2": 501874.2080421555,
+    "shared_ground_m2": 83823.30986278389,
+    "ground_navigable_m2": 1736.7354733420282,
+    "obstacle_proxy_m2": 316376.4882758531,
+    "unknown_m2": 976085.7550558336
+  },
+  "fleet_count": 10,
+  "ground_components": 136,
+  "ground_mesh_vertices": 123967,
+  "ground_mesh_triangles": 192846,
+  "obstacle_triangles": 1542334,
+  "starts": {
+    "G1": [
+      189.06895489545968,
+      -86.07364998068317,
+      -0.7386338329315185
+    ],
+    "G2": [
+      239.53081544052077,
+      -65.24812023192777,
+      -0.5932006454467773
+    ],
+    "G3": [
+      223.51117717224736,
+      -97.28739676847454,
+      -0.8908785200119018
+    ],
+    "G4": [
+      180.25815384790928,
+      -57.23830109779112,
+      -0.6145590758323669
+    ],
+    "G5": [
+      203.4866293369057,
+      -102.09328824895653,
+      -0.9296378707885742
+    ],
+    "U1": [
+      189.06895489545968,
+      -86.07364998068317,
+      2.1706883907318115
+    ],
+    "U2": [
+      239.53081544052077,
+      -65.24812023192777,
+      2.8622838139533995
+    ],
+    "U3": [
+      223.51117717224736,
+      -97.28739676847454,
+      2.4191214799880982
+    ],
+    "U4": [
+      180.25815384790928,
+      -57.23830109779112,
+      2.754831850528717
+    ],
+    "U5": [
+      203.4866293369057,
+      -102.09328824895653,
+      2.0803621292114256
+    ]
+  },
+  "route_lengths_m": {
+    "G1": 6.270428537398707,
+    "G2": 5.801224195736558,
+    "G3": 6.270428537398593,
+    "G4": 6.27042853739861,
+    "G5": 6.270428537398593,
+    "U1": 6.270428537398707,
+    "U2": 5.801224195736558,
+    "U3": 6.270428537398593,
+    "U4": 6.27042853739861,
+    "U5": 6.270428537398593
+  },
+  "seam_refinement": {
+    "source_atlas": "/home/dataset-assist-0/datasets/derived/scene002_full/atlas_01",
+    "maximum_gap_m": 1.6019638268273366,
+    "maximum_observed_height_error_m": 1.4017183484739193,
+    "modelled_cells": 6686,
+    "unknown_filled_cells": 0,
+    "thresholds_scaled_with_existing_geometry": true
+  },
+  "spawn_quality": {
+    "method": "qualified source-sample tile density, upper30percent of indexed tiles",
+    "minimum_tile_sample_count": 1070.0,
+    "eligible_safe_m2": 873.8210988887486,
+    "note": "Spawn quality restriction only; every indexed tile remains in the global map"
+  },
+  "gaussian_body_clearance": {
+    "source_remaining_gaussians": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/aligned_scene_01/visual/global_ground_replaced.ply",
+    "minimum_opacity": 0.2,
+    "support_sigma": 3,
+    "body_band_above_ground_m": [
+      0.18,
+      0.95
+    ],
+    "candidate_gaussians": 31011,
+    "excluded_ground_m2": 47920.297737296925
+  },
+  "attempted_tiles": 90,
+  "rejected_tiles": 1,
+  "scale_change_audit": {
+    "old_scale": 23.436657628932803,
+    "new_scale": 93.86169435821822,
+    "ratio": 4.004909567068341,
+    "static_layers": [
+      "Gaussian root transform and covariance support",
+      "visible/collision terrain vertices",
+      "obstacle vertices",
+      "map origin/step/heights",
+      "bounds and overview camera"
+    ],
+    "robot_asset_scale": 1.0,
+    "ground_spawn_offset_m": 0.29,
+    "aerial_AGL_base_m": 3.0,
+    "mesh_reconstructed_again": false,
+    "limitation": "Existing approximate static geometry is uniformly rescaled; reconstruction accuracy is not improved by changing scale"
+  }
+}

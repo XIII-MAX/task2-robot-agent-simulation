@@ -41,15 +41,19 @@ class SurfaceMap:
         self.aerial_safe=None if aerial_safe is None else np.asarray(aerial_safe,dtype=bool)
         self.surface_top=self.height if surface_top is None else np.asarray(surface_top,dtype=float)
         self.body_clear_safe=None if body_clear_safe is None else np.asarray(body_clear_safe,dtype=bool)
+        self.interpolate_ground=False
         if self.height.ndim!=2 or self.height.shape!=self.safe.shape or self.reference.shape!=self.height.shape or self.step<=0:
             raise ValueError('invalid surface grid')
         self.safe &= np.isfinite(self.height)&np.isfinite(self.reference)
 
     @classmethod
     def load(cls,path):
-        with np.load(path,allow_pickle=False) as d:return cls(d['height'],d['safe'],d['origin'],float(d['step']),d['reference'],
-            d['aerial_safe'] if 'aerial_safe' in d else None,d['surface_top'] if 'surface_top' in d else None,
-            d['body_clear_safe'] if 'body_clear_safe' in d else None)
+        with np.load(path,allow_pickle=False) as d:
+            result=cls(d['height'],d['safe'],d['origin'],float(d['step']),d['reference'],
+                d['aerial_safe'] if 'aerial_safe' in d else None,d['surface_top'] if 'surface_top' in d else None,
+                d['body_clear_safe'] if 'body_clear_safe' in d else None)
+            result.interpolate_ground=bool(d['interpolate_ground']) if 'interpolate_ground' in d else False
+            return result
 
     def cell(self,xy):return tuple(np.rint((np.asarray(xy)-self.origin)/self.step).astype(int))
     def is_safe(self,xy):
@@ -61,7 +65,13 @@ class SurfaceMap:
     def z(self,xy,reference=False,kind='ground'):
         p=self.cell(xy)
         if not all(0<=p[i]<self.safe.shape[i] for i in (0,1)):raise ValueError('outside geometry coverage')
-        z=(self.surface_top if kind=='aerial' else self.reference if reference else self.height)[p]
+        values=self.surface_top if kind=='aerial' else self.reference if reference else self.height
+        z=values[p]
+        if self.interpolate_ground and kind=='ground':
+            uv=(np.asarray(xy)-self.origin)/self.step;i,j=np.floor(uv).astype(int);u,v=uv-[i,j]
+            if 0<=i<values.shape[0]-1 and 0<=j<values.shape[1]-1:
+                a,b,c,d=values[i,j],values[i+1,j],values[i,j+1],values[i+1,j+1]
+                z=a+u*(b-a)+v*(c-a) if u+v<=1 else d+(1-u)*(c-d)+(1-v)*(b-d)
         if not np.isfinite(z):raise ValueError('unobserved surface')
         return float(z)
     def contact_ok(self,position,bottom_offset=.250943615,tolerance=.08):

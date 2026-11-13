@@ -1,0 +1,27 @@
+{
+  "scene_scale": 23.436657628932803,
+  "stage_meters_per_unit": 1.0,
+  "up_axis": "Z",
+  "robot_world_bbox_m": [
+    0.6722727117898586,
+    0.6263149213185546,
+    0.6633120122805869
+  ],
+  "robot_root_scale": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "scene_root_scale": [
+    23.43665695190431,
+    23.436656951904308,
+    23.436656951904308
+  ],
+  "reference_vehicle_length_at_this_scale_m": 1.1020204411480523,
+  "nominal_vehicle_category_prior_m": 4.5,
+  "same_source_camera": true,
+  "road_z_source": -0.027332311496138573,
+  "metric_calibrated": false,
+  "shared_ground_comparison": true,
+  "purpose": "static native scale comparison, not a navigation test"
+}

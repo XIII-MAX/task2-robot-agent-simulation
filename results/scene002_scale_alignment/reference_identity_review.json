@@ -1,0 +1,10 @@
+{
+  "status": "agent_visually_reviewed",
+  "source_ply_sha256": "9f66cf38188e0a24a9cbbe47becc63153e216cf19dac1ef20fca374189425e59",
+  "capture": "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01",
+  "images": [
+    "/home/dataset-assist-0/datasets/derived/scene002_scale_review/observer_capture_01/view_0.png"
+  ],
+  "accepted_identity": "Passenger cars parked under trees in the same scene; observed in native observer RGB",
+  "rejected_identity": "Industrial trailers and signage in reference_capture_01 are not passenger-car scale references"
+}

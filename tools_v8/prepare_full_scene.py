@@ -6,13 +6,15 @@ import subprocess
 import sys
 from closed_loop_v8.scene_automation import cache_key
 from closed_loop_v8.acceptance import validate_mission_assets
+from closed_loop_v8.scale_references import require_scene_scale
 from tools_v8.prepare_auto_scene import sha
 
 
 ALGORITHMS=['closed_loop_v8/full_scene.py','closed_loop_v8/scene_automation.py','closed_loop_v8/isaac_adapter.py','tools_v8/prepare_full_scene.py',
     'tools_v8/index_full_scene.py','tools_v8/capture_full_scene.py','tools_v8/analyze_full_scene.py',
     'tools_v8/analyze_scene_stereo.py','tools_v8/estimate_metric_scene_scale.py',
-    'tools_v8/build_full_scene.py','tools_v8/refine_full_scene.py','tools_v8/replace_global_ground_gaussians.py','tools_v8/gaussian_clearance.py']
+    'tools_v8/build_full_scene.py','tools_v8/refine_full_scene.py','tools_v8/replace_global_ground_gaussians.py','tools_v8/gaussian_clearance.py',
+    'closed_loop_v8/scale_references.py','tools_v8/rescale_full_scene.py']
 
 
 def verify_capture(index,capture):
@@ -32,7 +34,8 @@ def verify_capture(index,capture):
 def run(a):
     if a.robots<10:raise ValueError('this demonstration requires at least ten physical robots')
     project=Path(__file__).resolve().parents[1];base=Path(a.output).resolve();base.mkdir(parents=True,exist_ok=True)
-    params={'version':1,'robots':a.robots,'scene_id':a.scene_id,'step_m':a.step,
+    params={'version':2,'scale_policy':'reviewed_same_scene_references','robots':a.robots,'scene_id':a.scene_id,'step_m':a.step,
+            'explicit_scale_evidence_sha256':sha(a.scale_evidence) if a.scale_evidence else None,
             'input_visual_sha256':sha(a.visual) if a.visual else None,
             'algorithm_sha256':{p:sha(project/p) for p in ALGORITHMS},
             'metric_model_sha256':sha(Path(a.metric_model)/'model.safetensors') if a.metric_model else None,
@@ -71,10 +74,12 @@ def run(a):
             meta,analysis=verify_capture(root/'full_scene_index.json',root/'capture')
             evidence=work/'scale_evidence.json'
             if not evidence.exists():
-                if analysis['scale_evidence']['status']=='estimated':evidence.write_text(json.dumps(analysis['scale_evidence'],indent=2))
+                if a.scale_evidence:
+                    selected=json.loads(Path(a.scale_evidence).read_text());require_scene_scale(selected,source_hash);evidence.write_text(json.dumps(selected,indent=2))
+                elif analysis['scale_evidence']['status']=='estimated':
+                    require_scene_scale(analysis['scale_evidence'],source_hash);evidence.write_text(json.dumps(analysis['scale_evidence'],indent=2))
                 else:
-                    if not a.metric_model or not a.reference_index:raise ValueError('no semantic ruler found; metric model and reference evidence are required for the uncertain fallback')
-                    command('tools_v8.estimate_metric_scene_scale','--index',root/'full_scene_index.json','--capture',root/'capture','--model',a.metric_model,'--reference-index',a.reference_index,'--output',evidence)
+                    raise ValueError('NO_METRIC_REFERENCE: provide reviewed same-scene scale evidence; transferred metric-depth guesses cannot be used')
             raw=work/'atlas_raw';atlas=work/'atlas_surface';config=atlas/'scene_config.json'
             if not (raw/'coverage_report.json').exists():command('tools_v8.build_full_scene','--index',root/'full_scene_index.json','--capture',root/'capture','--scale-evidence',evidence,'--output',raw,'--robots',a.robots,'--step',a.step)
             if not (atlas/'coverage_report.json').exists():command('tools_v8.refine_full_scene','--source',raw,'--output',atlas,'--robots',a.robots,'--index',root/'full_scene_index.json')
@@ -114,4 +119,4 @@ def run(a):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--source-ply',required=True);p.add_argument('--visual');p.add_argument('--scene-id',required=True)
     p.add_argument('--output',required=True);p.add_argument('--metric-model');p.add_argument('--reference-index');p.add_argument('--robots',type=int,default=10);p.add_argument('--step',type=float,default=.2)
-    p.add_argument('--reuse-root');p.add_argument('--adopt-config');run(p.parse_args())
+    p.add_argument('--reuse-root');p.add_argument('--adopt-config');p.add_argument('--scale-evidence');run(p.parse_args())

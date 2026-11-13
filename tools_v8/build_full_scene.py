@@ -9,6 +9,7 @@ from scipy.stats import binned_statistic_2d
 from scipy.interpolate import RegularGridInterpolator
 from closed_loop_v8.full_scene import choose_fleet
 from closed_loop_v8.scene_automation import SurfaceMap
+from closed_loop_v8.scale_references import require_scene_scale
 from tools_v8.build_surface_scene import fit_road_plane
 
 
@@ -25,8 +26,7 @@ def raster(points,colors,excluded,x,y):
 
 
 def build(index_path,capture,evidence_path,output,count=10,step=.2):
-    index=json.loads(Path(index_path).read_text());evidence=json.loads(Path(evidence_path).read_text());scale=evidence['scale']
-    if evidence.get('status')!='estimated' or not np.isfinite(scale) or scale<=0:raise ValueError('no accepted automatic scale evidence')
+    index=json.loads(Path(index_path).read_text());evidence=json.loads(Path(evidence_path).read_text());scale=require_scene_scale(evidence,index['source_ply_sha256'])
     out=Path(output).resolve();out.mkdir(parents=True,exist_ok=False);root=Path(capture);bounds=np.array(index['bounds_source'])*scale
     x=np.arange(bounds[0],bounds[1]+step,step);y=np.arange(bounds[2],bounds[3]+step,step);shape=(len(x)-1,len(y)-1)
     xx,yy=np.meshgrid(x[:-1]+step/2,y[:-1]+step/2,indexing='ij');origin=[float(x[0]+step/2),float(y[0]+step/2)]
