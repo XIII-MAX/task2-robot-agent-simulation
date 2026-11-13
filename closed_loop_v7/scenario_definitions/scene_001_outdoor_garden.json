@@ -1,0 +1,37 @@
+{
+  "schema_version": "world-model-orchestration/dag-v1",
+  "scenario_id": "scene_001_outdoor_garden",
+  "name": "用户3DGS室外场景 scene_001 协作搜救",
+  "description": "用户提供的完整3DGS PLY（4M高斯点）转点云预览 + 由点云生成的近似碰撞代理；正在验证3DGS视觉/物理接入。",
+  "goal": "搜索庭院区域，复核人员位置并组织地面救援，实时反馈结果。",
+  "area": [20, 8],
+  "ground_count": 2,
+  "aerial_count": 2,
+  "object_prefix": "P",
+  "object_label": "人员",
+  "object_count": 1,
+  "object_positions": [[0.0, 1.0]],
+  "starts": [[-6.0, -1.0], [6.0, -1.0], [-6.0, 3.0], [6.0, 3.0]],
+  "sensor_radius": {"ground": 8, "aerial": 10},
+  "communication_radius": {"ground": 40, "aerial": 50},
+  "scene_mesh_ply": "/home/dataset-assist-0/datasets/incoming/ply_scenes/scene_001/scene_001_collision_proxy.ply",
+  "scene_points_npz": "/home/dataset-assist-0/datasets/incoming/ply_scenes/scene_001/points_sample.npz",
+  "scene_usd": "",
+  "scene_notes": "3DGS PLY 4,000,000 gaussians, SH degree 3; collision proxy generated from point cloud; ground_z≈0m.",
+  "actions": {
+    "search": {"duration": 1, "executors": ["ground", "aerial"], "preferred_kind": "aerial"},
+    "verify": {"duration": 2, "executors": ["ground", "aerial"], "preferred_kind": "aerial"},
+    "rescue": {"duration": 3, "executors": ["ground"], "preferred_kind": "ground"}
+  },
+  "initial_tasks": [
+    {"id": "SEARCH_WEST", "action": "search", "target": [-4.0, 0.0], "waypoints": [[-6.0, -1.0], [-2.0, 2.0]]},
+    {"id": "SEARCH_EAST", "action": "search", "target": [6.0, 0.0], "waypoints": [[6.0, -1.0], [7.0, 2.0]]}
+  ],
+  "object_workflow": [
+    {"id": "verify", "action": "verify", "depends_on": [], "terminal": false},
+    {"id": "rescue", "action": "rescue", "depends_on": ["verify"], "terminal": true}
+  ],
+  "initial_action": "search",
+  "allowed_strategies": ["nearest", "type_fit", "energy", "balanced"],
+  "buildings": []
+}
