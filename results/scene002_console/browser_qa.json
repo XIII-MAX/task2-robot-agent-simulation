@@ -1,0 +1,33 @@
+{
+  "url": "http://127.0.0.1:31880/",
+  "title": "机器人 Agent 控制台",
+  "phase": "任务已完成",
+  "cameraDistance": "92.00 m · 1920×1080",
+  "consoleErrors": [],
+  "desktopAndMobileNoHorizontalOverflow": true,
+  "verifiedInteractions": [
+    "start real model task",
+    "stop running task",
+    "select G5",
+    "zoom buttons",
+    "mouse wheel zoom",
+    "left drag orbit",
+    "right drag pan",
+    "focus selected robot",
+    "whole scene",
+    "reset activity view",
+    "replay pause and seek to zero"
+  ],
+  "sourceResolution": [
+    1920,
+    1080
+  ],
+  "screenshots": [
+    "scene002_console_desktop.png",
+    "scene002_console_robot_close.png",
+    "scene002_console_full_scene.png",
+    "scene002_console_replay_start.png",
+    "scene002_console_1024.png",
+    "scene002_console_mobile.png"
+  ]
+}

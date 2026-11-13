@@ -1,0 +1,37 @@
+{
+  "passed": true,
+  "run": "runs/platform_20261113T165220Z_996c8f/recording",
+  "original_mission_received_by": [
+    "G1",
+    "G2",
+    "G3",
+    "G4",
+    "G5",
+    "U1",
+    "U2",
+    "U3",
+    "U4",
+    "U5"
+  ],
+  "all_model_observations_contain_exact_received_task": true,
+  "source_resolution": [
+    1920,
+    1080
+  ],
+  "follow_resolution": [
+    1280,
+    720
+  ],
+  "interactive_view": true,
+  "recorded_camera_eye": [
+    209.0935027308014,
+    -79.75567105556601,
+    92.73866600614109
+  ],
+  "recorded_camera_target": [
+    209.0935027308014,
+    -79.66579467337382,
+    0.7435807418823241
+  ],
+  "inspection_preserves_exact_final_physical_positions": true
+}

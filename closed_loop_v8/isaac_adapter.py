@@ -162,11 +162,19 @@ class IsaacAdapter:
         UsdGeom.Xformable(target).AddTranslateOp().Set(Gf.Vec3d(*self.target_position))
         UsdShade.MaterialBindingAPI.Apply(target.GetPrim()).Bind(self._materials['target'])
         self.camera=Camera('/World/Cameras/Overview',resolution=tuple(scenario.get('resolution',[1280,720])))
-        self.follow_cameras={a:Camera(f'/World/Cameras/{a}',resolution=(640,360)) for a in scenario.get('follow_camera_agents',list(self.robots)) if a in self.robots}
+        self.inspection_camera=Camera('/World/Cameras/Inspection',resolution=(1920,1080)) if scenario.get('interactive_view') else None
+        from .view_camera import OrbitCamera
+        self.orbit=OrbitCamera(scenario.get('camera_eye',[5,-7,5]),scenario.get('camera_target',[0,0,.5]))
+        self.follow_cameras={a:Camera(f'/World/Cameras/{a}',resolution=tuple(scenario.get('follow_resolution',[640,360]))) for a in scenario.get('follow_camera_agents',list(self.robots)) if a in self.robots}
         self.world.reset()
         # Isaac's accessor multiplies by 10 when authoring USD focalLength.
         # 1.8 here authors 18mm against the default 20.955mm sensor width.
         self.camera.initialize();self.camera.set_focal_length(1.8)
+        if self.inspection_camera:
+            self.inspection_camera.initialize();self.inspection_camera.set_focal_length(1.8)
+            self.inspection_camera.set_clipping_range(.03,10000.)
+            pose=self.orbit.pose()
+            self.inspection_camera.set_world_pose(position=np.array(pose['eye']),orientation=camera_quaternion(pose['eye'],pose['target']),camera_axes='usd')
         camera_distance=np.linalg.norm(np.array(scenario.get('camera_eye',[5,-7,5]))-scenario.get('camera_target',[0,0,.5]))
         self.camera.set_clipping_range(.05,max(500.,float(camera_distance)*3))
         for cam in self.follow_cameras.values():
@@ -282,6 +290,32 @@ class IsaacAdapter:
         rgba=np.asarray(camera.get_rgba())
         if rgba.ndim!=3 or rgba.shape[2]<3:raise RuntimeError('render not ready')
         return rgba[:,:,:3].astype(np.uint8)
+
+    def inspect_view(self,command=None):
+        """Render a separate camera; never tick physics or alter the recording view."""
+        if self.inspection_camera is None:raise ValueError('interactive camera is not enabled')
+        command=dict(command or {})
+        preset=command.pop('preset',None)
+        if preset is not None:
+            if preset!='scene':raise ValueError('unknown camera preset')
+            x0,x1,y0,y1=self.scenario['bounds'];z=float(np.median([s[2] for s in self.scenario['starts'].values()]))
+            height=max((x1-x0)*.95,(y1-y0)*1.7,20.)
+            command.update(reset=True,focus=[(x0+x1)/2,(y0+y1)/2,z],distance=height)
+        actor=command.pop('actor',None)
+        if actor is not None:
+            if actor not in self.robots:raise ValueError('unknown focus actor')
+            command.update(reset=True,focus=self.state(actor)['position'],distance=4. if self.kinds[actor]=='ground' else .7,orbit=[-.6,-.65])
+        pose=self.orbit.update(command)
+        self.inspection_camera.set_world_pose(position=np.array(pose['eye']),orientation=camera_quaternion(pose['eye'],pose['target']),camera_axes='usd')
+        # Accumulate the renderer at the requested pose, with physics frozen.
+        for _ in range(3):self.world.render()
+        rgba=np.asarray(self.inspection_camera.get_rgba())
+        if rgba.ndim!=3 or rgba.shape[2]<3:raise RuntimeError('inspection render not ready')
+        import base64,io
+        from PIL import Image
+        image=io.BytesIO();Image.fromarray(rgba[:,:,:3].astype(np.uint8)).save(image,format='JPEG',quality=95,subsampling=0)
+        return {'image':'data:image/jpeg;base64,'+base64.b64encode(image.getvalue()).decode(), 'camera':pose,
+                'agents':{a:self.state(a) for a in self.robots}}
 
     def capture(self,path,agent_id=None):
         from PIL import Image

@@ -120,6 +120,7 @@ class IsaacEnvironment:
                         if self.path=='/health':return {'ok':True,'mode':'physical','sim_time':environment.gateway.now}
                         if self.path=='/snapshot' and method=='GET':
                             return {'agents':{a:environment.gateway.physics.state(a) for a in environment.gateway.epochs},'objects':environment.gateway.objects}
+                        if self.path=='/view' and method=='POST':return environment.gateway.physics.inspect_view(body)
                         if self.path=='/mcp':
                             result=environment.rpc(actor,body['method'],body.get('params',{}))
                             return {'jsonrpc':'2.0','id':body.get('id'),'result':result}

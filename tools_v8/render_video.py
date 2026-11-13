@@ -10,6 +10,7 @@ import sys
 from PIL import Image,ImageDraw,ImageFont
 import numpy as np
 from closed_loop_v8.geometry import camera_quaternion,quaternion_matrix
+from closed_loop_v8.presentation import ControlTimeline
 
 
 def render(run_dir,output,font_path=None):
@@ -19,6 +20,7 @@ def render(run_dir,output,font_path=None):
     certified_live=manifest.get('model_live_verified') is True and summary.get('model_live_verified') is True and not (run/'failure.json').exists()
     rows=[json.loads(s) for s in (run/'frames.jsonl').read_text().splitlines()]
     events=[json.loads(s) for s in (run/'events.jsonl').read_text().splitlines()]
+    timeline=ControlTimeline(manifest['robots'],events,manifest.get('tasks'))
     if not rows:raise ValueError('no actual recorded frames')
     default='/home/dataset-assist-0/runtime/video-tools/msyh.ttc'
     font_path=font_path or default
@@ -61,9 +63,11 @@ def render(run_dir,output,font_path=None):
             t=row['sim_time'];canvas=Image.new('RGB',(1920,1080),(9,15,23));d=ImageDraw.Draw(canvas)
             def text(x,y,s,size=20,color=(220,230,240)):d.text((x,y),s,font=fonts[size],fill=color)
             def panel(box,fill=(16,26,38),outline=(39,55,72),radius=14):d.rounded_rectangle(box,radius=radius,fill=fill,outline=outline,width=1)
-            text(28,22,'自主搜索与协作复核',36)
+            text(28,22,'多机器人 Agent · 分区巡检与协作复核',30)
             scene_label='全场景地表网格 + 3DGS' if cfg.get('surface_representation','').startswith('full_scene') else '局部共用网格 + 外围3DGS' if cfg.get('terrain_visible') else '真实3DGS场景'
-            text(30,73,f"{cfg.get('scene_id','scene')}  /  {scene_label}  /  {ground_count} 台地面机器人 + {air_count} 台无人机",18,(142,163,183))
+            mission=manifest.get('mission','未记录任务原文')
+            text(30,67,'实际任务：'+mission[:67]+('…' if len(mission)>67 else ''),18,(168,190,210))
+            text(30,94,f"{cfg.get('scene_id','scene')}  ·  {scene_label}  ·  {ground_count} 地面 + {air_count} 空中",15,(142,163,183))
             mode=row['mode'];label={'rule_fallback':'规则策略运行 · 未调用模型 API','mock':'MOCK 模型 · 测试运行','live':'真实模型决策运行' if certified_live else 'LIVE 请求模式 · 模型闭环未通过验收'}[mode]
             green=mode=='live' and certified_live
             panel((1344,27,1894,78),fill=(14,49,38) if green else (53,38,16),outline=(107,80,31))
@@ -91,25 +95,27 @@ def render(run_dir,output,font_path=None):
                 panel((1368,y,1896,y+324));text(1387,y+10,f'{a}  {title}',20,colors[a])
                 image=Image.open(run/row['cameras'][a]).convert('RGB').resize((504,283),Image.Resampling.LANCZOS)
                 canvas.paste(image,(1380,y+39));d=ImageDraw.Draw(canvas)
-            text(30,884,'任务进展',24)
+            control=timeline.at(t)
+            text(30,881,'实际接收任务与执行反馈',22)
             explanation=row.get('explanations',{}).get(lead,'')
             explanation=explanation.replace('RULE FALLBACK:','规则策略：').replace('navigate','前往任务点').replace('mark_safe','标记安全').replace('verify','现场复核')
-            if explanation:text(285,890,lead+' 决策说明：'+explanation[:60],17,(142,163,183))
-            for j,name in enumerate(('发现目标','接近目标','现场复核','标记安全')):
-                x=24+j*336;done=name in phase_times and t>=phase_times[name]
-                panel((x,926,x+318,1010),fill=(15,43,38) if done else (17,27,39),outline=(39,102,86) if done else (39,55,72))
-                d.ellipse((x+17,945,x+28,956),fill=(79,216,167) if done else (99,114,132))
-                text(x+41,937,name,22)
-                text(x+41,972,f'{phase_times[name]:.1f}s  已完成' if done else '等待执行',15,(116,207,174) if done else (131,149,168))
-            panel((1368,810,1896,1010));text(1388,825,'机器人实时状态',22)
-            for j,(a,state) in enumerate(row['agents'].items()):
-                p=state['position'];act=row['actions'].get(a,{}).get('skill','保持位置')
-                act={'navigate':'导航','verify':'复核','mark_safe':'标记安全'}.get(act,act)
-                if len(row['agents'])>5:
-                    col=j//5;line=j%5;x=1385+col*255;y=861+line*28
-                    text(x,y,a,17,colors[a]);text(x+35,y,f'{p[0]:+.1f}, {p[1]:+.1f}',15,(168,190,210));text(x+175,y,act[:4],15)
-                else:
-                    text(1388,864+j*32,a,18,colors[a]);text(1440,864+j*32,f'{p[0]:+5.1f}  {p[1]:+5.1f}  {p[2]:+5.1f}',17,(168,190,210));text(1737,864+j*32,act,17)
+            skill_names={'navigate':'导航','verify':'现场复核','mark_safe':'标记安全','stop':'停止保持'}
+            status_names={'running':'执行中','succeeded':'成功','failed':'失败','rejected':'拒绝'}
+            for j,a in enumerate(manifest['robots']):
+                col=j//5;line=j%5;x=30+col*660;y=917+line*20;s=control[a];action=s.get('action') or {}
+                wp=(s.get('task') or {}).get('waypoint',[])
+                task=('地面巡检' if a.startswith('G') else '空中巡查')+' '+','.join(f'{v:.1f}' for v in wp[:2]) if s['received'] else '等待接收任务'
+                feedback='模型决策中' if s['pending'] else skill_names.get(action.get('skill'),'已接收')+' '+status_names.get(action.get('status'),'')
+                text(x,y,a,15,colors[a]);text(x+42,y,task,15,(168,190,210));text(x+350,y,feedback,15)
+            panel((1368,810,1896,1010));text(1388,821,lead+' · Agent 控制链',22)
+            s=control[lead];action=s.get('action') or {};decision=s.get('decision') or {};task=s.get('task') or {}
+            instruction=task.get('instruction','等待任务')
+            text(1388,857,'收到：'+instruction[:28],15,(168,190,210))
+            note=decision.get('explanation','等待真实模型响应').replace('\n',' ')
+            text(1388,883,'模型：'+note[:28],15,(63,200,208))
+            if len(note)>28:text(1388,906,note[28:57]+('…' if len(note)>57 else ''),15,(63,200,208))
+            text(1388,936,'工具：'+skill_names.get(action.get('skill'),'尚未发出动作')+' · '+status_names.get(action.get('status'),''),17)
+            if decision.get('model_receipt'):text(1388,970,f"真实模型响应 · 仿真 {decision['sim_time']:.1f}s",15,(116,207,174))
             text(30,1030,'画面、位姿与动作反馈均来自同一次仿真记录',17,(128,150,170))
             footer='尺度自动估计（未实测） · 地表显示/碰撞共用 · 障碍为代理' if cfg.get('terrain_visible') else '场景尺度为演示估计 · 碰撞使用近似代理 · 本演示不含人员搬运'
             text(1210,1030,footer,15,(128,150,170))

@@ -1,0 +1,54 @@
+{
+  "passed": true,
+  "source_run": "/home/dataset-assist-0/task2-real-demo/runs/platform_20261113T165220Z_996c8f/recording",
+  "physical_robot_count": 10,
+  "ground_robots": 5,
+  "aerial_robots": 5,
+  "model_live_verified": true,
+  "model_responses": 50,
+  "model_request_attempts": 50,
+  "successful_actions": 23,
+  "a2a_deliveries": 39,
+  "recorded_frames": 475,
+  "maximum_xy_displacement_from_recorded_frames_m": {
+    "U4": 5.762291399433707,
+    "G2": 5.285000108133696,
+    "U3": 5.761670720700335,
+    "U1": 5.75438335386865,
+    "U2": 5.300912212837636,
+    "G3": 5.7289326768495075,
+    "G4": 5.728035267468423,
+    "U5": 5.763237497730807,
+    "G1": 5.71354899650116,
+    "G5": 5.729956662910178
+  },
+  "distance_traveled_m": {
+    "G1": 6.315633292971087,
+    "G2": 5.821296659258788,
+    "G3": 6.327413918704866,
+    "G4": 6.286104352445335,
+    "G5": 6.237313519199765,
+    "U1": 6.185879020526139,
+    "U2": 5.6537648754798955,
+    "U3": 6.273468862956767,
+    "U4": 6.170766226386808,
+    "U5": 6.224611062102919
+  },
+  "surface_guard": {
+    "checked_frames": 9570,
+    "violations": 0,
+    "minimum_ground_clearance_m": -0.018122029242055915,
+    "maximum_ground_clearance_m": 0.014627389775816957,
+    "shared_visual_collision_mesh": true,
+    "gaussian_body_guard_enabled": true,
+    "gaussian_body_violations": 0
+  },
+  "peer_guard": {
+    "ground_minimum_separation_m": 10.18512905645146,
+    "aerial_minimum_separation_m": 10.153060527181239,
+    "yield_frames": 0
+  },
+  "sim_time": 31.633,
+  "credential_absence_checked": true,
+  "scope": "Recorded ten-robot routes only; no claim of measured scale or complete physical validation of unknown scene regions"
+}

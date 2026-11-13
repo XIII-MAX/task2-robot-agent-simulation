@@ -1,0 +1,14 @@
+{
+  "video": "runs/platform_20261113T165220Z_996c8f/scene002_agent_console.mp4",
+  "mode": "live",
+  "recorded_frames": 475,
+  "fps": 30,
+  "simulation_sample_fps": 15,
+  "duration": 31.666666666666668,
+  "source": "runs/platform_20261113T165220Z_996c8f/recording",
+  "synthetic_robot_frames": false,
+  "source_frame_ids": [
+    0,
+    948
+  ]
+}

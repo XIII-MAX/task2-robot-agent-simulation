@@ -58,6 +58,8 @@ class RobotAgent:
             'Never invent targets, claim actions completed, or command another robot. '
             'Use at most two provided tools per turn; navigate before operating. '
             'Obstacle or failed action requires replanning or stop. Give a brief action explanation. '
+            'The task field contains your actual received mission and assignment; follow it within your capabilities. '
+            'Write the public action explanation in concise Chinese, at most40 characters; do not expose private reasoning. '
             'Ground navigate takes exactly [x,y]; aerial navigate takes [x,y,world_z]. World Z may be negative. '
             'Prefer reachable_waypoints exactly as provided; do not invent offset exploration coordinates. '
             'Call stop alone when holding; do not keep issuing stop if the scene is unchanged. '

@@ -15,6 +15,7 @@ from .recording import Recorder
 from .skills import SkillGateway
 from .isaac_environment import IsaacEnvironment
 from .acceptance import validate_mission_assets,live_evidence
+from .presentation import activity_camera,build_tasks,DEFAULT_MISSION
 
 
 class EventLog:
@@ -26,9 +27,13 @@ class EventLog:
     def close(self):self.handle.close()
 
 
-def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
+def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=None,focus_activity=False,keep_viewer=False):
     cfg=json.loads(Path(config).read_text());out=Path(output)
     validate_mission_assets(cfg);cfg['require_nurec']=True
+    mission=mission or cfg.get('mission',DEFAULT_MISSION);tasks=build_tasks(cfg,mission)
+    if focus_activity:
+        cfg['camera_eye'],cfg['camera_target']=activity_camera(cfg);cfg['overview_mode']='robot_activity'
+    if keep_viewer:cfg.update(interactive_view=True,resolution=[1920,1080],follow_resolution=[1280,720])
     profile_config=load_settings(profiles) if mode!='rule_fallback' else None
     out.mkdir(parents=True,exist_ok=False)
     log=EventLog(out/'events.jsonl')
@@ -45,7 +50,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
             agents[a]=RobotAgent(a,model,mode)
     except Exception:
         log.close();raise
-    manifest={'mode':mode,'model_live_verified':False,'scene':cfg,'robots':list(agents),
+    manifest={'mode':mode,'model_live_verified':False,'scene':cfg,'robots':list(agents),'mission':mission,'tasks':tasks,
               'control':{'ground':'articulation_wheel_velocity','aerial':'body_force_torque_feedback'},
               'perception':'local structured range observations; RGB recorded separately',
               'mission_semantics':'search, approach, verify and mark safe; no physical carrying',
@@ -57,6 +62,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
         ground_reference_z=cfg.get('ground_reference_z',0.),altitude_range=cfg.get('altitude_range',(.4,10.)),
         arrival=.12 if cfg.get('navigation_map') else .35)
     environment=IsaacEnvironment(gateway,cfg['sensor_radius']);environment.serve(port)
+    for actor,task in tasks.items():log.write(event='task_received',agent_id=actor,sim_time=0.,task=task)
     recorder=Recorder(out,mode);pool=ThreadPoolExecutor(max_workers=len(agents))
     pending={};pending_epochs={};active={};last_result={};next_decision={a:0 for a in agents};action_origins={}
     known={a:{} for a in agents};traveled={a:0. for a in agents};last_positions={a:adapter.state(a)['position'] for a in agents}
@@ -87,7 +93,11 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                 if a in pending and pending[a].done():
                     future=pending.pop(a)
                     decision_epoch=pending_epochs.pop(a)
-                    try:calls=future.result()
+                    try:
+                        calls=future.result()
+                        log.write(event='agent_decision_received',agent_id=a,sim_time=sim_time,mode=mode,
+                                  explanation=agents[a].last_explanation,model_receipt=agents[a].last_receipt,
+                                  requested_tools=[c.get('function',{}).get('name') for c in calls])
                     except Exception as exc:
                         decision_failures+=1;adapter.stop(a);calls=[]
                         log.write(event='agent_decision_error',agent_id=a,mode=mode,error_type=type(exc).__name__,sim_time=sim_time)
@@ -115,7 +125,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                     observation={'self':copy.deepcopy(state),'objects':local,'messages':messages,
                                  'neighbors':neighbors,'sector':cfg['sectors'][a],'frame':frame,'sim_time':sim_time,
                                  'last_result':last_result.get(a),'bounds':cfg['bounds'],'active_action':None,
-                                 'mode':mode,'epoch':gateway.epochs[a]}
+                                 'mode':mode,'epoch':gateway.epochs[a],'task':copy.deepcopy(tasks[a])}
                     observation['flight_envelope']={'ground_reference_z':gateway.ground_reference_z,
                         'height_above_reference_range':list(gateway.altitude_range),'frame_id':'world_meters'}
                     observation['reachable_waypoints']=[cfg['sectors'][a]]
@@ -138,7 +148,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
             if time.perf_counter()-started>cfg.get('wall_time_budget_seconds',600):raise TimeoutError('wall-time budget exhausted')
         all_actions=[gateway.get(x['agent_id'],x['action_id']) for x in gateway.actions.values()]
         proof=live_evidence(all_actions,action_origins,agents)
-        summary={'completed':complete_at is not None and not active and not pending,'mode':mode,'model_live_verified':mode=='live' and proof['verified'],
+        summary={'completed':complete_at is not None and not active and not pending,'stopped_by_user':environment.stop_requested,'mode':mode,'model_live_verified':mode=='live' and proof['verified'],
                  'sim_time':round((frame+1)/30,3),'wall_time':round(time.perf_counter()-started,3),
                  'distance_traveled':traveled,'final_states':{a:adapter.state(a) for a in agents},
                  'objects':gateway.objects,'actions':all_actions,'live_evidence':proof,
@@ -152,6 +162,10 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
         (out/'manifest.json').write_text(json.dumps(manifest,indent=2,allow_nan=False))
         temporary=out/'summary.tmp.json';temporary.write_text(json.dumps(summary,indent=2,allow_nan=False));temporary.replace(out/'summary.json')
         print('DEMO_SUMMARY',json.dumps({k:v for k,v in summary.items() if k in ('completed','mode','sim_time','wall_time','distance_traveled','agent_decision_failures')}),flush=True)
+        if keep_viewer and not environment.stop_requested:
+            print('INSPECTION_READY physics frozen at final recorded state',flush=True)
+            while not environment.stop_requested:
+                environment.process_requests();time.sleep(.015)
         return summary
     except BaseException as exc:
         import traceback
@@ -166,8 +180,11 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
 def main():
     p=argparse.ArgumentParser();p.add_argument('--config',required=True);p.add_argument('--output',required=True)
     p.add_argument('--mode',choices=['live','mock','rule_fallback'],default='live');p.add_argument('--seconds',type=float,default=60);p.add_argument('--profiles','--llm-config',dest='profiles');p.add_argument('--port',type=int,default=31850)
-    a=p.parse_args();summary=run(a.config,a.output,a.mode,a.seconds,a.profiles,a.port)
-    if not summary['completed']:raise SystemExit('mission incomplete; inspect summary.json and events.jsonl')
+    p.add_argument('--mission-file');p.add_argument('--focus-activity',action='store_true')
+    p.add_argument('--keep-viewer',action='store_true')
+    a=p.parse_args();mission=json.loads(Path(a.mission_file).read_text()).get('mission') if a.mission_file else None
+    summary=run(a.config,a.output,a.mode,a.seconds,a.profiles,a.port,mission,a.focus_activity,a.keep_viewer)
+    if not summary['completed'] and not summary['stopped_by_user']:raise SystemExit('mission incomplete; inspect summary.json and events.jsonl')
 
 
 if __name__=='__main__':main()

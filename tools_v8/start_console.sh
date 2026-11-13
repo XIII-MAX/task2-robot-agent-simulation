@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+TASK2_PROJECT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+TASK2_PYTHON="${TASK2_PYTHON:-/home/batchcom/miniconda3/envs/env_isaaclab/bin/python}"
+TASK2_URL=http://127.0.0.1:31880
+cd "$TASK2_PROJECT"
+mkdir -p runs
+if ! curl -fsS "$TASK2_URL/health" >/dev/null 2>&1; then
+  nohup "$TASK2_PYTHON" -u -m closed_loop_v8.console \
+    --scene-index /home/dataset-assist-0/datasets/derived/scene002_automatic/scene_index.json \
+    --llm-config "$TASK2_PROJECT/config/llm.local.json" \
+    > "$TASK2_PROJECT/runs/robot_console.log" 2>&1 < /dev/null &
+  printf '%s\n' "$!" > "$TASK2_PROJECT/runs/console.pid"
+  for TASK2_WAIT in {1..40}; do
+    if curl -fsS "$TASK2_URL/health" >/dev/null 2>&1; then break; fi
+    sleep .25
+  done
+fi
+curl -fsS "$TASK2_URL/health" >/dev/null
+if [[ "${1:-}" == --no-browser ]]; then printf '%s\n' "$TASK2_URL"; exit 0; fi
+if [[ -z "${DISPLAY:-}" && -S /tmp/.X11-unix/X1 ]]; then export DISPLAY=:1; fi
+if [[ -z "${XAUTHORITY:-}" && -f /home/batchcom/.Xauthority ]]; then export XAUTHORITY=/home/batchcom/.Xauthority; fi
+if [[ -n "${DISPLAY:-}" ]]; then
+  nohup google-chrome --app="$TASK2_URL" --start-maximized --no-first-run --no-default-browser-check \
+    --disable-dev-shm-usage --user-data-dir="$TASK2_PROJECT/runs/console-browser-profile" \
+    > "$TASK2_PROJECT/runs/console_browser.log" 2>&1 < /dev/null &
+fi
+printf '%s\n' "$TASK2_URL"
