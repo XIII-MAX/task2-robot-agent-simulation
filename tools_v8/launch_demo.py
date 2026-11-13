@@ -7,6 +7,7 @@ import sys
 
 
 def check_summary(output,mode):
+    if (Path(output)/'failure.json').exists():raise RuntimeError('Run has a failure marker; inspect failure.json')
     path=Path(output)/'summary.json'
     if not path.is_file():raise RuntimeError('No mission summary; native process exit alone is not acceptance')
     summary=json.loads(path.read_text())

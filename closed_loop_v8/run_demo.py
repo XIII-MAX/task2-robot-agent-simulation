@@ -8,11 +8,12 @@ import math
 from pathlib import Path
 import time
 import uuid
-from .agent import RobotAgent
+from .agent import RobotAgent,validate_tool_call
 from .models import AgentModel,ModelProfile
 from .recording import Recorder
 from .skills import SkillGateway
 from .isaac_environment import IsaacEnvironment
+from .acceptance import validate_mission_assets,live_evidence
 
 
 class EventLog:
@@ -26,6 +27,7 @@ class EventLog:
 
 def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
     cfg=json.loads(Path(config).read_text());out=Path(output)
+    validate_mission_assets(cfg);cfg['require_nurec']=True
     out.mkdir(parents=True,exist_ok=False)
     log=EventLog(out/'events.jsonl')
     profile_config=json.loads(Path(profiles).read_text()) if profiles else None
@@ -54,20 +56,12 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
     adapter=IsaacAdapter(cfg,out);gateway=SkillGateway(adapter,{'P1':cfg['object_position']},cfg['bounds'])
     environment=IsaacEnvironment(gateway,cfg['sensor_radius']);environment.serve(port)
     recorder=Recorder(out,mode);pool=ThreadPoolExecutor(max_workers=len(agents))
-    pending={};pending_epochs={};active={};last_result={};next_decision={a:0 for a in agents};mailboxes={a:[] for a in agents}
+    pending={};pending_epochs={};active={};last_result={};next_decision={a:0 for a in agents};action_origins={}
     known={a:{} for a in agents};traveled={a:0. for a in agents};last_positions={a:adapter.state(a)['position'] for a in agents}
     complete_at=None;started=time.perf_counter();decision_failures=0
     def publish(sender,payload,states,sim_time):
-        from closed_loop_v3.a2a import message as a2a_message
-        message_id=uuid.uuid4().hex
-        for receiver in agents:
-            if receiver==sender or math.dist(states[sender]['position'][:2],states[receiver]['position'][:2])>12:continue
-            envelope=a2a_message(data=copy.deepcopy(payload),role='ROLE_AGENT')
-            envelope.update(messageId=message_id,source=sender,destination=receiver,sim_time=sim_time,**copy.deepcopy(payload))
-            environment.send_message(sender,envelope)
-            mailboxes[receiver].append(envelope)
-            mailboxes[receiver]=mailboxes[receiver][-32:]
-            log.write(event='a2a_neighbor_message',**envelope)
+        result=environment.broadcast(sender,payload,'observation-'+uuid.uuid4().hex,gateway.epochs[sender])
+        for envelope in result.get('delivered',[]):log.write(event='a2a_neighbor_message',**envelope)
     try:
         for frame in range(int(seconds*30)):
             environment.process_requests()
@@ -97,29 +91,31 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                         log.write(event='agent_decision_error',agent_id=a,mode=mode,error_type=type(exc).__name__,sim_time=sim_time)
                     for call in calls:
                         try:
-                            skill=call['function']['name'];args=json.loads(call['function']['arguments'])
+                            skill,args=validate_tool_call(call)
                             if skill=='communicate':
-                                if set(args)!= {'message'} or not isinstance(args['message'],str) or len(args['message'])>1000:
-                                    raise ValueError('invalid communication')
-                                publish(a,{'message':args['message']},states,sim_time);result={'status':'succeeded','communication':True}
+                                result=environment.broadcast(a,{'message':args['message']},call['id'],decision_epoch)
+                                for envelope in result.get('delivered',[]):log.write(event='a2a_neighbor_message',**envelope)
                             else:
                                 wire_args=dict(args,action_id=a+'-'+call['id'],epoch=decision_epoch)
                                 result=environment.rpc(a,'tools/call',{'name':skill,'arguments':wire_args})['structuredContent']
                                 if result['status']=='running':active[a]=result['action_id']
+                                if result['status'] in ('running','succeeded') and agents[a].last_receipt:
+                                    action_origins[result['action_id']]=copy.deepcopy(agents[a].last_receipt)
                             if mode!='rule_fallback':agents[a].feedback(call['id'],result)
                             log.write(event='skill_requested',mode=mode,sim_time=sim_time,agent_id=a,skill=skill,args=args,result=result,
-                                      explanation=agents[a].last_explanation)
+                                      explanation=agents[a].last_explanation,model_receipt=agents[a].last_receipt)
                         except (ValueError,KeyError,TypeError):
                             if mode!='rule_fallback':agents[a].feedback(call.get('id','invalid'),{'status':'rejected','reason':'invalid_tool_call'})
                     next_decision[a]=sim_time+.7
                 if a not in active and a not in pending and sim_time>=next_decision[a] and agents[a].rounds<64:
                     neighbors=[dict(id=b,kind=s['kind'],position=s['position']) for b,s in states.items() if b!=a and math.dist(s['position'][:2],state['position'][:2])<=12]
-                    observation={'self':copy.deepcopy(state),'objects':local,'messages':copy.deepcopy(mailboxes[a]),
+                    messages=environment.sense(a)['messages']
+                    observation={'self':copy.deepcopy(state),'objects':local,'messages':messages,
                                  'neighbors':neighbors,'sector':cfg['sectors'][a],'frame':frame,'sim_time':sim_time,
                                  'last_result':last_result.get(a),'bounds':cfg['bounds'],'active_action':None,
                                  'mode':mode,'epoch':gateway.epochs[a]}
                     if agents[a].needs_decision(observation):
-                        mailboxes[a].clear()
+                        environment.acknowledge(a,[m['messageId'] for m in messages])
                         pending_epochs[a]=gateway.epochs[a]
                         pending[a]=pool.submit(agents[a].decide,observation)
                         log.write(event='agent_observation',agent_id=a,sim_time=sim_time,observation=observation)
@@ -134,15 +130,19 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850):
                 if complete_at is None:complete_at=sim_time;log.write(event='mission_completed',sim_time=sim_time)
                 if sim_time-complete_at>=6:break
             if time.perf_counter()-started>600:raise TimeoutError('wall-time budget exhausted')
-        summary={'completed':complete_at is not None,'mode':mode,'model_live_verified':mode=='live' and all(x.model.successes>0 for x in agents.values()),
+        all_actions=[gateway.get(x['agent_id'],x['action_id']) for x in gateway.actions.values()]
+        proof=live_evidence(all_actions,action_origins,agents)
+        summary={'completed':complete_at is not None,'mode':mode,'model_live_verified':mode=='live' and proof['verified'],
                  'sim_time':round((frame+1)/30,3),'wall_time':round(time.perf_counter()-started,3),
                  'distance_traveled':traveled,'final_states':{a:adapter.state(a) for a in agents},
-                 'objects':gateway.objects,'actions':[gateway.get(x['agent_id'],x['action_id']) for x in gateway.actions.values()],
+                 'objects':gateway.objects,'actions':all_actions,'live_evidence':proof,
                  'agent_decision_failures':decision_failures,'decision_rounds':{a:x.rounds for a,x in agents.items()},
                  'model_calls':{a:(x.model.calls if x.model else 0) for a,x in agents.items()},
                  'limitations':[cfg.get('scale_note'),cfg.get('collision_note'),'Structured range sensing, not VLM recognition','No physical carrying']}
-        (out/'summary.json').write_text(json.dumps(summary,indent=2))
         adapter.capture(out/'final_overview.png');adapter.capture(out/'final_ground.png','G1');adapter.capture(out/'final_drone.png','U1')
+        manifest.update(model_live_verified=summary['model_live_verified'],live_evidence=proof,nurec_volumes=adapter.nurec_volumes)
+        (out/'manifest.json').write_text(json.dumps(manifest,indent=2,allow_nan=False))
+        temporary=out/'summary.tmp.json';temporary.write_text(json.dumps(summary,indent=2,allow_nan=False));temporary.replace(out/'summary.json')
         print('DEMO_SUMMARY',json.dumps({k:v for k,v in summary.items() if k in ('completed','mode','sim_time','wall_time','distance_traveled','agent_decision_failures')}),flush=True)
         return summary
     except BaseException as exc:

@@ -49,9 +49,11 @@ class TestModels(unittest.TestCase):
 
     def test_http_turn_and_json_decision_have_receipts_without_credentials(self):
         bodies = []
+        headers = []
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 bodies.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+                headers.append(self.headers['Authorization'])
                 result={'id':'receipt-1','model':'fixture-response','usage':{'total_tokens':7},
                         'choices':[{'finish_reason':'stop','message':{'role':'assistant','content':'{"accept":true}'}}]}
                 data=json.dumps(result).encode(); self.send_response(200); self.end_headers(); self.wfile.write(data)
@@ -69,6 +71,7 @@ class TestModels(unittest.TestCase):
             self.assertEqual(receipt['response_id'],'receipt-1')
             self.assertEqual(log.events[-1]['mode'],'mock')
             self.assertNotIn('do-not-log-this',json.dumps(log.events))
+            self.assertEqual(headers,['Bearer explicit-mock'])
         finally:
             server.shutdown();server.server_close();thread.join()
 

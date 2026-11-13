@@ -37,6 +37,7 @@ class IsaacAdapter:
         self.robots={};self.bodies={};self.controllers={};self.targets={};self.kinds={}
         self._action_type=__import__('isaacsim.core.utils.types',fromlist=['ArticulationAction']).ArticulationAction
         scene_path=scenario.get('scene_usd')
+        self.nurec_volumes=0
         if scene_path:
             if not Path(scene_path).is_file():raise FileNotFoundError(scene_path)
             scene=add_reference_to_stage(scene_path,'/World/Reconstruction')
@@ -47,9 +48,15 @@ class IsaacAdapter:
             xf.AddScaleOp().Set(Gf.Vec3f(float(scenario.get('scene_scale',1))))
             for child in self.stage.Traverse():
                 if str(child.GetPath()).startswith('/World/Reconstruction/') and child.GetTypeName()=='Volume':
+                    if child.GetAttribute('omni:nurec:isNuRecVolume').Get():self.nurec_volumes+=1
                     if 'scene_crop_min' in scenario:
                         child.GetAttribute('omni:nurec:crop:minBounds').Set(Gf.Vec3f(*scenario['scene_crop_min']))
                         child.GetAttribute('omni:nurec:crop:maxBounds').Set(Gf.Vec3f(*scenario['scene_crop_max']))
+            if scenario.get('require_nurec'):
+                resolved=[a.Get() for child in self.stage.Traverse() if str(child.GetPath()).startswith('/World/Reconstruction/')
+                          and child.GetTypeName()=='OmniNuRecFieldAsset' for a in child.GetAttributes() if a.GetName()=='filePath']
+                if not self.nurec_volumes or not resolved or not all(p.resolvedPath for p in resolved):
+                    raise RuntimeError('mission NuRec Volume/field asset unresolved')
         terrain=scenario.get('terrain_npz')
         if terrain:
             from pxr import Vt

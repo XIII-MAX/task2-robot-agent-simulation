@@ -19,13 +19,37 @@ class IsaacEnvironment:
         self.gateway=gateway;self.sensor_radius=sensor_radius
         self.inboxes={a:[] for a in gateway.epochs};self.seen=set();self.queue=queue.Queue(maxsize=64)
         self.server=None;self.stop_requested=False
+        self.communication_calls={}
 
     def sense(self,actor):
         state=self.gateway.physics.state(actor)
         radius=self.sensor_radius[state['kind']]
         objects=[copy.deepcopy(o) for o in self.gateway.objects.values()
                  if math.dist(state['position'][:2],o['position'][:2])<=radius]
-        return {'self':state,'objects':objects,'sensor_mode':'structured_local_range','sim_time':self.gateway.now}
+        return {'self':state,'objects':objects,'messages':copy.deepcopy(self.inboxes[actor]),
+                'sensor_mode':'structured_local_range','sim_time':self.gateway.now}
+
+    def acknowledge(self,actor,message_ids):
+        self.inboxes[actor]=[m for m in self.inboxes[actor] if m['messageId'] not in set(message_ids)]
+
+    def broadcast(self,actor,payload,call_id,epoch):
+        identity=actor+'-'+call_id
+        fingerprint=json.dumps({'payload':payload,'epoch':epoch},sort_keys=True,allow_nan=False)
+        existing=self.communication_calls.get(identity)
+        if existing:
+            if existing['fingerprint']!=fingerprint:return {'status':'rejected','reason':'action_id_collision'}
+            return {'status':'succeeded','duplicate':True,'delivered':[]}
+        if identity in self.gateway.actions:return {'status':'rejected','reason':'action_id_collision'}
+        if type(epoch) is not int or self.gateway.epochs.get(actor)!=epoch:return {'status':'rejected','reason':'stale_epoch'}
+        from closed_loop_v3.a2a import message as a2a_message
+        delivered=[]
+        for receiver in self.inboxes:
+            if actor==receiver or math.dist(self.gateway.physics.state(actor)['position'][:2],self.gateway.physics.state(receiver)['position'][:2])>12:continue
+            envelope=a2a_message(data=copy.deepcopy(payload),role='ROLE_AGENT')
+            envelope.update(messageId=identity,source=actor,destination=receiver,sim_time=self.gateway.now)
+            self.send_message(actor,envelope);delivered.append(envelope)
+        self.communication_calls[identity]={'fingerprint':fingerprint}
+        return {'status':'succeeded','communication':True,'delivered':delivered}
 
     def rpc(self,actor,method,params):
         if actor not in self.gateway.epochs:raise ValueError('unknown robot actor')
@@ -47,8 +71,8 @@ class IsaacEnvironment:
             name={'scene_move':'navigate','scene_stop':'stop','scene_execute':'verify'}.get(name,name)
             action_id=args.pop('action_id',actor+'-'+uuid.uuid4().hex)
             epoch=args.pop('epoch',self.gateway.epochs[actor])
-            result=self.gateway.submit(actor,{'agent_id':actor,'action_id':action_id,'epoch':epoch,
-                                             'skill':name,'args':args})
+            if action_id in self.communication_calls:result={'status':'rejected','reason':'action_id_collision'}
+            else:result=self.gateway.submit(actor,{'agent_id':actor,'action_id':action_id,'epoch':epoch,'skill':name,'args':args})
         return {'content':[{'type':'text','text':json.dumps(result)}],'structuredContent':result,
                 'isError':result.get('status') in ('rejected','failed')}
 
@@ -60,8 +84,13 @@ class IsaacEnvironment:
             raise ValueError('not a current neighbor')
         key=(actor,message['messageId'],destination)
         if key in self.seen:return {'duplicate':True}
-        if len(self.seen)>8192:self.seen.clear()
-        self.seen.add(key);self.inboxes[destination].append(copy.deepcopy(message))
+        if len(self.seen)>=8192:raise ValueError('message dedup budget exhausted')
+        canonical=copy.deepcopy(message)
+        for part in canonical.get('parts',[]):
+            if isinstance(part.get('data'),dict):
+                for field in ('objects','message'):
+                    if field in part['data']:canonical[field]=copy.deepcopy(part['data'][field])
+        self.seen.add(key);self.inboxes[destination].append(canonical)
         self.inboxes[destination]=self.inboxes[destination][-32:]
         return {'received':True}
 

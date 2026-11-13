@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 local_tools/
 *.log
+v8_implementation_patch.tar.gz
+results/scene001_physical_agents_v8*
+results/v8_verification.json

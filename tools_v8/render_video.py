@@ -14,6 +14,8 @@ from closed_loop_v8.geometry import camera_quaternion,quaternion_matrix
 def render(run_dir,output,font_path=None):
     run=Path(run_dir);out=Path(output);out.parent.mkdir(parents=True,exist_ok=True)
     manifest=json.loads((run/'manifest.json').read_text());cfg=manifest['scene']
+    summary=json.loads((run/'summary.json').read_text())
+    certified_live=manifest.get('model_live_verified') is True and summary.get('model_live_verified') is True and not (run/'failure.json').exists()
     rows=[json.loads(s) for s in (run/'frames.jsonl').read_text().splitlines()]
     events=[json.loads(s) for s in (run/'events.jsonl').read_text().splitlines()]
     if not rows:raise ValueError('no actual recorded frames')
@@ -53,9 +55,13 @@ def render(run_dir,output,font_path=None):
             def panel(box,fill=(16,26,38),outline=(39,55,72),radius=14):d.rounded_rectangle(box,radius=radius,fill=fill,outline=outline,width=1)
             text(28,22,'自主搜索与协作复核',36)
             text(30,73,'scene_001  /  真实 3DGS 场景  /  2 台地面机器人 + 2 台无人机',18,(142,163,183))
-            mode=row['mode'];label={'rule_fallback':'规则策略运行 · 模型 API 尚未配置','mock':'MOCK 模型 · 测试运行','live':'真实模型决策运行'}[mode]
-            panel((1344,27,1894,78),fill=(53,38,16) if mode!='live' else (14,49,38),outline=(107,80,31))
-            text(1365,38,label,20,(255,206,112) if mode!='live' else (109,225,172))
+            mode=row['mode'];label={'rule_fallback':'规则策略运行 · 模型 API 尚未配置','mock':'MOCK 模型 · 测试运行','live':'真实模型决策运行' if certified_live else 'LIVE 请求模式 · 模型闭环未通过验收'}[mode]
+            green=mode=='live' and certified_live
+            panel((1344,27,1894,78),fill=(14,49,38) if green else (53,38,16),outline=(107,80,31))
+            text(1365,38,label,20,(109,225,172) if green else (255,206,112))
+            profiles=manifest.get('model_profiles',{})
+            names=sorted({f"{p['provider']}/{p['model']}" for p in profiles.values() if p})
+            text(1348,86,('模型：'+' · '.join(names))[:60] if names else '模型适配：DeepSeek / Kimi（当前未调用）',15,(142,163,183))
             main=Image.open(run/row['image']).convert('RGB').resize((1320,742),Image.Resampling.LANCZOS);canvas.paste(main,(24,118))
             d=ImageDraw.Draw(canvas)
             for a,state in row['agents'].items():
@@ -71,6 +77,9 @@ def render(run_dir,output,font_path=None):
                 image=Image.open(run/row['cameras'][a]).convert('RGB').resize((504,283),Image.Resampling.LANCZOS)
                 canvas.paste(image,(1380,y+39));d=ImageDraw.Draw(canvas)
             text(30,884,'任务进展',24)
+            explanation=row.get('explanations',{}).get('G2','')
+            explanation=explanation.replace('RULE FALLBACK:','规则策略：').replace('navigate','前往任务点').replace('mark_safe','标记安全').replace('verify','现场复核')
+            if explanation:text(285,890,'G2 决策说明：'+explanation[:60],17,(142,163,183))
             for j,name in enumerate(('发现目标','接近目标','现场复核','标记安全')):
                 x=24+j*336;done=name in phase_times and t>=phase_times[name]
                 panel((x,926,x+318,1010),fill=(15,43,38) if done else (17,27,39),outline=(39,102,86) if done else (39,55,72))

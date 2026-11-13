@@ -10,6 +10,8 @@ TERMINAL={'succeeded','failed','canceled','timeout','rejected'}
 class SkillGateway:
     def __init__(self,physics,objects,bounds=(-20,20,-20,20),arrival=.35,operation_range=1.):
         self.physics=physics;self.bounds=bounds;self.arrival=arrival;self.operation_range=operation_range
+        for p in objects.values():
+            if len(p)!=3 or any(type(x) not in (int,float) or not math.isfinite(x) for x in p):raise ValueError('invalid object coordinates')
         self.objects={o:{'id':o,'position':list(p),'status':'unverified'} for o,p in objects.items()}
         self.actions={};self.epochs={a:1 for a in physics.positions} if hasattr(physics,'positions') else {a:1 for a in physics.robots}
         self.now=0.;self.events=[];self.leases={}
@@ -26,13 +28,13 @@ class SkillGateway:
         if not isinstance(request,dict):return {'status':'rejected','reason':'invalid_request'}
         try:
             if actor!=request.get('agent_id') or actor not in self.epochs:return self._reject(request,'identity_denied')
-            if type(request.get('epoch')) is not int or request['epoch']!=self.epochs[actor]:return self._reject(request,'stale_epoch')
             action_id=request.get('action_id')
             if not isinstance(action_id,str) or not action_id or len(action_id)>160:return self._reject(request,'invalid_action_id')
             fingerprint=json.dumps(request,sort_keys=True,allow_nan=False)
             if action_id in self.actions:
                 existing=self.actions[action_id]
                 return self.get(actor,action_id) if existing['_fingerprint']==fingerprint else self._reject(request,'action_id_collision')
+            if type(request.get('epoch')) is not int or request['epoch']!=self.epochs[actor]:return self._reject(request,'stale_epoch')
             skill=request.get('skill');args=request.get('args',{})
             if skill not in ('navigate','verify','mark_safe','stop') or not isinstance(args,dict):return self._reject(request,'unknown_skill')
             if skill=='stop':
@@ -40,12 +42,15 @@ class SkillGateway:
                 for a in list(self.actions.values()):
                     if a['agent_id']==actor and a['status']=='running':self.cancel(actor,a['action_id'])
                 self.physics.stop(actor)
+                self.epochs[actor]+=1
             elif any(a['agent_id']==actor and a['status']=='running' for a in self.actions.values()):
                 return self._reject(request,'agent_busy')
             state=self.physics.state(actor)
             if len(state['position'])!=3 or not np.isfinite(state['position']).all():return self._reject(request,'invalid_robot_pose')
             if skill=='navigate':
                 if set(args)!= {'target'}:return self._reject(request,'invalid_arguments')
+                if not isinstance(args['target'],list) or any(type(x) not in (int,float) or not math.isfinite(x) for x in args['target']):
+                    return self._reject(request,'invalid_target')
                 target=np.asarray(args['target'],dtype=float)
                 if target.shape not in ((2,),(3,)) or not np.isfinite(target).all():return self._reject(request,'invalid_target')
                 x0,x1,y0,y1=self.bounds
@@ -101,6 +106,11 @@ class SkillGateway:
         for action in self.actions.values():
             if action['status']!='running':continue
             state=self.physics.state(action['agent_id']);p=state['position'];skill=action['skill']
+            if len(p)!=3 or not np.isfinite(p).all():
+                self._finish(action,'failed','invalid_robot_pose');continue
+            oid=action.get('args',{}).get('object_id')
+            if oid is not None and (len(self.objects[oid]['position'])!=3 or not np.isfinite(self.objects[oid]['position']).all()):
+                self._finish(action,'failed','invalid_object_pose');continue
             if self.now>=action['deadline']:self._finish(action,'timeout');continue
             if skill=='navigate':
                 target=action['args']['target'];dim=3 if len(target)==3 else 2

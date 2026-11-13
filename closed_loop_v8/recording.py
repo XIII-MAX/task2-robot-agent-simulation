@@ -16,13 +16,18 @@ class Recorder:
     def write(self,rgb,metadata,cameras=None):
         frame,sim_time=metadata['frame'],metadata['sim_time']
         if frame<=self.last_frame or sim_time<=self.last_time:raise ValueError('recording order must increase')
-        rgb=np.asarray(rgb)
-        if rgb.ndim!=3 or rgb.shape[2]!=3 or rgb.dtype!=np.uint8 or rgb.mean()<1:
-            raise ValueError('invalid or all-black rendered frame')
+        def validate(image):
+            image=np.asarray(image)
+            if image.ndim!=3 or image.shape[2]!=3 or image.dtype!=np.uint8 or image.mean()<1:
+                raise ValueError('invalid or all-black rendered frame')
+            return image
+        rgb=validate(rgb)
+        cameras={a:validate(image) for a,image in (cameras or {}).items()}
+        json.dumps(metadata,allow_nan=False)
         filename=f'frames/{frame:06d}.jpg'
         Image.fromarray(rgb).save(self.output/filename,quality=93)
         extra={}
-        for agent,image in (cameras or {}).items():
+        for agent,image in cameras.items():
             name=f'frames/{agent}_{frame:06d}.jpg';Image.fromarray(image).save(self.output/name,quality=92);extra[agent]=name
         row=dict(metadata,mode=self.mode,image=filename,cameras=extra)
         self.handle.write(json.dumps(row,ensure_ascii=False)+'\n');self.handle.flush()

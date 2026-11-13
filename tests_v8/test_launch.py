@@ -21,5 +21,12 @@ class TestLaunch(unittest.TestCase):
             p.write_text(json.dumps({'completed':True,'mode':'live','model_live_verified':False}))
             with self.assertRaises(RuntimeError):check_summary(folder,'live')
 
+    def test_failure_marker_overrides_completed_summary(self):
+        from tools_v8.launch_demo import check_summary
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder)/'summary.json').write_text('{"completed":true,"mode":"rule_fallback"}')
+            (Path(folder)/'failure.json').write_text('{"error":"final capture failed"}')
+            with self.assertRaises(RuntimeError):check_summary(folder,'rule_fallback')
+
 
 if __name__=='__main__':unittest.main()

@@ -78,10 +78,11 @@ class AgentModel:
         self.owner, self.log = owner, log
         self.profile = (profile or ModelProfile.from_env()).validate()
         key_name = self.profile.api_key_env or DEFAULTS[self.profile.provider][1]
-        self._key = os.environ.get(key_name, '')
+        self._key = os.environ.get(key_name, '') if self.profile.mode=='live' else ''
         if self.profile.mode == 'live' and not self._key.strip():
             raise ValueError(f'{key_name} missing; live model not started')
         self.model, self.calls, self.successes = self.profile.model, 0, 0
+        self.last_receipt=None
 
     @staticmethod
     def content_json(content):
@@ -121,6 +122,9 @@ class AgentModel:
                         if not isinstance(json.loads(tool['function']['arguments']), dict):
                             raise ValueError('tool arguments must be an object')
                     self.successes += 1
+                    self.last_receipt={'owner':self.owner,'mode':profile.mode,'provider':profile.provider,
+                                       'model':result.get('model',profile.model),'response_id':result.get('id'),
+                                       'request_number':self.calls}
                     self.log.write(event='model_response',owner=self.owner,layer=layer,tick=tick,
                         mode=profile.mode,provider=profile.provider,requested_model=profile.model,
                         model=result.get('model'),response_id=result.get('id'),usage=result.get('usage'),

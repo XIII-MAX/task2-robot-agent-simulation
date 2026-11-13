@@ -2,6 +2,7 @@
 import copy
 import json
 import uuid
+import math
 
 
 def tool(name,description,properties,required):
@@ -19,6 +20,24 @@ TOOLS=[
 ]
 
 
+def validate_tool_call(call):
+    """Validate the advertised model contract before adding internal RPC metadata."""
+    if not isinstance(call,dict) or call.get('type')!='function' or not isinstance(call.get('id'),str) or not call['id'] or len(call['id'])>120:
+        raise ValueError('invalid tool call')
+    f=call.get('function',{});name=f.get('name')
+    allowed={'navigate':{'target'},'verify':{'object_id'},'mark_safe':{'object_id'},'stop':set(),'communicate':{'message'}}
+    if name not in allowed or not isinstance(f.get('arguments'),str):raise ValueError('unadvertised tool')
+    args=json.loads(f['arguments'])
+    if not isinstance(args,dict) or set(args)!=allowed[name]:raise ValueError('unexpected tool arguments')
+    if name=='navigate':
+        target=args['target']
+        if not isinstance(target,list) or len(target) not in (2,3) or any(type(x) not in (int,float) or not math.isfinite(x) for x in target):
+            raise ValueError('target must be a finite JSON numeric array')
+    if name in ('verify','mark_safe') and (not isinstance(args['object_id'],str) or not args['object_id']):raise ValueError('invalid object id')
+    if name=='communicate' and (not isinstance(args['message'],str) or not 0<len(args['message'])<=1000):raise ValueError('invalid message')
+    return name,args
+
+
 class RobotAgent:
     def __init__(self,agent_id,model=None,mode='live'):
         if mode not in ('live','mock','rule_fallback'):raise ValueError('unknown Agent mode')
@@ -33,6 +52,7 @@ class RobotAgent:
             'Task safe status means arrival/verification, not carrying a person.'}]
         self.memory={};self.rounds=0;self.last_explanation='';self.last_observation=None
         self._last_signature=None
+        self.last_receipt=None
 
     def _signature(self,observation):
         state=observation['self']
@@ -53,6 +73,7 @@ class RobotAgent:
             self.messages=self.messages[:1]+[{'role':'user','content':'Your private action summary: '+json.dumps(self.memory)}]
         self.messages.append({'role':'user','content':json.dumps(observation,ensure_ascii=False)})
         response=self.model.turn(self.messages,TOOLS,tick=observation.get('frame'))
+        self.last_receipt=copy.deepcopy(getattr(self.model,'last_receipt',None))
         self.messages.append(copy.deepcopy(response))
         self.last_explanation=(response.get('content') or 'tool decision')[:160]
         calls=response.get('tool_calls') or []

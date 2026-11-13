@@ -65,6 +65,34 @@ class TestSkills(unittest.TestCase):
         self.assertEqual(self.gateway.get('G1','a1')['status'],'timeout')
         self.assertFalse(self.gateway.leases)
 
+    def test_non_json_numeric_targets_are_rejected(self):
+        for target in ([True,0],['2',0]):
+            self.assertEqual(self.gateway.submit('G1',self.action(args={'target':target}))['status'],'rejected')
+        self.assertFalse(self.physics.moves)
+
+    def test_nonfinite_telemetry_during_operation_cannot_succeed(self):
+        self.physics.positions['G1']=[4,0,.27]
+        self.gateway.submit('G1',self.action(skill='verify',args={'object_id':'P1'}))
+        self.physics.positions['G1']=[float('nan'),0,.27];self.gateway.update(2)
+        self.assertEqual(self.gateway.get('G1','a1')['status'],'failed')
+        self.assertEqual(self.gateway.objects['P1']['status'],'unverified');self.assertFalse(self.gateway.leases)
+
+    def test_stop_invalidates_pending_epoch_but_duplicate_stop_is_idempotent(self):
+        stop=self.action(skill='stop',args={})
+        self.assertEqual(self.gateway.submit('G1',stop)['status'],'succeeded')
+        self.assertEqual(self.gateway.epochs['G1'],2)
+        self.assertEqual(self.gateway.submit('G1',stop)['status'],'succeeded')
+        self.assertEqual(self.gateway.epochs['G1'],2)
+        self.assertEqual(self.gateway.submit('G1',self.action(action_id='late'))['reason'],'stale_epoch')
+
+    def test_model_calls_match_advertised_schema_before_adaptation(self):
+        from closed_loop_v8.agent import validate_tool_call
+        invalid=[('scene_move',{'target':[1,0]}),('navigate',{'target':[1,0],'action_id':'injected'}),
+                 ('navigate',{'target':[True,0]}),('navigate',{'target':['1',0]}),('stop',{'agent_id':'G2'})]
+        for name,args in invalid:
+            import json
+            with self.assertRaises(ValueError):validate_tool_call({'id':'t','type':'function','function':{'name':name,'arguments':json.dumps(args)}})
+
     def test_verify_before_mark_safe_and_final_state(self):
         self.physics.positions['G1']=[4,0,.27]
         self.assertEqual(self.gateway.submit('G1',self.action(skill='mark_safe',args={'object_id':'P1'}))['status'],'rejected')

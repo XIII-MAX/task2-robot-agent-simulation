@@ -36,6 +36,8 @@ $PY -m tools_v8.launch_demo \
 
 缺少密钥或模型配置会在Isaac启动前报错。`model_profiles.example.json`可配置每个机器人的provider/model，再用`--profiles /path/to/your_profiles.json`加载。文件只填写密钥环境变量名，不填写密钥本身。
 
+只有实际供应商回执绑定到本次接受的机器人动作、所有参与Agent均有动作回执且任务完成，才通过live验收；操作员从公开接口完成任务不能替代模型闭环证据。mock模式始终使用非秘密测试token，不读取或发送生产密钥。
+
 `mock`模式要求显式指定loopback的模型测试服务，服务需支持Chat Completions工具调用。原基线仅输出决策JSON的mock脚本不等同于v8工具调用测试服务。展示预览使用`rule_fallback`即可，无需启动mock服务。
 
 ## 控制与观测接口
@@ -59,6 +61,8 @@ curl -s http://127.0.0.1:31850/mcp -H 'Content-Type: application/json' -H 'X-Age
 ## 资产准备与录制
 
 现有资产已保存在持久卷。准备脚本均写入派生目录，不修改原PLY与原机器人资产。
+
+生产任务入口要求包含NuRec Volume和有效`.nurec`字段的USDZ，以及有效碰撞terrain NPZ；独立robot_smoke仍可使用空测试场景。录制会检查主镜头和各特写；存在failure.json时，启动器拒绝把已有summary判为成功。
 
 ```bash
 # 使用隔离导出环境，可补齐Carter材质；下载官方10张纹理。
