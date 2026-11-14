@@ -1,0 +1,13 @@
+{
+  "stopped": true,
+  "time": "2026-11-14T02:28:21.795174+00:00",
+  "processes_signaled": {
+    "214562": "console",
+    "214633": "browser",
+    "214959": "agent"
+  },
+  "force_stopped_pids": [],
+  "remaining_project_pids": {},
+  "listening_ports": [],
+  "note": "source assets, API configuration and recordings retained"
+}
