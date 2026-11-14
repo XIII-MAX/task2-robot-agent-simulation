@@ -21,6 +21,14 @@ def validate_mission_assets(config):
             vertices,faces=data['vertices'],data['faces']
             if vertices.ndim!=2 or vertices.shape[1]!=3 or not np.isfinite(vertices).all() or faces.ndim!=2 or faces.shape[1]!=3:
                 raise ValueError('invalid collision terrain')
+            if config.get('terrain_texture'):
+                from PIL import Image
+                texture=Path(config['terrain_texture'])
+                if not texture.is_file() or 'uv' not in data or data['uv'].shape!=(len(vertices),2) or not np.isfinite(data['uv']).all():
+                    raise ValueError('ground texture or UV coordinates are unavailable')
+                with Image.open(texture) as im:
+                    if min(im.size)<2:raise ValueError('ground texture is empty')
+                    im.verify()
     except (OSError,KeyError,zipfile.BadZipFile,UnicodeError) as exc:raise ValueError('mission assets cannot be validated') from exc
     return True
 

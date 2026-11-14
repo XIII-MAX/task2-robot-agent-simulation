@@ -6,12 +6,30 @@ DEFAULT_MISSION='请十台机器人分别巡检各自区域，发现待检查目
 
 
 def activity_camera(cfg,padding=7.,aspect=16/9):
+    padding=float(cfg.get('activity_camera_padding',padding))
+    if not np.isfinite(padding) or padding<0:raise ValueError('invalid camera padding')
     positions=[np.asarray(p,float) for p in cfg['starts'].values()]
     base=float(np.median([p[2] for p in positions]))
     positions += [np.array(p if len(p)==3 else p+[base],float) for p in cfg['sectors'].values()]
     if cfg.get('object_position'):positions.append(np.array(cfg['object_position'],float))
     points=np.array(positions);lo=points.min(axis=0);hi=points.max(axis=0);center=(lo+hi)/2
     span=np.maximum(hi[:2]-lo[:2]+2*padding,12);tan_h=20.955/(2*18);tan_v=tan_h/aspect
+    if cfg.get('activity_camera_direction') is not None:
+        direction=np.asarray(cfg['activity_camera_direction'],float)
+        if direction.shape!=(3,) or not np.isfinite(direction).all() or np.linalg.norm(direction)<1e-6:
+            raise ValueError('invalid activity camera direction')
+        direction/=np.linalg.norm(direction)
+        right=np.cross(-direction,[0,0,1])
+        if np.linalg.norm(right)<1e-6:raise ValueError('oblique camera direction is vertical')
+        right/=np.linalg.norm(right);up=np.cross(direction,right)
+        # Fit the padded bounds in camera coordinates, including perspective
+        # depth, rather than choosing a fixed distance for each scene.
+        corners=np.array([[x,y,z] for x in (lo[0]-padding,hi[0]+padding)
+                          for y in (lo[1]-padding,hi[1]+padding) for z in (lo[2],hi[2]+1)])
+        offsets=corners-center
+        distance=max(np.max(np.abs(offsets@right)/tan_h+offsets@direction),
+                     np.max(np.abs(offsets@up)/tan_v+offsets@direction))+1.
+        return (center+direction*distance).tolist(),center.tolist()
     height=max(span[0]/(2*tan_h),span[1]/(2*tan_v))
     eye=np.array([center[0],center[1]-height*.001,hi[2]+height]);target=np.array([center[0],center[1],base])
     return eye.tolist(),target.tolist()

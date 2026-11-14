@@ -1,0 +1,21 @@
+{
+  "scene_id": "crossfly_yingzhouyuan",
+  "scene_config": "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_v1/scene_config.json",
+  "physical_robot_count": 10,
+  "source_ply_sha256": "590cc85ae907be202433612941925fa0a34a95da36b6ad98826e658dc59b070b",
+  "scale_evidence": {
+    "status": "provider_coordinates",
+    "scale": 1.0,
+    "metric_calibrated": false,
+    "method": "identity transform of paired scanner exports; source units presumed metres, not surveyed"
+  },
+  "artifact_sha256": {
+    "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_v1/scene_config.json": "1f405ed1fe35aaa15d0eb4edd1bc177773d98f957edaa10c08d785db6a11a5bc",
+    "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_v1/background.usdz": "c627a9cd0d1b9f4fe849a7891ab88a917bd40000d0b95f4c67036ed345294c71",
+    "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_v1/ground_mesh.npz": "b86ebb664b5146bc870685d64b3678c8bed354a9cb2881fcd60703cd93ad2be6",
+    "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_v1/obstacle_mesh.npz": "a5cace4615ad6f8534c225978c21101e23a0fb6ab952f176633c050cd2a87a8c",
+    "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_v1/navigation_map.npz": "60f9305ac354f9ddf9642da5cd8a6ee110ddbe3ddddf46a94b0f9412c971d940",
+    "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_v1/native_ground_bake/ground_native_atlas.png": "68613a2aba54b81c37e45f26c2597090fe552968f32df64b1cc5953395c52eee"
+  },
+  "note": "offline prepared; real Agent requests remain paused"
+}

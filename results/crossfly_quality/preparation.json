@@ -1,0 +1,50 @@
+{
+  "scene": "yingzhouyuan",
+  "original_mesh_faces": 402586,
+  "ground_faces": 10010,
+  "collision_faces": 402586,
+  "ground_area_m2_assuming_source_metres": 493.0700000000001,
+  "safe_area_m2_assuming_source_metres": 117.31000000000002,
+  "native_triangle_geometry_preserved": true,
+  "floor_z": -0.23805565834045272,
+  "texture_size": [
+    4096,
+    4096
+  ],
+  "texture_method": "native NuRec perspective RGB projected onto the original ground mesh",
+  "gaussian_body_clearance": {
+    "source_remaining_gaussians": "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_v1/background.ply",
+    "minimum_opacity": 0.2,
+    "support_sigma": 3,
+    "body_band_above_ground_m": [
+      0.18,
+      0.95
+    ],
+    "candidate_gaussians": 335850,
+    "excluded_ground_m2": 66.04
+  },
+  "robot_count": 10,
+  "route_lengths": {
+    "G1": 4.689949493661162,
+    "G2": 3.889949493661169,
+    "G3": 4.462741699796954,
+    "G4": 4.2941125496954315,
+    "G5": 2.962741699796946,
+    "U1": 4.689949493661162,
+    "U2": 3.889949493661169,
+    "U3": 4.462741699796954,
+    "U4": 4.2941125496954315,
+    "U5": 2.962741699796946
+  },
+  "model_requests": 0,
+  "fallback_atlas_all_pixel_distance_percentiles_not_a_quality_metric": [
+    2.766577801919589,
+    11.161900625564742,
+    13.81429855088034
+  ],
+  "native_texture_tiles": 64,
+  "native_texture_sha256": "68613a2aba54b81c37e45f26c2597090fe552968f32df64b1cc5953395c52eee",
+  "complete_original_mesh_triangle_set_verified": true,
+  "source_ply_sha256": "590cc85ae907be202433612941925fa0a34a95da36b6ad98826e658dc59b070b",
+  "source_mesh_sha256": "c9291d031926addc5c6a10058d711525d349f4588d19c79fbcc4762b93f9e685"
+}

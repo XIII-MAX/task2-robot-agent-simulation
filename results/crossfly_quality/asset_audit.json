@@ -1,0 +1,140 @@
+{
+  "yingzhouyuan": {
+    "count": 13860573,
+    "field_count": 17,
+    "sh_degree": 0,
+    "xyz_percentiles_1_50_99": [
+      [
+        -14.947740287780762,
+        -10.14574317932129,
+        -0.7286608576774598
+      ],
+      [
+        -0.829984188079834,
+        -1.2156250476837158,
+        1.9367247819900513
+      ],
+      [
+        14.867568664550815,
+        17.95433189392106,
+        9.397252578735353
+      ]
+    ],
+    "log_scale_percentiles": [
+      [
+        -10.0,
+        -10.0,
+        -10.0
+      ],
+      [
+        -5.39444637298584,
+        -5.383777141571045,
+        -5.854777812957764
+      ],
+      [
+        -2.2580585670471143,
+        -2.251427650451657,
+        -2.4876236915588366
+      ]
+    ],
+    "mesh_bounds": [
+      [
+        -32.224998474121094,
+        -27.762500762939453,
+        -1.788055658340454
+      ],
+      [
+        38.42500305175781,
+        37.463653564453125,
+        14.375
+      ]
+    ],
+    "mesh_vertices": 288639,
+    "mesh_faces": 402586,
+    "official_sha256_matches": {
+      "3dgs.ply": "590cc85ae907be202433612941925fa0a34a95da36b6ad98826e658dc59b070b",
+      "mesh.ply": "c9291d031926addc5c6a10058d711525d349f4588d19c79fbcc4762b93f9e685"
+    },
+    "official_revision": {
+      "Id": null,
+      "ShortId": "39a7b68b",
+      "Title": "Update README.md",
+      "Message": "Update README.md",
+      "AuthorName": "bozhi233",
+      "AuthoredDate": null,
+      "AuthorEmail": "bozhi233@modelscope.noreply.cn",
+      "CommittedDate": 1792382143,
+      "CommitterName": "bozhi233",
+      "CreatedAt": 1792382143
+    }
+  },
+  "yinluyuan": {
+    "count": 24554157,
+    "field_count": 17,
+    "sh_degree": 0,
+    "xyz_percentiles_1_50_99": [
+      [
+        -9.198656301498414,
+        -9.90734691619873,
+        -3.6476930356025696
+      ],
+      [
+        0.49911972880363464,
+        -1.3926456570625305,
+        0.2705596536397934
+      ],
+      [
+        15.51298664093019,
+        16.826498012542935,
+        6.696966047286989
+      ]
+    ],
+    "log_scale_percentiles": [
+      [
+        -9.997831239700318,
+        -9.999801282882691,
+        -10.0
+      ],
+      [
+        -5.531715393066406,
+        -5.505296945571899,
+        -5.854187726974487
+      ],
+      [
+        -2.5177850961685144,
+        -2.5456776618957506,
+        -2.7118987703323354
+      ]
+    ],
+    "mesh_bounds": [
+      [
+        -39.62602996826172,
+        -32.85398864746094,
+        -4.29225492477417
+      ],
+      [
+        41.43316650390625,
+        38.34013366699219,
+        11.074999809265137
+      ]
+    ],
+    "mesh_vertices": 254006,
+    "mesh_faces": 337275,
+    "official_sha256_matches": {
+      "3dgs.ply": "7d5d98d0721873bd7f97786f96f99a0a186ec855f84e9d07511f97603d91f769",
+      "mesh.ply": "8975b79a74c9d2333a4f3eda7acedd830938a1c0c8d485a60671653aceffcabd"
+    },
+    "official_revision": {
+      "Id": null,
+      "ShortId": "39a7b68b",
+      "Title": "Update README.md",
+      "Message": "Update README.md",
+      "AuthorName": "bozhi233",
+      "AuthoredDate": null,
+      "AuthorEmail": "bozhi233@modelscope.noreply.cn",
+      "CommittedDate": 1792382143,
+      "CommitterName": "bozhi233",
+      "CreatedAt": 1792382143
+    }
+  }
+}

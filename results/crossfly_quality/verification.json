@@ -1,0 +1,26 @@
+{
+  "artifacts_verified": 6,
+  "physical_robots": 10,
+  "displacement_xy_min_m": 2.763536880950943,
+  "displacement_xy_max_m": 4.45530511336508,
+  "surface_guard": {
+    "checked_frames": 6680,
+    "violations": 0,
+    "minimum_ground_clearance_m": -0.0194726464257145,
+    "maximum_ground_clearance_m": 0.014626951058158866,
+    "shared_visual_collision_mesh": true,
+    "gaussian_body_guard_enabled": true,
+    "gaussian_body_violations": 0
+  },
+  "peer_guard": {
+    "ground_minimum_separation_m": 2.0322033464257863,
+    "aerial_minimum_separation_m": 1.93999001516239,
+    "yield_frames": 0
+  },
+  "gallery_model_requests": 0,
+  "camera_changes_moved_robots": false,
+  "console_ports_listening": [],
+  "active_task2_worker_pids": [],
+  "agent_and_console_remain_paused": true,
+  "note": "offline physical smoke, not an Agent mission; source coordinates presumed metres, not surveyed"
+}

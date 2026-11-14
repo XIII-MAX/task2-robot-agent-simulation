@@ -82,6 +82,25 @@ class IsaacAdapter:
             mesh.CreateFaceVertexIndicesAttr(data['faces'].ravel().tolist());mesh.CreateSubdivisionSchemeAttr('none')
             UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
             if scenario.get('terrain_visible'):
+                if scenario.get('terrain_double_sided') or scenario.get('terrain_texture'):mesh.CreateDoubleSidedAttr(True)
+                if scenario.get('terrain_texture'):
+                    texture_path=Path(scenario['terrain_texture']).resolve()
+                    if not texture_path.is_file() or 'uv' not in data or data['uv'].shape!=(len(data['vertices']),2):
+                        raise ValueError('textured ground requires an existing atlas and per-vertex UVs')
+                    uv=UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('st',Sdf.ValueTypeNames.TexCoord2fArray,UsdGeom.Tokens.vertex)
+                    uv.Set(Vt.Vec2fArray.FromNumpy(data['uv']))
+                    baked=UsdShade.Material.Define(self.stage,'/World/TexturedGroundMaterial')
+                    shader=UsdShade.Shader.Define(self.stage,'/World/TexturedGroundMaterial/Surface');shader.CreateIdAttr('UsdPreviewSurface')
+                    reader=UsdShade.Shader.Define(self.stage,'/World/TexturedGroundMaterial/UV');reader.CreateIdAttr('UsdPrimvarReader_float2')
+                    reader.CreateInput('varname',Sdf.ValueTypeNames.Token).Set('st');reader.CreateOutput('result',Sdf.ValueTypeNames.Float2)
+                    texture=UsdShade.Shader.Define(self.stage,'/World/TexturedGroundMaterial/Texture');texture.CreateIdAttr('UsdUVTexture')
+                    texture.CreateInput('file',Sdf.ValueTypeNames.Asset).Set(str(texture_path))
+                    texture.CreateInput('sourceColorSpace',Sdf.ValueTypeNames.Token).Set('sRGB')
+                    texture.CreateInput('st',Sdf.ValueTypeNames.Float2).ConnectToSource(reader.ConnectableAPI(),'result')
+                    texture.CreateOutput('rgb',Sdf.ValueTypeNames.Float3)
+                    shader.CreateInput('diffuseColor',Sdf.ValueTypeNames.Color3f).Set((0.,0.,0.))
+                    shader.CreateInput('emissiveColor',Sdf.ValueTypeNames.Color3f).ConnectToSource(texture.ConnectableAPI(),'rgb')
+                    baked.CreateSurfaceOutput().ConnectToSource(shader.ConnectableAPI(),'surface');UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim()).Bind(baked)
                 if 'colors' in data:
                     primvar=UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('displayColor',Sdf.ValueTypeNames.Color3fArray,UsdGeom.Tokens.vertex)
                     primvar.Set(Vt.Vec3fArray.FromNumpy(data['colors']))

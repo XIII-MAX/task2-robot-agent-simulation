@@ -5,6 +5,20 @@ from closed_loop_v8.geometry import camera_quaternion,quaternion_matrix
 
 
 class TestPresentation(unittest.TestCase):
+    def test_oblique_activity_camera_fits_real_entities_in_perspective(self):
+        from closed_loop_v8.presentation import activity_camera
+        cfg={'starts':{'G1':[-8,2,.3],'G2':[7,9,.2],'U1':[1,4,3.5]},
+             'sectors':{'G1':[-5,7],'G2':[5,13],'U1':[2,10,3.5]},
+             'activity_camera_direction':[0,.8,.6]}
+        eye,target=activity_camera(cfg,padding=2)
+        r=quaternion_matrix(camera_quaternion(eye,target))
+        for p in list(cfg['starts'].values())+list(cfg['sectors'].values()):
+            q=r.T@(np.array(p if len(p)==3 else p+[.3])-eye)
+            self.assertLess(q[2],0)
+            self.assertLess(abs(q[0]/q[2]),20.955/36)
+            self.assertLess(abs(q[1]/q[2]),20.955/36/(16/9))
+        self.assertGreater(eye[1],target[1]);self.assertGreater(eye[2],target[2])
+
     def test_activity_camera_covers_robots_and_waypoints(self):
         from closed_loop_v8.presentation import activity_camera
         cfg={'starts':{'G1':[180,-90,-1],'G2':[230,-70,0],'U1':[180,-90,3]},

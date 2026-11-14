@@ -2,12 +2,13 @@
 set -euo pipefail
 TASK2_PROJECT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 TASK2_PYTHON="${TASK2_PYTHON:-/home/batchcom/miniconda3/envs/env_isaaclab/bin/python}"
+TASK2_SCENE_INDEX="${TASK2_SCENE_INDEX:-$("$TASK2_PYTHON" -c 'import json,sys;print(json.load(open(sys.argv[1]))["scene_index"])' "$TASK2_PROJECT/config/platform.json")}"
 TASK2_URL=http://127.0.0.1:31880
 cd "$TASK2_PROJECT"
 mkdir -p runs
 if ! curl -fsS "$TASK2_URL/health" >/dev/null 2>&1; then
   nohup "$TASK2_PYTHON" -u -m closed_loop_v8.console \
-    --scene-index /home/dataset-assist-0/datasets/derived/scene002_automatic/scene_index.json \
+    --scene-index "$TASK2_SCENE_INDEX" \
     --llm-config "$TASK2_PROJECT/config/llm.local.json" \
     > "$TASK2_PROJECT/runs/robot_console.log" 2>&1 < /dev/null &
   printf '%s\n' "$!" > "$TASK2_PROJECT/runs/console.pid"

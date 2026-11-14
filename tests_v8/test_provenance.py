@@ -7,6 +7,21 @@ import numpy as np
 
 
 class TestProvenance(unittest.TestCase):
+    def test_textured_ground_rejects_missing_uv_before_isaac(self):
+        from closed_loop_v8.acceptance import validate_mission_assets
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);scene=root/'scene.usdz';terrain=root/'terrain.npz';texture=root/'atlas.png'
+            Image.new('RGB',(8,8)).save(texture)
+            with zipfile.ZipFile(scene,'w') as z:
+                z.writestr('gauss.usda','custom bool omni:nurec:isNuRecVolume = true');z.writestr('field.nurec',b'fixture')
+            vertices=np.array([[0,0,0],[1,0,0],[0,1,0]]);faces=np.array([[0,1,2]])
+            cfg={'scene_usd':str(scene),'terrain_npz':str(terrain),'terrain_texture':str(texture)}
+            np.savez(terrain,vertices=vertices,faces=faces)
+            with self.assertRaises(ValueError):validate_mission_assets(cfg)
+            np.savez(terrain,vertices=vertices,faces=faces,uv=np.array([[0,0],[1,0],[0,1]]))
+            self.assertTrue(validate_mission_assets(cfg))
+
     def setUp(self):self.assertIsNotNone(importlib.util.find_spec('closed_loop_v8.acceptance'),'acceptance guards absent')
 
     def test_external_completion_and_text_only_receipt_are_not_model_driven(self):
