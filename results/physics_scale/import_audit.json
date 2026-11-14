@@ -1,0 +1,840 @@
+{
+  "stage_meters_per_unit": 1.0,
+  "stage_up_axis": "Z",
+  "environment_sim3": {
+    "scale": 1.0,
+    "rotation": [
+      [
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "translation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "metric_calibrated": false,
+    "evidence": "",
+    "world_units": "meters",
+    "up_axis": "Z"
+  },
+  "coordinate_frames": {
+    "visual": "source",
+    "terrain": "world",
+    "obstacles": "world",
+    "navigation": "world"
+  },
+  "metric_scale_status": "UNVERIFIED_METRIC_SCALE",
+  "robot_size_status": "SOURCE_ASSET_GEOMETRY_PRESERVED",
+  "physics_material": {
+    "parameters": {
+      "static_friction": 0.8,
+      "dynamic_friction": 0.65,
+      "restitution": 0.0
+    },
+    "provenance": "simulation assumptions, not material properties recovered from Gaussian PLY"
+  },
+  "physics_scene_paths": [
+    "/physicsScene"
+  ],
+  "nurec_volumes": [
+    {
+      "path": "/World/Reconstruction/gauss/gauss",
+      "matrix_row_major": [
+        [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ]
+    }
+  ],
+  "static_geometry": [
+    {
+      "path": "/World/Collision/Terrain",
+      "vertices": 288639,
+      "triangles": 10010,
+      "world_geometry_matches_contract": true,
+      "parent_world_transform_identity": true,
+      "declared_frame": "world"
+    },
+    {
+      "path": "/World/Collision/SceneObstacles",
+      "vertices": 288639,
+      "triangles": 392576,
+      "world_geometry_matches_contract": true,
+      "parent_world_transform_identity": true,
+      "declared_frame": "world"
+    }
+  ],
+  "colliders": [
+    {
+      "path": "/World/defaultGroundPlane/GroundPlane/CollisionPlane",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Collision/Terrain",
+      "enabled": true,
+      "approximation": "none",
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Collision/SceneObstacles",
+      "enabled": true,
+      "approximation": "none",
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Dynamic/FallProbe",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": true
+    },
+    {
+      "path": "/World/Dynamic/WallProbe",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": true
+    },
+    {
+      "path": "/World/Robots/G1/chassis_link/box",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G1/left_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G1/right_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G1/rear_pivot_link/box",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G1/rear_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G1/com_offset/box_0",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G1/imu",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": true
+    },
+    {
+      "path": "/World/Robots/G2/chassis_link/box",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G2/left_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G2/right_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G2/rear_pivot_link/box",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G2/rear_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G2/com_offset/box_0",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G2/imu",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": true
+    },
+    {
+      "path": "/World/Robots/G3/chassis_link/box",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G3/left_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G3/right_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G3/rear_pivot_link/box",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G3/rear_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G3/com_offset/box_0",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G3/imu",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": true
+    },
+    {
+      "path": "/World/Robots/G4/chassis_link/box",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G4/left_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G4/right_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G4/rear_pivot_link/box",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G4/rear_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G4/com_offset/box_0",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G4/imu",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": true
+    },
+    {
+      "path": "/World/Robots/G5/chassis_link/box",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G5/left_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G5/right_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G5/rear_pivot_link/box",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G5/rear_wheel_link/cylinder",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G5/com_offset/box_0",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/G5/imu",
+      "enabled": false,
+      "approximation": null,
+      "rigid_body": true
+    },
+    {
+      "path": "/World/Robots/U1/body/body_collision/geometry",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/U2/body/body_collision/geometry",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/U3/body/body_collision/geometry",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/U4/body/body_collision/geometry",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    },
+    {
+      "path": "/World/Robots/U5/body/body_collision/geometry",
+      "enabled": true,
+      "approximation": null,
+      "rigid_body": false
+    }
+  ],
+  "robot_sources": {
+    "/home/dataset-assist-0/assets/derived_robot_models/carter/carter_v1.usd": {
+      "sha256": "433f0dc58655cbbfb683134f83600b52880da4b9556147104b01ca4b4dbf5f82",
+      "meters_per_unit": 1.0,
+      "up_axis": "Z",
+      "extent_m": [
+        0.6715045290476559,
+        0.6262873221155008,
+        0.6628462092418721
+      ],
+      "body_masses_kg": {
+        "/carter/chassis_link": 45.880001068115234,
+        "/carter/left_wheel_link": 4.195728778839111,
+        "/carter/right_wheel_link": 4.195728778839111,
+        "/carter/rear_pivot_link": 0.5795189738273621,
+        "/carter/rear_wheel_link": 1.25,
+        "/carter/com_offset": 20.0,
+        "/carter/imu": 0.10000000149011612
+      },
+      "critical_links": {
+        "/carter/chassis_link": [
+          0.6003727193688746,
+          0.5838355819116902,
+          0.5957608458785716
+        ],
+        "/carter/left_wheel_link": [
+          0.48163466330689186,
+          0.0943923026718147,
+          0.4816510114716115
+        ],
+        "/carter/right_wheel_link": [
+          0.48163456793946224,
+          0.09430828919317669,
+          0.48163466330689175
+        ]
+      }
+    },
+    "/home/dataset-assist-0/assets/isaac_robots/crazyflie/cf2x.usd": {
+      "sha256": "7372ac0786312c47a92603da3fcd412d560b21c3757a8f0d5e7c2bfb2233d2f4",
+      "meters_per_unit": 1.0,
+      "up_axis": "Z",
+      "extent_m": [
+        0.10908446748554707,
+        0.07641653344035149,
+        0.027176080620847642
+      ],
+      "body_masses_kg": {
+        "/crazyflie/body": 0.02500000037252903,
+        "/crazyflie/m1_prop": 0.0007999999797903001,
+        "/crazyflie/m2_prop": 0.0007999999797903001,
+        "/crazyflie/m3_prop": 0.0007999999797903001,
+        "/crazyflie/m4_prop": 0.0007999999797903001
+      },
+      "critical_links": {
+        "/crazyflie/body": [
+          0.07641370967030525,
+          0.07641653344035149,
+          0.027176080620847642
+        ]
+      }
+    }
+  },
+  "robots": {
+    "G1": {
+      "source": "/home/dataset-assist-0/assets/derived_robot_models/carter/carter_v1.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.671504529047656,
+        0.6262873221155001,
+        0.6628462092418721
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "chassis_link": {
+          "extent_m": [
+            0.6003727193688749,
+            0.5838355819116874,
+            0.5957608458785715
+          ],
+          "source_extent_m": [
+            0.6003727193688746,
+            0.5838355819116902,
+            0.5957608458785716
+          ]
+        },
+        "left_wheel_link": {
+          "extent_m": [
+            0.48163466330689175,
+            0.09439230267181564,
+            0.4816510114716115
+          ],
+          "source_extent_m": [
+            0.48163466330689186,
+            0.0943923026718147,
+            0.4816510114716115
+          ]
+        },
+        "right_wheel_link": {
+          "extent_m": [
+            0.48163456793946224,
+            0.09430828919317591,
+            0.48163466330689175
+          ],
+          "source_extent_m": [
+            0.48163456793946224,
+            0.09430828919317669,
+            0.48163466330689175
+          ]
+        }
+      }
+    },
+    "G2": {
+      "source": "/home/dataset-assist-0/assets/derived_robot_models/carter/carter_v1.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.671504529047656,
+        0.626287322115501,
+        0.6628462092418721
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "chassis_link": {
+          "extent_m": [
+            0.6003727193688739,
+            0.5838355819116902,
+            0.5957608458785716
+          ],
+          "source_extent_m": [
+            0.6003727193688746,
+            0.5838355819116902,
+            0.5957608458785716
+          ]
+        },
+        "left_wheel_link": {
+          "extent_m": [
+            0.48163466330689175,
+            0.09439230267181475,
+            0.4816510114716115
+          ],
+          "source_extent_m": [
+            0.48163466330689186,
+            0.0943923026718147,
+            0.4816510114716115
+          ]
+        },
+        "right_wheel_link": {
+          "extent_m": [
+            0.48163456793946224,
+            0.0943082891931768,
+            0.48163466330689175
+          ],
+          "source_extent_m": [
+            0.48163456793946224,
+            0.09430828919317669,
+            0.48163466330689175
+          ]
+        }
+      }
+    },
+    "G3": {
+      "source": "/home/dataset-assist-0/assets/derived_robot_models/carter/carter_v1.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.671504529047656,
+        0.626287322115501,
+        0.662846209241872
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "chassis_link": {
+          "extent_m": [
+            0.6003727193688739,
+            0.583835581911691,
+            0.5957608458785716
+          ],
+          "source_extent_m": [
+            0.6003727193688746,
+            0.5838355819116902,
+            0.5957608458785716
+          ]
+        },
+        "left_wheel_link": {
+          "extent_m": [
+            0.48163466330689175,
+            0.09439230267181475,
+            0.4816510114716115
+          ],
+          "source_extent_m": [
+            0.48163466330689186,
+            0.0943923026718147,
+            0.4816510114716115
+          ]
+        },
+        "right_wheel_link": {
+          "extent_m": [
+            0.48163456793946224,
+            0.0943082891931768,
+            0.48163466330689175
+          ],
+          "source_extent_m": [
+            0.48163456793946224,
+            0.09430828919317669,
+            0.48163466330689175
+          ]
+        }
+      }
+    },
+    "G4": {
+      "source": "/home/dataset-assist-0/assets/derived_robot_models/carter/carter_v1.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.6715045290476558,
+        0.6262873221155001,
+        0.662846209241872
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "chassis_link": {
+          "extent_m": [
+            0.6003727193688748,
+            0.5838355819116874,
+            0.5957608458785716
+          ],
+          "source_extent_m": [
+            0.6003727193688746,
+            0.5838355819116902,
+            0.5957608458785716
+          ]
+        },
+        "left_wheel_link": {
+          "extent_m": [
+            0.48163466330689175,
+            0.09439230267181564,
+            0.4816510114716115
+          ],
+          "source_extent_m": [
+            0.48163466330689186,
+            0.0943923026718147,
+            0.4816510114716115
+          ]
+        },
+        "right_wheel_link": {
+          "extent_m": [
+            0.48163456793946235,
+            0.09430828919317591,
+            0.48163466330689175
+          ],
+          "source_extent_m": [
+            0.48163456793946224,
+            0.09430828919317669,
+            0.48163466330689175
+          ]
+        }
+      }
+    },
+    "G5": {
+      "source": "/home/dataset-assist-0/assets/derived_robot_models/carter/carter_v1.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.671504529047656,
+        0.6262873221155001,
+        0.662846209241872
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "chassis_link": {
+          "extent_m": [
+            0.6003727193688714,
+            0.5838355819116892,
+            0.5957608458785715
+          ],
+          "source_extent_m": [
+            0.6003727193688746,
+            0.5838355819116902,
+            0.5957608458785716
+          ]
+        },
+        "left_wheel_link": {
+          "extent_m": [
+            0.48163466330689175,
+            0.09439230267181564,
+            0.4816510114716115
+          ],
+          "source_extent_m": [
+            0.48163466330689186,
+            0.0943923026718147,
+            0.4816510114716115
+          ]
+        },
+        "right_wheel_link": {
+          "extent_m": [
+            0.48163456793946224,
+            0.09430828919317591,
+            0.48163466330689175
+          ],
+          "source_extent_m": [
+            0.48163456793946224,
+            0.09430828919317669,
+            0.48163466330689175
+          ]
+        }
+      }
+    },
+    "U1": {
+      "source": "/home/dataset-assist-0/assets/isaac_robots/crazyflie/cf2x.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.10908446748554734,
+        0.07641653344035149,
+        0.027176080620847642
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "body": {
+          "extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ],
+          "source_extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ]
+        }
+      }
+    },
+    "U2": {
+      "source": "/home/dataset-assist-0/assets/isaac_robots/crazyflie/cf2x.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.10908446748554645,
+        0.07641653344035149,
+        0.027176080620847642
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "body": {
+          "extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ],
+          "source_extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ]
+        }
+      }
+    },
+    "U3": {
+      "source": "/home/dataset-assist-0/assets/isaac_robots/crazyflie/cf2x.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.10908446748554645,
+        0.07641653344035149,
+        0.027176080620847642
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "body": {
+          "extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ],
+          "source_extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ]
+        }
+      }
+    },
+    "U4": {
+      "source": "/home/dataset-assist-0/assets/isaac_robots/crazyflie/cf2x.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.10908446748554712,
+        0.07641653344035149,
+        0.027176080620847642
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "body": {
+          "extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ],
+          "source_extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ]
+        }
+      }
+    },
+    "U5": {
+      "source": "/home/dataset-assist-0/assets/isaac_robots/crazyflie/cf2x.usd",
+      "root_and_ancestor_scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extent_in_robot_frame_m": [
+        0.10908446748554823,
+        0.07641653344035149,
+        0.027176080620847642
+      ],
+      "source_dimensions_preserved": true,
+      "critical_links": {
+        "body": {
+          "extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ],
+          "source_extent_m": [
+            0.07641370967030525,
+            0.07641653344035149,
+            0.027176080620847642
+          ]
+        }
+      }
+    }
+  },
+  "import_invariants_passed": true,
+  "failures": [],
+  "limitation": "static audit does not prove contact or real-world metric calibration"
+}

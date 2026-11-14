@@ -1,0 +1,22 @@
+{
+  "T01": {
+    "frames": 45,
+    "size": [
+      1920,
+      1080
+    ],
+    "fps": 15.0,
+    "duration_seconds": 3.0,
+    "sha256": "5aeccbf6b6f83264865bc1f96818912195cb05f58cad1fa5aab3f5fe50a17a7f"
+  },
+  "T02": {
+    "frames": 45,
+    "size": [
+      1920,
+      1080
+    ],
+    "fps": 15.0,
+    "duration_seconds": 3.0,
+    "sha256": "db4bd13024245bd3da95990964032b5e7e761a26708c84e64b088b33a8d86d98"
+  }
+}

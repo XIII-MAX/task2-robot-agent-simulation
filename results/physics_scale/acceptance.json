@@ -1,0 +1,13 @@
+{
+  "G0": "PASS",
+  "G1": "PASS",
+  "G2": "BLOCKED_NO_METRIC_REFERENCE",
+  "G3": "PASS_AT_PROBED_ORIGINAL_SURFACES",
+  "G4": "BLOCKED_FOR_REAL_ENVIRONMENT_RATIO; SOURCE_ROBOT_GEOMETRY_PASSED",
+  "model_requests_in_offline_tests": 0,
+  "guide_sha256": "6DD4601CD78A8BE04493C265407DC99E29C695481F00664513AFD68A738B8C27",
+  "exporter_commit": "dfd3d54c8c612003fb7948443edf7778f2bcd5ec",
+  "verified_artifact_count": 6,
+  "regression_tests": 97,
+  "note": "user confirmed no real measurements; one-world-metre ruler is synthetic, not a scene calibration"
+}

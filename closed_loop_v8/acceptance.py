@@ -6,6 +6,8 @@ import numpy as np
 
 
 def validate_mission_assets(config):
+    from .physical_contract import validate_contract
+    validate_contract(config)
     if config.get('surface_representation','').startswith('full_scene'):
         from .scale_references import require_scene_scale
         require_scene_scale(config.get('scale_evidence',{}),config.get('source_ply_sha256'))

@@ -14,6 +14,8 @@ from .scene_automation import SurfaceMap
 
 class IsaacAdapter:
     def __init__(self, scenario, output_dir):
+        from .physical_contract import validate_contract,static_points
+        validate_contract(scenario)
         self.scenario,self.output_dir=scenario,Path(output_dir)
         self.output_dir.mkdir(parents=True,exist_ok=True)
         self.dt=1/120;self.frame=0;self.closed=False
@@ -77,10 +79,13 @@ class IsaacAdapter:
         if terrain:
             from pxr import Vt
             data=np.load(terrain);mesh=UsdGeom.Mesh.Define(self.stage,'/World/Collision/Terrain')
-            mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(data['vertices']))
+            mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(static_points(data['vertices'],scenario,'terrain').astype(np.float32)))
             mesh.CreateFaceVertexCountsAttr([3]*len(data['faces']))
             mesh.CreateFaceVertexIndicesAttr(data['faces'].ravel().tolist());mesh.CreateSubdivisionSchemeAttr('none')
             UsdPhysics.CollisionAPI.Apply(mesh.GetPrim())
+            UsdPhysics.CollisionAPI(mesh).CreateCollisionEnabledAttr(True)
+            UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr('none')
+            PhysxSchema.PhysxCollisionAPI.Apply(mesh.GetPrim()).CreateRestOffsetAttr(0.)
             if scenario.get('terrain_visible'):
                 if scenario.get('terrain_double_sided') or scenario.get('terrain_texture'):mesh.CreateDoubleSidedAttr(True)
                 if scenario.get('terrain_texture'):
@@ -118,9 +123,12 @@ class IsaacAdapter:
         if scenario.get('obstacle_mesh_npz'):
             from pxr import Vt
             data=np.load(scenario['obstacle_mesh_npz']);mesh=UsdGeom.Mesh.Define(self.stage,'/World/Collision/SceneObstacles')
-            mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(data['vertices']));mesh.CreateFaceVertexCountsAttr([3]*len(data['faces']))
+            mesh.CreatePointsAttr(Vt.Vec3fArray.FromNumpy(static_points(data['vertices'],scenario,'obstacles').astype(np.float32)));mesh.CreateFaceVertexCountsAttr([3]*len(data['faces']))
             mesh.CreateFaceVertexIndicesAttr(data['faces'].ravel().tolist());mesh.CreateSubdivisionSchemeAttr('none')
             UsdPhysics.CollisionAPI.Apply(mesh.GetPrim());UsdGeom.Imageable(mesh).MakeInvisible();bind_physics(mesh.GetPrim())
+            UsdPhysics.CollisionAPI(mesh).CreateCollisionEnabledAttr(True)
+            UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr('none')
+            PhysxSchema.PhysxCollisionAPI.Apply(mesh.GetPrim()).CreateRestOffsetAttr(0.)
         self._materials={}
         for name,color in [('body',(.065,.12,.17)),('wheel',(.018,.022,.027)),('drone',(.12,.14,.16)),('target',(.92,.18,.14))]:
             material=UsdShade.Material.Define(self.stage,f'/World/Materials/{name}')
@@ -142,11 +150,14 @@ class IsaacAdapter:
             path='/World/Dynamic/'+box['id'];prim=UsdGeom.Cube.Define(self.stage,path);prim.CreateSizeAttr(1.)
             xf=UsdGeom.Xformable(prim);xf.AddTranslateOp().Set(Gf.Vec3d(*box['center']));xf.AddScaleOp().Set(Gf.Vec3f(*box['size']))
             UsdPhysics.CollisionAPI.Apply(prim.GetPrim());UsdPhysics.RigidBodyAPI.Apply(prim.GetPrim())
+            if box.get('disable_gravity'):PhysxSchema.PhysxRigidBodyAPI.Apply(prim.GetPrim()).CreateDisableGravityAttr(True)
+            if box.get('contact_report'):PhysxSchema.PhysxContactReportAPI.Apply(prim.GetPrim()).CreateThresholdAttr(0.)
             UsdPhysics.MassAPI.Apply(prim.GetPrim()).CreateMassAttr(float(box['mass']));bind_physics(prim.GetPrim())
             UsdShade.MaterialBindingAPI.Apply(prim.GetPrim()).Bind(self._materials['target'])
             body=RigidPrim(prim_paths_expr=path,name=box['id']);self.world.scene.add(body);self.dynamic_objects[box['id']]=body
         root=Path('/home/dataset-assist-0/assets/isaac_robots')
         starts=scenario.get('starts',{'G1':[-2,0,.27],'U1':[0,0,2]})
+        self.robot_assets={}
         for agent_id,start in starts.items():
             kind='ground' if agent_id.startswith('G') else 'aerial'
             path=f'/World/Robots/{agent_id}'
@@ -155,6 +166,7 @@ class IsaacAdapter:
             original_materials=kind=='ground' and derived.is_file()
             if original_materials:asset=derived
             if not asset.is_file():raise FileNotFoundError(asset)
+            self.robot_assets[agent_id]=str(asset)
             prim=add_reference_to_stage(str(asset),path)
             robot=self.world.scene.add(SingleArticulation(path,name=agent_id,position=np.array(start,dtype=float)))
             for child in self.stage.Traverse():
@@ -185,6 +197,15 @@ class IsaacAdapter:
         from .view_camera import OrbitCamera
         self.orbit=OrbitCamera(scenario.get('camera_eye',[5,-7,5]),scenario.get('camera_target',[0,0,.5]))
         self.follow_cameras={a:Camera(f'/World/Cameras/{a}',resolution=tuple(scenario.get('follow_resolution',[640,360]))) for a in scenario.get('follow_camera_agents',list(self.robots)) if a in self.robots}
+        from .stage_audit import audit_import
+        self.import_audit=audit_import(self)
+        import json
+        (self.output_dir/'import_audit.json').write_text(json.dumps(self.import_audit,indent=2))
+        if not self.import_audit['import_invariants_passed']:
+            (self.output_dir/'failure.json').write_text(json.dumps({'type':'ImportInvariantError',
+                'error':'scene import/unit invariants failed; inspect import_audit.json'}))
+            self.app.close()
+            raise ValueError('scene import/unit invariants failed; inspect import_audit.json')
         self.world.reset()
         # Isaac's accessor multiplies by 10 when authoring USD focalLength.
         # 1.8 here authors 18mm against the default 20.955mm sensor width.
@@ -278,7 +299,7 @@ class IsaacAdapter:
                     if self.scenario.get('require_gaussian_body_guard') and not self.surface_map.body_is_clear(position[:2]):
                         self.surface_audit['gaussian_body_violations']+=1
                         raise RuntimeError(f'Gaussian body clearance guard failed for {actor}')
-                    clearance-=.250943615
+                    clearance-=self.import_audit['robots'][actor]['ground_contact_offset_m']
                     old=self.surface_audit['minimum_ground_clearance_m'];self.surface_audit['minimum_ground_clearance_m']=clearance if old is None else min(old,clearance)
                     old=self.surface_audit['maximum_ground_clearance_m'];self.surface_audit['maximum_ground_clearance_m']=clearance if old is None else max(old,clearance)
                     valid=-.08<=clearance<=.12

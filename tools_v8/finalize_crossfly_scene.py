@@ -33,6 +33,7 @@ def finalize(config,dataset):
         def ordered(f):return f[np.lexsort((f[:,2],f[:,1],f[:,0]))]
         if not np.array_equal(ordered(combined),ordered(expected)):raise ValueError('original collision triangle set changed')
     cfg.update(terrain_texture=str(atlas),terrain_double_sided=True,activity_camera_padding=2.5,
+        coordinate_frames={'visual':'source','terrain':'world','obstacles':'world','navigation':'world'},
         scene_label='CrossFly · '+scene,scene_scale_note='沿用配套扫描坐标，尚未实测标定。',
         source_ply_sha256=sha(source/'3dgs.ply'),source_mesh_sha256=sha(source/'mesh.ply'),
         ground_texture_provenance={'method':'native NuRec perspective RGB projected onto the original ground mesh',

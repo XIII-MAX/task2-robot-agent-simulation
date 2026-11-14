@@ -1,0 +1,13 @@
+{
+  "length_world_m": 1.0,
+  "tick_spacing_world_m": 0.1,
+  "origin_world": [
+    -1.2462326526641845,
+    8.600374221801758,
+    -0.20926240491175463
+  ],
+  "robot_count": 10,
+  "robot_scale": 1.0,
+  "model_requests": 0,
+  "note": "synthetic world-unit ruler; not a real surveyed scene reference"
+}

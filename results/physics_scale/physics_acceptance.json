@@ -1,0 +1,30 @@
+{
+  "T01": {
+    "status": "PASS",
+    "final_center_z": -0.11453350633382797,
+    "surface_z": -0.2156623908448978,
+    "contact_with_original_terrain": true,
+    "collider_disabled_center_z": -43.6833610534668
+  },
+  "T02": {
+    "status": "PASS",
+    "minimum_center_distance_to_wall": 0.08160333373410467,
+    "contact_with_original_obstacle_mesh": true,
+    "collider_disabled_signed_distance": -0.7999216622800097
+  },
+  "negative_control_passed": true,
+  "T03": {
+    "status": "BLOCKED",
+    "reason": "no independently measured real doorway dimensions"
+  },
+  "T04": {
+    "status": "BLOCKED",
+    "reason": "no measured reference lengths or metric trajectories"
+  },
+  "T05": {
+    "status": "PASS",
+    "scope": "composed SI robot geometry and critical links match original standard USD; not a real environment scale certificate"
+  },
+  "metric_scale_status": "UNVERIFIED_METRIC_SCALE",
+  "model_requests": 0
+}

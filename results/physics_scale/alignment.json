@@ -1,0 +1,37 @@
+{
+  "scale": 1.0,
+  "rotation": [
+    [
+      1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "translation": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "metric_calibrated": false,
+  "evidence": "",
+  "world_units": "meters",
+  "up_axis": "Z",
+  "status": "UNVERIFIED_METRIC_SCALE",
+  "source_ply_sha256": "590cc85ae907be202433612941925fa0a34a95da36b6ad98826e658dc59b070b",
+  "source_config": "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_v1/scene_config.json",
+  "stage_meters_per_unit": 1.0,
+  "independent_validation_error_m": null,
+  "independent_checks": [],
+  "robot_asset_scale": 1.0,
+  "collision_vertices": "already in world coordinates; do not apply the Gaussian root transform twice"
+}
