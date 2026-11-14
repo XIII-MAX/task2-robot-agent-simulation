@@ -4,9 +4,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import numpy as np
+from scipy import ndimage
 from closed_loop_v8.telemetry import JsonlCache,communications
 from closed_loop_v8.sensors import lidar_scan
-from closed_loop_v8.patrol import PatrolProgress,spread_cells
+from closed_loop_v8.patrol import PatrolProgress,spread_cells,paired_spawn_cells,plan_patrol
 from closed_loop_v8.scene_automation import SurfaceMap,NavigationError
 
 
@@ -54,6 +55,31 @@ class TestOperations(unittest.TestCase):
         cells=spread_cells(mask,[0,0],1.,2)
         self.assertGreater(abs(cells[0,0]-cells[1,0]),15)
         self.assertTrue(all(mask[tuple(c)] for c in cells))
+
+    def test_pairs_span_remote_supported_regions_without_using_unknown_ground(self):
+        safe=np.zeros((150,150),bool)
+        for x,y in ((5,5),(5,130),(130,5),(130,130),(65,65)):safe[x:x+12,y:y+12]=True
+        cells,tracking=paired_spawn_cells(np.zeros(safe.shape),safe,safe,[0,0],1.,pairs=5)
+        labels,_=ndimage.label(safe)
+        self.assertEqual(len(set(labels[tuple(c)] for c in cells)),5)
+        self.assertTrue(np.all(np.ptp(cells,axis=0)>100))
+        self.assertTrue(all(tracking[tuple(c)] and safe[tuple(c)] for c in cells))
+        with self.assertRaises(ValueError):paired_spawn_cells(np.zeros(safe.shape),safe,np.zeros_like(safe),[0,0],1.)
+
+    def test_ground_routes_can_be_reused_by_a_paired_aircraft(self):
+        mask=np.zeros((30,30),bool);mask[2:28,2:28]=True
+        starts={'G1':[15.,15.,.29]}
+        routes,_,_,masks=plan_patrol(starts,np.zeros(mask.shape),mask,mask,np.zeros(mask.shape),[0,0],1.,max_points=3)
+        self.assertEqual(len(routes['G1']),3)
+        self.assertTrue(all(masks['G1'][tuple(map(int,p))] for p in routes['G1']))
+
+    def test_real_agent_tasks_name_the_paired_robot(self):
+        from closed_loop_v8.presentation import build_tasks
+        cfg={'starts':{'G1':[0,0,0],'U1':[0,0,3]},'sectors':{'G1':[1,0],'U1':[1,0,3]},
+             'teams':[{'id':'T1','ground':'G1','aerial':'U1'}]}
+        tasks=build_tasks(cfg)
+        self.assertEqual(tasks['G1']['partner'],'U1');self.assertEqual(tasks['U1']['partner'],'G1')
+        self.assertEqual(tasks['U1']['team_id'],'T1');self.assertIn('空地协作组',tasks['G1']['instruction'])
 
     def test_patrol_progress_requires_physical_arrival_including_altitude(self):
         cfg={'starts':{'G1':[0,0,0],'U1':[0,0,2]},'sectors':{'G1':[1,0],'U1':[1,0,5]},'patrol_routes':{'G1':[[1,0],[2,0]],'U1':[[1,0,5]]}}

@@ -18,10 +18,25 @@ def spread_cells(mask,origin,step,count,minimum_distance=2.):
     return cells[selected]
 
 
+def paired_spawn_cells(height,safe,aerial_safe,origin,step,pairs=5):
+    """Choose globally separated shared XY anchors, with tracking room on land."""
+    if type(pairs) is not int or pairs<1:raise ValueError('positive pair count required')
+    safe=np.asarray(safe,bool)&np.isfinite(height)&np.asarray(aerial_safe,bool)
+    # Padding matters when a supported component touches the atlas boundary.
+    clearance=ndimage.distance_transform_edt(np.pad(safe,1))[1:-1,1:-1]*step
+    tracking=safe&(clearance>=max(.6,1.5*step))
+    cells=np.argwhere(tracking)
+    if not len(cells):raise ValueError('no supported paired deployment territory')
+    span=np.ptp(cells,axis=0)*step
+    return spread_cells(tracking,origin,step,pairs,minimum_distance=max(3.,float(np.linalg.norm(span))*.12)),tracking
+
+
 def plan_patrol(starts,height,ground_safe,aerial_safe,air_top,origin,step,max_points=4):
     routes={};lengths={};masks={};assigned=np.zeros_like(ground_safe);origin=np.asarray(origin)
     for prefix,mask,kind in (('G',ground_safe,'ground'),('U',aerial_safe,'aerial')):
-        actors=[a for a in starts if a.startswith(prefix)];free=np.argwhere(mask);xy=origin+free*step
+        actors=[a for a in starts if a.startswith(prefix)]
+        if not actors:continue
+        free=np.argwhere(mask);xy=origin+free*step
         distances=np.linalg.norm(xy[:,None,:]-np.array([starts[a][:2] for a in actors])[None,:,:],axis=2)
         owners=np.argmin(distances,axis=1)
         for owner,actor in enumerate(actors):

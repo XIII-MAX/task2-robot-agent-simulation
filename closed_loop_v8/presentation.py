@@ -40,7 +40,11 @@ def build_tasks(cfg,mission=DEFAULT_MISSION):
     tasks={}
     for actor in cfg['starts']:
         ground=actor.startswith('G');instruction='巡检所分配地面区域；共享发现，按距离和能力接近、复核并标记安全。' if ground else '飞往所分配空中巡查点；发现目标后向邻近地面Agent报告，保持安全飞行。'
+        team=next((t for t in cfg.get('teams',[]) if actor in (t['ground'],t['aerial'])),None)
+        partner=team['aerial'] if team and ground else team['ground'] if team else None
+        if team:instruction=f"与 {partner} 组成 {team['id']} 空地协作组，巡检本组区域并共享发现。"+instruction
         tasks[actor]={'task_id':actor+'-patrol','mission':mission.strip(),'instruction':instruction,
+                      'team_id':team['id'] if team else None,'partner':partner,
                       'patrol_route':copy.deepcopy(cfg.get('patrol_routes',{}).get(actor,[cfg['sectors'][actor]])),
                       'verification_owner':cfg.get('verification_owner'),
                       'waypoint':copy.deepcopy(cfg['sectors'][actor]),'capabilities':['navigate','communicate','stop']+(['verify','mark_safe'] if ground else [])}
