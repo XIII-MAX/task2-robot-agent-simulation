@@ -65,6 +65,7 @@ class SkillGateway:
                 if set(args)!={'object_id'} or args['object_id'] not in self.objects:return self._reject(request,'unknown_object')
                 if state['kind']!='ground':return self._reject(request,'capability_denied')
                 obj=self.objects[args['object_id']]
+                if obj.get('assigned_actor',actor)!=actor:return self._reject(request,'assigned_to_peer')
                 if math.dist(state['position'],obj['position'])>self.operation_range:return self._reject(request,'out_of_range')
                 if skill=='mark_safe' and obj['status']!='verified':return self._reject(request,'verification_required')
                 if obj['status']=='safe':return self._reject(request,'object_terminal')

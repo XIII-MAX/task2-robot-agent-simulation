@@ -1,5 +1,6 @@
 """Loopback operator console for one actual Isaac/Agent worker."""
 import argparse
+import hashlib
 import bisect
 from datetime import datetime,timezone
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -14,6 +15,8 @@ from urllib.parse import parse_qs,urlparse,quote
 from urllib.request import Request,urlopen
 import uuid
 from .presentation import ControlTimeline,DEFAULT_MISSION
+from .telemetry import JsonlCache,communications
+from .scene_catalog import catalog,public_catalog
 from tools_v8.launch_demo import resolve_scene_index
 
 
@@ -46,35 +49,71 @@ class RunController:
         self.spawn=process_factory;self.process=None;self.current=None;self.stop_requested=False;self.lock=threading.RLock();self.log_handle=None
         self.stop_thread=None;self.view_lock=threading.Lock()
         self.pointer=self.project/'runs'/'console_current.json'
+        self.catalog=catalog(self.project,self.index);self.cache=JsonlCache();self.sensor_cache={};self.active_config=None
+        self.active_config_hash=None
         previous=read_json(self.pointer,{})
         if re.fullmatch(r'platform_[A-Za-z0-9_-]+',previous.get('run','')):
             path=self.project/'runs'/previous['run']
             if path.is_dir():self.current=path
 
-    def start(self,mission):
+    def start(self,mission,scene_id=None,duration=None):
         if not isinstance(mission,str) or not 1<=len(mission.strip())<=2000:raise ValueError('请输入1～2000字的任务')
+        if duration is not None and (type(duration) not in (int,float) or not 5<=duration<=600):raise ValueError('任务时长需为5～600秒')
         with self.lock:
-            previous_complete=bool(self.current and read_json(self.current/'recording'/'summary.json',{}).get('completed'))
+            previous_complete=bool(self.current and (self.current/'recording'/'summary.json').is_file())
             previous_alive=bool(self.process and self.process.poll() is None)
-        if previous_alive and previous_complete:
+        selected=self.index
+        if scene_id is not None:
+            entry=next((e for e in self.catalog if e['id']==scene_id),None)
+            if entry is None:raise ValueError('未知场景，请先在配置中注册')
+            selected=Path(entry['index'])
+        config=resolve_scene_index(selected)
+        config_hash=hashlib.sha256(Path(config).read_bytes()).hexdigest()
+        seconds=duration if duration is not None else read_json(config,{}).get('mission_seconds',120)
+        drained=read_json(self.current/'recording'/'summary.json',{}).get('inference_drained',True) if self.current else True
+        warm=previous_alive and previous_complete and drained and self.active_config==config and self.active_config_hash==config_hash
+        if previous_alive and previous_complete and not warm:
             self.stop()
             if self.stop_thread:self.stop_thread.join(16)
         with self.lock:
-            if self.process and self.process.poll() is None:raise RuntimeError('已有仿真正在运行，请先停止')
-            config=resolve_scene_index(self.index);run_id='platform_'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'_'+uuid.uuid4().hex[:6]
+            if self.process and self.process.poll() is None and not warm:raise RuntimeError('已有仿真正在运行，请先停止')
+            run_id='platform_'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'_'+uuid.uuid4().hex[:6]
             out=self.project/'runs'/run_id;out.mkdir(parents=True,exist_ok=False)
             mission_file=out/'mission.json';mission_file.write_text(json.dumps({'mission':mission.strip()},ensure_ascii=False),encoding='utf-8')
             worker=out/'recording'
+            if warm:
+                request=Request('http://127.0.0.1:31859/mission',data=json.dumps({'mission':mission.strip(),'output':str(worker),'seconds':seconds}).encode(),headers={'Content-Type':'application/json'})
+                with urlopen(request,timeout=12) as response:
+                    if not json.load(response).get('accepted'):raise RuntimeError('热启动未被接受')
+                self.current=out;self.stop_requested=False;self.sensor_cache.clear()
+                self.pointer.write_text(json.dumps({'run':run_id}))
+                return {'started':True,'run_id':run_id,'warm':True}
             # Worker creates its output itself; keep operator files in the parent.
             command=[sys.executable,'-u','-m','closed_loop_v8.run_demo','--config',config,'--output',str(worker),
-                     '--mode','live','--seconds','120','--llm-config',str(self.profiles),'--port','31859',
-                     '--mission-file',str(mission_file),'--focus-activity','--keep-viewer']
+                     '--mode','live','--seconds',str(seconds),'--llm-config',str(self.profiles),'--port','31859',
+                     '--mission-file',str(mission_file),'--focus-activity','--keep-viewer','--persistent']
             if self.log_handle:self.log_handle.close()
             self.log_handle=(out/'worker.log').open('w',encoding='utf-8')
             self.process=self.spawn(command,cwd=self.project,stdout=self.log_handle,stderr=subprocess.STDOUT)
+            self.active_config=config;self.sensor_cache.clear()
+            self.active_config_hash=config_hash
             self.current=out;self.stop_requested=False
             self.pointer.write_text(json.dumps({'run':run_id}),encoding='utf-8')
-            return {'started':True,'run_id':run_id}
+            return {'started':True,'run_id':run_id,'warm':False}
+
+    def prepare(self):
+        with self.lock:
+            if self.process and self.process.poll() is None:return
+            config=resolve_scene_index(self.index);run_id='platform_preload_'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'_'+uuid.uuid4().hex[:6]
+            out=self.project/'runs'/run_id;out.mkdir(parents=True,exist_ok=False)
+            (out/'mission.json').write_text(json.dumps({'prepare_only':True,'mission':''}))
+            self.log_handle=(out/'worker.log').open('w',encoding='utf-8')
+            command=[sys.executable,'-u','-m','closed_loop_v8.run_demo','--config',config,'--output',str(out/'recording'),
+                     '--llm-config',str(self.profiles),'--port','31859','--keep-viewer','--persistent','--prepare-only']
+            self.process=self.spawn(command,cwd=self.project,stdout=self.log_handle,stderr=subprocess.STDOUT)
+            self.current=out;self.active_config=config;self.stop_requested=False
+            self.active_config_hash=hashlib.sha256(Path(config).read_bytes()).hexdigest()
+            self.pointer.write_text(json.dumps({'run':run_id}))
 
     def stop(self):
         with self.lock:
@@ -110,15 +149,32 @@ class RunController:
         except OSError as exc:raise ValueError('相机尚未就绪，等待 Isaac 启动完成后重试') from exc
         finally:self.view_lock.release()
 
+    def sensor(self,command):
+        if not self.process or self.process.poll() is not None:raise ValueError('传感器需等待仿真就绪')
+        actor=command.get('actor');mode=command.get('camera_mode','onboard')
+        if not isinstance(actor,str) or not re.fullmatch(r'[GU]\d+',actor) or mode not in ('onboard','follow'):raise ValueError('无效机器人或相机模式')
+        key=(self.current.name,actor,mode);cached=self.sensor_cache.get(key)
+        if cached and time.monotonic()-cached[0]<.6:return cached[1]
+        if not self.view_lock.acquire(blocking=False):raise ValueError('相机正在采样，请稍候')
+        try:
+            request=Request('http://127.0.0.1:31859/sensor',data=json.dumps({'actor':actor,'camera_mode':mode}).encode(),headers={'Content-Type':'application/json'})
+            with urlopen(request,timeout=15) as response:result=json.load(response)
+            self.sensor_cache[key]=(time.monotonic(),result);return result
+        except OSError as exc:raise ValueError('传感器初始化中，请稍候') from exc
+        finally:self.view_lock.release()
+
     def state(self,at=None):
         with self.lock:
             parent=self.current;process=self.process;stopping=self.stop_requested
-        base={'phase':'idle','mode':'live','mission':DEFAULT_MISSION,'actors':{},'images':{},'frame':None,'run_id':None,'tasks':{}}
+        base={'phase':'idle','mode':'live','mission':DEFAULT_MISSION,'actors':{},'images':{},'frame':None,'run_id':None,'tasks':{},
+              'scenes':public_catalog(self.catalog,self.index),'communications':[],'startup':{}}
         if parent is None:return base
         root=parent/'recording';manifest=read_json(root/'manifest.json',{});summary=read_json(root/'summary.json',{})
-        frames=read_lines(root/'frames.jsonl');events=read_lines(root/'events.jsonl')
+        self.cache.retain([root/'frames.jsonl',root/'events.jsonl'])
+        frames=self.cache.read(root/'frames.jsonl');events=self.cache.read(root/'events.jsonl')
         alive=bool(process and process.poll() is None)
-        phase='stopping' if stopping and alive else 'completed' if summary.get('completed') else 'running' if alive and frames else 'starting' if alive else 'stopped' if stopping or (parent/'stopped.json').exists() or summary.get('stopped_by_user') else 'failed'
+        phase='stopping' if stopping and alive else 'completed' if summary.get('completed') else 'incomplete' if summary and alive else 'running' if alive and frames else 'starting' if alive else 'stopped' if stopping or (parent/'stopped.json').exists() or summary.get('stopped_by_user') else 'failed'
+        if alive and read_json(parent/'mission.json',{}).get('prepare_only'):phase='ready' if summary.get('prepared') else 'preparing'
         if frames:
             frame=frames[-1] if at is None else frames[max(0,bisect.bisect_right([f['sim_time'] for f in frames],float(at))-1)]
             t=frame['sim_time'];actors=ControlTimeline(manifest.get('robots',[]),events,manifest.get('tasks')).at(t)
@@ -131,15 +187,16 @@ class RunController:
             if e['event']=='task_received':public.append({'t':e['sim_time'],'actor':e['agent_id'],'text':'收到任务'})
             elif e['event']=='agent_decision_received':public.append({'t':e['sim_time'],'actor':e['agent_id'],'text':e.get('explanation','模型返回动作')})
             elif e['event']=='action_result':public.append({'t':e['sim_time'],'actor':e['agent_id'],'text':e['skill']+' · '+e['status']})
-        return dict(base,phase=phase,viewer_available=alive and bool(manifest.get('scene',{}).get('interactive_view')),worker_alive=alive,run_id=parent.name,mission=manifest.get('mission',read_json(parent/'mission.json',{}).get('mission',DEFAULT_MISSION)),
+        return dict(base,phase=phase,viewer_available=alive and bool(frames) and bool(manifest.get('scene',{}).get('interactive_view')),worker_alive=alive,run_id=parent.name,mission=manifest.get('mission',read_json(parent/'mission.json',{}).get('mission',DEFAULT_MISSION)),
                     actors=actors,frame=frame,images=images,scene=manifest.get('scene',{}),tasks=manifest.get('tasks',{}),
                     duration=frames[-1]['sim_time'] if frames else 0.,replay=at is not None,events=public[-12:],
+                    communications=communications(events,t),startup=read_json(root/'startup.json',{}),patrol=(frame or {}).get('patrol',{}),
                     decision_count=sum(e['event']=='agent_decision_received' and e.get('sim_time',float('inf'))<=t for e in events),
                     providers=sorted({p['provider'] for p in manifest.get('model_profiles',{}).values() if p}),
                     verified=bool(summary.get('completed') and summary.get('model_live_verified')),summary={k:summary[k] for k in ['completed','sim_time','model_live_verified','surface_guard'] if k in summary})
 
 
-def serve(project,index,profiles,port=31880):
+def serve(project,index,profiles,port=31880,prewarm=False):
     import signal
     def terminate(signum,frame):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,terminate)
@@ -152,6 +209,8 @@ def serve(project,index,profiles,port=31880):
             parsed=urlparse(self.path);query=parse_qs(parsed.query)
             try:
                 if parsed.path=='/':return self.respond(200,(static/'index.html').read_bytes(),'text/html; charset=utf-8')
+                if parsed.path in ('/console.js','/console.css'):
+                    return self.respond(200,(static/parsed.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if parsed.path.endswith('.js') else 'text/css; charset=utf-8')
                 if parsed.path=='/health':return self.respond(200,{'ok':True,'service':'robot-console'})
                 if parsed.path=='/api/state':return self.respond(200,controller.state(query.get('at',[None])[0]))
                 if parsed.path=='/image':
@@ -170,14 +229,16 @@ def serve(project,index,profiles,port=31880):
                 size=int(self.headers.get('Content-Length','0'))
                 if size>8192:raise ValueError('请求过长')
                 body=json.loads(self.rfile.read(size) or b'{}')
-                if self.path=='/api/start':result=controller.start(body.get('mission'))
+                if self.path=='/api/start':result=controller.start(body.get('mission'),body.get('scene'),body.get('seconds'))
                 elif self.path=='/api/stop':result=controller.stop()
                 elif self.path=='/api/view':result=controller.view(body)
+                elif self.path=='/api/sensor':result=controller.sensor(body)
                 else:return self.respond(404,{'error':'操作不存在'})
                 self.respond(200,result)
             except (ValueError,RuntimeError,KeyError) as exc:self.respond(400,{'error':str(exc)})
         def log_message(self,*args):pass
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
+    if prewarm:controller.prepare()
     print('ROBOT_CONSOLE_READY',f'http://127.0.0.1:{port}',flush=True)
     try:server.serve_forever()
     finally:controller.close();server.server_close()
@@ -185,4 +246,5 @@ def serve(project,index,profiles,port=31880):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--scene-index',required=True);p.add_argument('--llm-config',required=True);p.add_argument('--port',type=int,default=31880)
-    a=p.parse_args();serve(Path(__file__).resolve().parents[1],a.scene_index,a.llm_config,a.port)
+    p.add_argument('--prewarm',action='store_true')
+    a=p.parse_args();serve(Path(__file__).resolve().parents[1],a.scene_index,a.llm_config,a.port,a.prewarm)

@@ -21,14 +21,19 @@ class DifferentialController:
 
 
 class FlightController:
-    def __init__(self,mass=.03):
+    def __init__(self,mass=.03,max_speed=1.2):
         if mass<=0 or not np.isfinite(mass):raise ValueError('positive drone mass required')
+        if max_speed<=0 or not np.isfinite(max_speed):raise ValueError('positive speed limit required')
         self.mass=mass
+        self.max_speed=max_speed
 
     def command(self,position,orientation,velocity,angular_velocity,target):
         position,velocity,target=map(lambda x:np.asarray(x,dtype=float),(position,velocity,target))
         r=quaternion_matrix(orientation)
-        accel=np.clip(2.2*(target-position)-2.8*velocity,[-2.,-2.,-4.],[2.,2.,4.])
+        delta=target-position
+        desired_velocity=delta[:2]*1.2
+        desired_velocity*=min(1.,self.max_speed/max(np.linalg.norm(desired_velocity),1e-9))
+        accel=np.r_[np.clip(2.8*(desired_velocity-velocity[:2]),-1.5,1.5),np.clip(2.2*delta[2]-2.8*velocity[2],-4.,4.)]
         desired=self.mass*(accel+np.array([0.,0.,9.81]))
         z=desired/np.linalg.norm(desired)
         y=np.cross(z,[1.,0.,0.]);y/=np.linalg.norm(y)

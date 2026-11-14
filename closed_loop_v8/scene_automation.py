@@ -42,6 +42,7 @@ class SurfaceMap:
         self.surface_top=self.height if surface_top is None else np.asarray(surface_top,dtype=float)
         self.body_clear_safe=None if body_clear_safe is None else np.asarray(body_clear_safe,dtype=bool)
         self.interpolate_ground=False
+        self.patrol_masks={}
         if self.height.ndim!=2 or self.height.shape!=self.safe.shape or self.reference.shape!=self.height.shape or self.step<=0:
             raise ValueError('invalid surface grid')
         self.safe &= np.isfinite(self.height)&np.isfinite(self.reference)
@@ -53,6 +54,7 @@ class SurfaceMap:
                 d['aerial_safe'] if 'aerial_safe' in d else None,d['surface_top'] if 'surface_top' in d else None,
                 d['body_clear_safe'] if 'body_clear_safe' in d else None)
             result.interpolate_ground=bool(d['interpolate_ground']) if 'interpolate_ground' in d else False
+            result.patrol_masks={key.removeprefix('patrol_mask_'):d[key].copy() for key in d.files if key.startswith('patrol_mask_')}
             return result
 
     def cell(self,xy):return tuple(np.rint((np.asarray(xy)-self.origin)/self.step).astype(int))
@@ -62,6 +64,9 @@ class SurfaceMap:
     def body_is_clear(self,xy):
         p=self.cell(xy)
         return self.body_clear_safe is not None and all(0<=p[i]<self.safe.shape[i] for i in (0,1)) and bool(self.body_clear_safe[p])
+    def aerial_is_safe(self,xy):
+        p=self.cell(xy)
+        return self.aerial_safe is not None and all(0<=p[i]<self.safe.shape[i] for i in (0,1)) and bool(self.aerial_safe[p])
     def z(self,xy,reference=False,kind='ground'):
         p=self.cell(xy)
         if not all(0<=p[i]<self.safe.shape[i] for i in (0,1)):raise ValueError('outside geometry coverage')
@@ -77,7 +82,7 @@ class SurfaceMap:
     def contact_ok(self,position,bottom_offset=.250943615,tolerance=.08):
         return self.is_safe(position[:2]) and abs(position[2]-bottom_offset-self.z(position[:2],reference=True))<=tolerance
 
-    def plan(self,start,goal,kind='ground'):
+    def plan(self,start,goal,kind='ground',actor=None):
         mask=self.safe.copy()
         if kind=='aerial':
             # Reuse the AGV map with a smaller aerial footprint. A0.2m dilation
@@ -88,8 +93,19 @@ class SurfaceMap:
                     padded=np.pad(mask,1);mask=np.logical_or.reduce([padded[i:i+mask.shape[0],j:j+mask.shape[1]] for i in range(3) for j in range(3)])
             mask &= np.isfinite(self.surface_top)
         heights=self.surface_top if kind=='aerial' else self.height
+        if actor in self.patrol_masks:mask &= self.patrol_masks[actor]
         def allowed(p):return all(0<=p[i]<mask.shape[i] for i in (0,1)) and bool(mask[p])
         if not allowed(self.cell(start[:2])) or not allowed(self.cell(goal[:2])):raise NavigationError('unsupported_endpoint')
+        if kind=='aerial':
+            first=np.array(self.cell(start[:2]));last=np.array(self.cell(goal[:2]))
+            samples=np.rint(np.linspace(first,last,int(np.max(np.abs(last-first))*4)+2)).astype(int)
+            direct=True
+            for p,q in zip(samples,samples[1:]):
+                if not allowed(tuple(q)):direct=False;break
+                if abs(heights[tuple(q)]-heights[tuple(first)])>1e-6:direct=False;break
+                if np.all(p!=q) and (not mask[p[0],q[1]] or not mask[q[0],p[1]]):direct=False;break
+            if direct:
+                return [[float(p[0]),float(p[1]),float(heights[self.cell(p[:2])])] for p in (start,goal)]
         first,last=self.cell(start[:2]),self.cell(goal[:2]);cost={first:0.};parent={};queue=[(0.,first)]
         while queue:
             _,p=heapq.heappop(queue)

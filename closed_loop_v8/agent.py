@@ -62,6 +62,10 @@ class RobotAgent:
             'Write the public action explanation in concise Chinese, at most40 characters; do not expose private reasoning. '
             'Ground navigate takes exactly [x,y]; aerial navigate takes [x,y,world_z]. World Z may be negative. '
             'Prefer reachable_waypoints exactly as provided; do not invent offset exploration coordinates. '
+            'Complete every assigned patrol waypoint in order; patrol.next_waypoint is the current assignment. '
+            'Respect assigned_actor on targets. If assigned to a peer, share the finding and continue your patrol. '
+            'When patrol is complete, hold unless a nearby target is assigned to you. '
+            'Announce your patrol intent once to nearby peers with communicate when neighbors exist. '
             'Call stop alone when holding; do not keep issuing stop if the scene is unchanged. '
             'Task safe status means arrival/verification, not carrying a person.'}]
         self.memory={};self.rounds=0;self.last_explanation='';self.last_observation=None
@@ -75,7 +79,7 @@ class RobotAgent:
             'objects':observation.get('objects',[]),'messages':observation.get('messages',[]),
             'neighbors':[{'id':x['id'],'position':[round(v,0) for v in x['position']]} for x in observation.get('neighbors',[])],
             'last_result':observation.get('last_result'),'epoch':observation.get('epoch'),
-            'tool_feedback':self.memory.get('last_result')},sort_keys=True)
+            'tool_feedback':self.memory.get('last_result'),'patrol':observation.get('patrol')},sort_keys=True)
 
     def _scene_signature(self,observation):
         data=json.loads(self._signature(observation))
@@ -83,6 +87,9 @@ class RobotAgent:
         return json.dumps(data,sort_keys=True)
 
     def needs_decision(self,observation):
+        if observation.get('patrol',{}).get('complete') and not observation.get('messages'):
+            if not any(o.get('status')!='safe' and o.get('assigned_actor',self.agent_id)==self.agent_id for o in observation.get('objects',[])):
+                return False
         if self._idle_scene==self._scene_signature(observation):return False
         return self._signature(observation)!=self._last_signature
 
@@ -119,7 +126,7 @@ class RobotAgent:
             for obj in message.get('objects',[]):self.memory[obj['id']]=copy.deepcopy(obj)
         objects=[v for v in self.memory.values() if isinstance(v,dict) and 'position' in v and 'id' in v]
         kind=o['self']['kind'];pos=o['self']['position']
-        target=next((x for x in objects if x.get('status')!='safe'),None)
+        target=next((x for x in objects if x.get('status')!='safe' and x.get('assigned_actor',self.agent_id)==self.agent_id),None)
         if target and kind=='ground':
             # Neighbor bids are public summaries, not private state reads.
             peers=[p for p in o.get('neighbors',[]) if p['kind']=='ground']+[o['self']]
@@ -128,10 +135,10 @@ class RobotAgent:
             distance=sum((pos[i]-target['position'][i])**2 for i in range(2))**.5
             if distance>.8:name,args='navigate',{'target':target['position'][:2]}
             else:name,args=('verify' if target.get('status')=='unverified' else 'mark_safe'),{'object_id':target['id']}
-        elif not self.memory.get('sector_done'):
+        elif not o.get('patrol',{}).get('complete') and (o.get('patrol') or not self.memory.get('sector_done')):
             sector=o['sector']
             distance=sum((pos[i]-sector[i])**2 for i in range(3 if kind=='aerial' and len(sector)==3 else 2))**.5
-            if distance<.5:self.memory['sector_done']=True;return []
+            if distance<(.2 if o.get('patrol') else .5):self.memory['sector_done']=True;return []
             name,args='navigate',{'target':sector}
         else:return []
         self.last_explanation=f'RULE FALLBACK: {name}'

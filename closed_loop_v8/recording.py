@@ -7,7 +7,7 @@ from PIL import Image
 
 class Recorder:
     def __init__(self,output,mode):
-        if mode not in ('live','mock','rule_fallback'):raise ValueError('invalid recording mode')
+        if mode not in ('live','mock','rule_fallback','prepared'):raise ValueError('invalid recording mode')
         self.output=Path(output);self.output.mkdir(parents=True,exist_ok=True)
         (self.output/'frames').mkdir(exist_ok=True)
         self.mode=mode;self.last_frame=-1;self.last_time=-1

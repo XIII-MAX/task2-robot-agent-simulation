@@ -20,6 +20,7 @@ class IsaacEnvironment:
         self.inboxes={a:[] for a in gateway.epochs};self.seen=set();self.queue=queue.Queue(maxsize=64)
         self.server=None;self.stop_requested=False
         self.communication_calls={}
+        self.restart_requested=None;self.restart_root=None;self.ready_to_restart=False
 
     def sense(self,actor):
         state=self.gateway.physics.state(actor)
@@ -121,6 +122,21 @@ class IsaacEnvironment:
                         if self.path=='/snapshot' and method=='GET':
                             return {'agents':{a:environment.gateway.physics.state(a) for a in environment.gateway.epochs},'objects':environment.gateway.objects}
                         if self.path=='/view' and method=='POST':return environment.gateway.physics.inspect_view(body)
+                        if self.path=='/sensor' and method=='POST':
+                            return environment.gateway.physics.sensor_snapshot(body.get('actor'),getattr(environment.gateway.physics,'sensor_time',environment.gateway.now),body.get('camera_mode','onboard'))
+                        if self.path=='/mission' and method=='POST':
+                            from pathlib import Path
+                            import re
+                            if not environment.ready_to_restart or environment.restart_root is None:raise ValueError('worker is not ready for a new mission')
+                            output=Path(body.get('output','')).resolve();root=Path(environment.restart_root).resolve()
+                            if output.parent.parent!=root or output.name!='recording' or not re.fullmatch(r'platform_[A-Za-z0-9_]+',output.parent.name) or output.exists():
+                                raise ValueError('invalid mission output')
+                            if not isinstance(body.get('mission'),str) or not 1<=len(body['mission'].strip())<=2000:raise ValueError('invalid mission')
+                            seconds=body.get('seconds',120)
+                            if type(seconds) not in (int,float) or not 5<=seconds<=600:raise ValueError('invalid duration')
+                            environment.restart_requested={'output':str(output),'mission':body['mission'].strip(),'seconds':seconds}
+                            environment.ready_to_restart=False
+                            return {'accepted':True,'warm':True}
                         if self.path=='/mcp':
                             result=environment.rpc(actor,body['method'],body.get('params',{}))
                             return {'jsonrpc':'2.0','id':body.get('id'),'result':result}

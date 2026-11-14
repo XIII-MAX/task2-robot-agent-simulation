@@ -8,6 +8,7 @@ cd "$TASK2_PROJECT"
 mkdir -p runs
 if ! curl -fsS "$TASK2_URL/health" >/dev/null 2>&1; then
   nohup "$TASK2_PYTHON" -u -m closed_loop_v8.console \
+    --prewarm \
     --scene-index "$TASK2_SCENE_INDEX" \
     --llm-config "$TASK2_PROJECT/config/llm.local.json" \
     > "$TASK2_PROJECT/runs/robot_console.log" 2>&1 < /dev/null &

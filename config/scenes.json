@@ -1,0 +1,16 @@
+{
+  "scenes": [
+    {
+      "id": "crossfly_patrol",
+      "label": "CrossFly · 全域分散巡检",
+      "index": "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_patrol_v3/scene_index.json",
+      "description": "配套原始 Mesh；地面仅走可靠支持面，无人机覆盖扫描空域。绝对尺度未实测。"
+    },
+    {
+      "id": "user_scene002",
+      "label": "用户 scene_002 · 估计尺度",
+      "index": "/home/dataset-assist-0/datasets/derived/scene002_automatic/scene_index.json",
+      "description": "用户 PLY 重建的近似碰撞网格；近景质量有限，尺度为类别先验估计。"
+    }
+  ]
+}
