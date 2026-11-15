@@ -58,7 +58,6 @@ class RunController:
 
     def start(self,mission,scene_id=None,duration=None):
         if not isinstance(mission,str) or not 1<=len(mission.strip())<=2000:raise ValueError('请输入1～2000字的任务')
-        if duration is not None and (type(duration) not in (int,float) or not 5<=duration<=600):raise ValueError('任务时长需为5～600秒')
         with self.lock:
             previous_complete=bool(self.current and (self.current/'recording'/'summary.json').is_file())
             previous_alive=bool(self.process and self.process.poll() is None)
@@ -68,6 +67,8 @@ class RunController:
             if entry is None:raise ValueError('未知场景，请先在配置中注册')
             selected=Path(entry['index'])
         config=resolve_scene_index(selected)
+        from .incident import mission_duration_allowed
+        if duration is not None and not mission_duration_allowed(duration,read_json(config,{})):raise ValueError('任务时长需在5秒与场景配置上限之间')
         config_hash=hashlib.sha256(Path(config).read_bytes()).hexdigest()
         seconds=duration if duration is not None else read_json(config,{}).get('mission_seconds',120)
         drained=read_json(self.current/'recording'/'summary.json',{}).get('inference_drained',True) if self.current else True

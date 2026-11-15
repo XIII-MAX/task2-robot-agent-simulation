@@ -17,6 +17,7 @@ from .isaac_environment import IsaacEnvironment
 from .acceptance import validate_mission_assets,live_evidence
 from .presentation import activity_camera,build_tasks,DEFAULT_MISSION
 from .patrol import PatrolProgress
+from .incident import IncidentMission
 
 
 class EventLog:
@@ -32,15 +33,15 @@ def prepare_session(config,output,port,session):
     """Warm the actual scene without instantiating an Agent or model client."""
     cfg=json.loads(Path(config).read_text());validate_mission_assets(cfg)
     cfg.update(interactive_view=True,follow_camera_agents=[])
-    cfg['camera_eye'],cfg['camera_target']=activity_camera(cfg)
+    if not cfg.get('preserve_configured_camera'):cfg['camera_eye'],cfg['camera_target']=activity_camera(cfg)
     out=Path(output);out.mkdir(parents=True,exist_ok=False)
-    (out/'manifest.json').write_text(json.dumps({'mode':'prepared','scene':cfg,'robots':list(cfg['starts']),'tasks':{},'model_profiles':{},'mission':''}))
+    (out/'manifest.json').write_text(json.dumps({'mode':'prepared','scene':cfg,'robots':list(cfg['starts']),'tasks':{},'model_profiles':{},'mission':cfg.get('mission','')}))
     (out/'events.jsonl').write_text('')
     from .isaac_adapter import IsaacAdapter
     adapter=IsaacAdapter(cfg,out);session['adapter']=adapter
     startup=json.loads((out/'startup.json').read_text());startup['ready_seconds']=startup['phases'][-1]['seconds']
     (out/'startup.json').write_text(json.dumps(startup))
-    gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg['sensor_radius'])
+    gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg['sensor_radius'],mission_policy=cfg)
     environment.restart_root=Path(__file__).resolve().parents[1]/'runs';environment.ready_to_restart=True
     environment.serve(port);recorder=Recorder(out,'prepared');adapter.sensor_time=0.
     recorder.write(adapter.rgb(),{'frame':0,'sim_time':0.,'agents':{a:adapter.state(a) for a in adapter.robots},'objects':{},'actions':{},'patrol':PatrolProgress(cfg).snapshot()})
@@ -56,9 +57,11 @@ def prepare_session(config,output,port,session):
 def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=None,focus_activity=False,keep_viewer=False,session=None):
     startup_started=time.perf_counter()
     cfg=json.loads(Path(config).read_text());out=Path(output)
+    record_stride=cfg.get('record_stride',2)
+    if type(record_stride) is not int or not 1<=record_stride<=30:raise ValueError('record_stride must be an integer from 1 to 30')
     validate_mission_assets(cfg);cfg['require_nurec']=True
     mission=mission or cfg.get('mission',DEFAULT_MISSION);tasks=build_tasks(cfg,mission)
-    if focus_activity:
+    if focus_activity and not cfg.get('preserve_configured_camera'):
         cfg['camera_eye'],cfg['camera_target']=activity_camera(cfg);cfg['overview_mode']='robot_activity'
     if keep_viewer:cfg.update(interactive_view=True,resolution=[1920,1080],follow_camera_agents=[])
     profile_config=load_settings(profiles) if mode!='rule_fallback' else None
@@ -74,14 +77,14 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=N
                     profile=profile_config.for_agent(a,mode)
                 else:profile=ModelProfile.from_env(mode=mode)
                 model=AgentModel(a,log,profile)
-            agents[a]=RobotAgent(a,model,mode)
+            agents[a]=RobotAgent(a,model,mode,incident_mode=bool(cfg.get('incident')))
     except Exception:
         log.close();raise
     manifest={'mode':mode,'model_live_verified':False,'scene':cfg,'robots':list(agents),'mission':mission,'tasks':tasks,
               'control':{'ground':'articulation_wheel_velocity','aerial':'body_force_torque_feedback'},
-              'perception':'local structured range observations; RGB recorded separately',
-              'mission_semantics':'search, approach, verify and mark safe; no physical carrying',
-              'simulation_dt':1/120,'video_sample_fps':15,'source_frames':'Isaac rendered RGB',
+              'perception':'camera frustum + PhysX visibility + simulator semantic labels and A2A reports; not VLM recognition' if cfg.get('incident') else 'local structured range observations; RGB recorded separately',
+              'mission_semantics':'survey, report, model dispatch, evidence verification, virtual isolation, resume survey; no repair/removal' if cfg.get('incident') else 'search, approach, verify and mark safe; no physical carrying',
+              'simulation_dt':1/120,'video_sample_fps':30/record_stride,'source_frames':'Isaac rendered RGB',
               'model_profiles':{a:(dict(provider=x.model.profile.provider,model=x.model.model) if x.model else None) for a,x in agents.items()}}
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2))
     from .isaac_adapter import IsaacAdapter
@@ -93,13 +96,14 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=N
         adapter=IsaacAdapter(cfg,out)
         if session is not None:session['adapter']=adapter
     (out/'startup.json').write_text(json.dumps({'ready':True,'warm':warm,'ready_seconds':time.perf_counter()-startup_started,'phase':'场景已就绪'}))
-    gateway=SkillGateway(adapter,{'P1':cfg['object_position']},cfg['bounds'],
+    gateway=SkillGateway(adapter,{} if cfg.get('incident') else {'P1':cfg['object_position']},cfg['bounds'],
         ground_reference_z=cfg.get('ground_reference_z',0.),altitude_range=cfg.get('altitude_range',(.4,10.)),
-        arrival=.12 if cfg.get('navigation_map') else .35)
+        arrival=.12 if cfg.get('navigation_map') else .35,operation_range=float(cfg.get('inspection_range',1.)))
     if cfg.get('verification_owner'):
         for obj in gateway.objects.values():obj['assigned_actor']=cfg['verification_owner']
     patrol=PatrolProgress(cfg)
-    environment=IsaacEnvironment(gateway,cfg['sensor_radius']);environment.serve(port)
+    incident=IncidentMission(cfg,adapter,gateway,tasks,log) if cfg.get('incident') else None
+    environment=IsaacEnvironment(gateway,cfg['sensor_radius'],mission_policy=cfg);environment.serve(port)
     if session is not None:environment.restart_root=Path(__file__).resolve().parents[1]/'runs'
     for actor,task in tasks.items():log.write(event='task_received',agent_id=actor,sim_time=0.,task=task)
     recorder=Recorder(out,mode);pool=ThreadPoolExecutor(max_workers=len(agents))
@@ -116,16 +120,19 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=N
             sim_time=frame/30
             states={a:adapter.state(a) for a in agents}
             gateway.update(sim_time)
+            if incident:incident.tick(sim_time)
             for actor in patrol.update(states):
                 log.write(event='patrol_waypoint_reached',agent_id=actor,sim_time=sim_time,patrol=patrol.snapshot()['actors'][actor])
             for a,state in states.items():
                 traveled[a]+=math.dist(state['position'],last_positions[a]);last_positions[a]=state['position']
-                local=environment.sense(a)['objects']
+                perception=environment.sense(a);local=perception['objects']
                 for obj in local:
                     oid=obj['id']
                     if known[a].get(oid,{}).get('status')!=obj['status']:
-                        known[a][oid]=copy.deepcopy(obj);publish(a,{'objects':[obj]},states,sim_time)
-                        log.write(event='target_observed',agent_id=a,sim_time=sim_time,object=copy.deepcopy(obj))
+                        known[a][oid]=copy.deepcopy(obj)
+                        if obj.get('observation_source')!='a2a_report':
+                            publish(a,{'objects':[obj]},states,sim_time)
+                            log.write(event='target_observed',agent_id=a,sim_time=sim_time,object=copy.deepcopy(obj))
                 if a in active:
                     result=gateway.get(a,active[a])
                     if result['status']!='running':
@@ -151,9 +158,11 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=N
                             else:
                                 wire_args=dict(args,action_id=a+'-'+call['id'],epoch=decision_epoch)
                                 result=environment.rpc(a,'tools/call',{'name':skill,'arguments':wire_args})['structuredContent']
+                                for envelope in result.get('delivered',[]):log.write(event='a2a_neighbor_message',**envelope)
                                 if result['status']=='running':active[a]=result['action_id']
                                 if result.get('action_id') in gateway.actions and agents[a].last_receipt:
                                     action_origins[result['action_id']]=copy.deepcopy(agents[a].last_receipt)
+                                if incident and skill=='navigate' and result.get('status')=='running':incident.on_navigation(a,agents[a].last_receipt)
                             if mode!='rule_fallback':agents[a].feedback(call['id'],result)
                             log.write(event='skill_requested',mode=mode,sim_time=sim_time,agent_id=a,skill=skill,args=args,result=result,
                                       explanation=agents[a].last_explanation,model_receipt=agents[a].last_receipt)
@@ -161,32 +170,39 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=N
                             if mode!='rule_fallback':agents[a].feedback(call.get('id','invalid'),{'status':'rejected','reason':'invalid_tool_call'})
                     next_decision[a]=sim_time+.7
                 if complete_at is None and a not in active and a not in pending and sim_time>=next_decision[a] and agents[a].rounds<cfg.get('max_agent_rounds',64):
-                    neighbors=[dict(id=b,kind=s['kind'],position=s['position']) for b,s in states.items() if b!=a and math.dist(s['position'][:2],state['position'][:2])<=12]
-                    messages=environment.sense(a)['messages']
+                    neighbors=[dict(id=b,kind=s['kind'],position=s['position']) for b,s in states.items() if b!=a and math.dist(s['position'][:2],state['position'][:2])<=environment.communication_range]
+                    messages=perception['messages']
                     goal=patrol.goal(a)
                     observation={'self':copy.deepcopy(state),'objects':local,'messages':messages,
                                  'neighbors':neighbors,'sector':goal,'frame':frame,'sim_time':sim_time,
                                  'last_result':last_result.get(a),'bounds':cfg['bounds'],'active_action':None,
                                  'mode':mode,'epoch':gateway.epochs[a],'task':copy.deepcopy(tasks[a])}
                     observation['patrol']=dict(patrol.snapshot()['actors'][a],complete=patrol.done(a))
+                    observation['perception_source']=perception['sensor_mode']
                     observation['flight_envelope']={'ground_reference_z':gateway.ground_reference_z,
                         'height_above_reference_range':list(gateway.altitude_range),'frame_id':'world_meters'}
                     observation['reachable_waypoints']=[] if patrol.done(a) else [goal]
-                    if state['kind']=='ground':observation['reachable_waypoints'] += [obj['position'][:2] for obj in local]
+                    if state['kind']=='ground':
+                        observation['reachable_waypoints'] += [obj.get('approach_position',obj['position'][:2]) for obj in local if obj.get('assigned_actor',a)==a and obj['status'] not in ('contained','safe')]
                     if agents[a].needs_decision(observation):
                         environment.acknowledge(a,[m['messageId'] for m in messages])
                         pending_epochs[a]=gateway.epochs[a]
                         pending[a]=pool.submit(agents[a].decide,observation)
                         log.write(event='agent_observation',agent_id=a,sim_time=sim_time,observation=observation)
-            adapter.tick()
+            will_record=frame%record_stride==0
+            if incident:adapter.direct_incident_view(incident.snapshot())
+            adapter.tick(render=will_record) if record_stride!=2 else adapter.tick()
             adapter.sensor_time=sim_time+1/30
-            if frame%2==0:
+            if will_record:
                 metadata={'frame':frame,'sim_time':sim_time+1/30,'agents':{a:adapter.state(a) for a in agents},
                           'actions':{a:gateway.get(a,x) for a,x in active.items()},
-                          'objects':copy.deepcopy(gateway.objects),'explanations':{a:x.last_explanation for a,x in agents.items()},'patrol':patrol.snapshot()}
+                          'objects':copy.deepcopy(gateway.objects),'explanations':{a:x.last_explanation for a,x in agents.items()},'patrol':patrol.snapshot(),
+                          'incident_mission':incident.snapshot() if incident else None,'camera':adapter.camera_metadata()}
                 recorder.write(adapter.rgb(),metadata,{a:adapter.rgb(a) for a in adapter.follow_cameras})
             if frame%90==0:print('FRAME',frame,'TIME',round(sim_time,1),'OBJECTS',gateway.objects,'ACTIVE',active,flush=True)
-            if all(o['status']=='safe' for o in gateway.objects.values()) and (patrol.snapshot()['complete'] or not cfg.get('patrol_routes')):
+            done=incident.ready_to_complete(patrol.snapshot()) if incident else all(o['status']=='safe' for o in gateway.objects.values()) and (patrol.snapshot()['complete'] or not cfg.get('patrol_routes'))
+            if done:
+                if incident:incident.mark_complete()
                 if complete_at is None:complete_at=sim_time;log.write(event='mission_completed',sim_time=sim_time)
                 if sim_time-complete_at>=6 and not active and not pending:break
             if time.perf_counter()-started>cfg.get('wall_time_budget_seconds',600):raise TimeoutError('wall-time budget exhausted')
@@ -201,6 +217,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=N
                  'model_calls':{a:(x.model.calls if x.model else 0) for a,x in agents.items()},
                  'surface_guard':copy.deepcopy(adapter.surface_audit),
                  'patrol':patrol.snapshot(),
+                 'incident_mission':incident.snapshot() if incident else None,
                  'peer_guard':copy.deepcopy(adapter.peer_audit),
                  'limitations':[cfg.get('scale_note'),cfg.get('collision_note'),'Structured range sensing, not VLM recognition','No physical carrying']}
         adapter.capture(out/'final_overview.png')

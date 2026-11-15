@@ -83,6 +83,7 @@ class PatrolProgress:
             if i>=len(self.routes[actor]):continue
             goal=self.routes[actor][i];dimensions=3 if state['kind']=='aerial' else 2
             if np.linalg.norm(np.array(state['position'][:dimensions])-goal[:dimensions])<.2:
+                self.coverage.update({actor:state},force=True)
                 self.indices[actor]+=1;reached.append(actor)
         return reached
     def done(self,actor):return self.indices[actor]>=len(self.routes[actor])

@@ -40,7 +40,7 @@ class SkillGateway:
                 return self.get(actor,action_id) if existing['_fingerprint']==fingerprint else self._reject(request,'action_id_collision')
             if type(request.get('epoch')) is not int or request['epoch']!=self.epochs[actor]:return self._reject(request,'stale_epoch')
             skill=request.get('skill');args=request.get('args',{})
-            if skill not in ('navigate','verify','mark_safe','stop') or not isinstance(args,dict):return self._reject(request,'unknown_skill')
+            if skill not in ('navigate','verify','mark_safe','stop','assign_response','isolate') or not isinstance(args,dict):return self._reject(request,'unknown_skill')
             if skill=='stop':
                 if args:return self._reject(request,'invalid_arguments')
                 for a in list(self.actions.values()):
@@ -61,21 +61,30 @@ class SkillGateway:
                 if not (x0<=target[0]<=x1 and y0<=target[1]<=y1):return self._reject(request,'outside_bounds')
                 if len(target)==3 and not (self.altitude_range[0]<=target[2]-self.ground_reference_z<=self.altitude_range[1]):return self._reject(request,'invalid_altitude')
                 if state['kind']=='ground' and len(target)==3:return self._reject(request,'ground_target_requires_xy')
-            if skill in ('verify','mark_safe'):
+            dispatch=None
+            incident=getattr(self,'incident_mission',None)
+            if skill=='assign_response':
+                if set(args)!={'object_id','responder'} or incident is None:return self._reject(request,'unsupported_incident_dispatch')
+                try:dispatch=incident.assign(actor,args['object_id'],args['responder'])
+                except ValueError as exc:return self._reject(request,str(exc))
+            if skill in ('verify','mark_safe','isolate'):
                 if set(args)!={'object_id'} or args['object_id'] not in self.objects:return self._reject(request,'unknown_object')
                 if state['kind']!='ground':return self._reject(request,'capability_denied')
                 obj=self.objects[args['object_id']]
+                if skill=='isolate' and (incident is None or args['object_id']!=incident.id):return self._reject(request,'unsupported_incident')
+                if incident and args['object_id']==incident.id and skill=='mark_safe':return self._reject(request,'use_isolate_for_incident')
                 if obj.get('assigned_actor',actor)!=actor:return self._reject(request,'assigned_to_peer')
                 if math.dist(state['position'],obj['position'])>self.operation_range:return self._reject(request,'out_of_range')
-                if skill=='mark_safe' and obj['status']!='verified':return self._reject(request,'verification_required')
-                if obj['status']=='safe':return self._reject(request,'object_terminal')
+                if skill in ('mark_safe','isolate') and obj['status']!='verified':return self._reject(request,'verification_required')
+                if obj['status'] in ('safe','contained'):return self._reject(request,'object_terminal')
                 lease=self.leases.get(obj['id'])
                 if lease:return self._reject(request,'object_leased')
                 self.leases[obj['id']]=action_id
             action=copy.deepcopy(request)
-            action.update(status='succeeded' if skill=='stop' else 'running',started=self.now,
+            action.update(status='succeeded' if skill in ('stop','assign_response') else 'running',started=self.now,
                           deadline=self.now+45.,_fingerprint=fingerprint,_last_position=state['position'],_last_progress=self.now)
             self.actions[action_id]=action
+            if dispatch:action.update(dispatch)
             if skill=='navigate':
                 try:
                     motion=self.physics.move(actor,args['target'])
@@ -132,10 +141,14 @@ class SkillGateway:
                     action['_last_position']=p;action['_last_progress']=self.now
                 elif self.now-action['_last_progress']>6 and distance>self.arrival:
                     self._finish(action,'failed','blocked')
-            elif skill in ('verify','mark_safe'):
+            elif skill in ('verify','mark_safe','isolate'):
                 obj=self.objects[action['args']['object_id']]
                 if math.dist(p,obj['position'])>self.operation_range:
                     self._finish(action,'failed','out_of_range');continue
                 if self.now-action['started']>=1.2:
-                    obj['status']='verified' if skill=='verify' else 'safe'
+                    incident=getattr(self,'incident_mission',None)
+                    if incident and oid==incident.id:
+                        if skill=='verify' and not incident.verify(action['agent_id'],oid):continue
+                        if skill=='isolate':incident.contain(action['agent_id'],oid)
+                    else:obj['status']='verified' if skill=='verify' else 'safe'
                     self._finish(action,'succeeded')

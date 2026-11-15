@@ -1,0 +1,42 @@
+{
+  "video": "/home/dataset-assist-0/task2-real-demo/results/scene002_incident_demo_20261115.mp4",
+  "seconds": 100,
+  "fps": 15,
+  "source_recording": "/home/dataset-assist-0/task2-real-demo/runs/platform_20261115T142016Z_756957/recording",
+  "unique_native_source_frames": 962,
+  "source_sim_seconds": [
+    0.03333333333333333,
+    1768.2333333333333
+  ],
+  "editing": "variable-rate native scene replay with time-correct data annotations; no synthesized scene or robot pose changes",
+  "acceptance": {
+    "passed": true,
+    "recording": "/home/dataset-assist-0/task2-real-demo/runs/platform_20261115T142016Z_756957/recording",
+    "sim_seconds": 1768.233,
+    "wall_seconds": 3280.668,
+    "robots": 10,
+    "detector": "U1",
+    "responder": "G1",
+    "anomaly_resolution": "\u5df2\u6807\u8bb0\u9694\u79bb\uff0c\u7b49\u5f85\u4eba\u5de5\u5904\u7406\uff1b\u672a\u4fee\u590d\u6216\u642c\u8d70\u5f02\u5e38\u7269",
+    "nominal_footprint": {
+      "ground": {
+        "covered_cells": 477,
+        "eligible_cells": 477,
+        "fraction": 1.0,
+        "covered_area_m2": 306.0298562187468,
+        "eligible_area_m2": 306.0298562187468,
+        "source": "measured robot poses + nominal footprint; occlusion and image recognition not verified"
+      },
+      "aerial": {
+        "covered_cells": 1713054,
+        "eligible_cells": 1713054,
+        "fraction": 1.0,
+        "covered_area_m2": 1099047.524769285,
+        "eligible_area_m2": 1099047.524769285,
+        "source": "measured robot poses + nominal footprint; occlusion and image recognition not verified"
+      }
+    },
+    "real_rgb_ground_truth_available": false,
+    "source": "actual Isaac physics, native RGB and live-model tool receipts; no VLM recognition or physical repair claim"
+  }
+}

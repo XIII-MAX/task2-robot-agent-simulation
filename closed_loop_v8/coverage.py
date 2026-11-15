@@ -96,12 +96,12 @@ class CoverageProgress:
         self.covered={k:np.zeros_like(m) for k,m in self.masks.items()};self.totals={k:int(m.sum()) for k,m in self.masks.items()}
         self.maximum={k:float(self.radii[k][m].max()) if m.any() else 0. for k,m in self.masks.items()}
 
-    def update(self,states):
+    def update(self,states,force=False):
         if not self.enabled:return
         for actor,state in states.items():
             xy=np.asarray(state['position'][:2]);kind=state['kind']
             if kind not in self.masks or not np.isfinite(xy).all():continue
-            if actor in self.last and np.linalg.norm(xy-self.last[actor])<self.step*.5:continue
+            if not force and actor in self.last and np.linalg.norm(xy-self.last[actor])<self.step*.5:continue
             self.last[actor]=xy.copy();radius=self.maximum[kind];shape=self.masks[kind].shape
             lo=np.maximum(0,np.floor((xy-radius-self.origin)/self.step).astype(int));hi=np.minimum(shape,np.ceil((xy+radius-self.origin)/self.step).astype(int)+1)
             if np.any(hi<=lo):continue

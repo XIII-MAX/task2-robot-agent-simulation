@@ -15,8 +15,10 @@ from .agent import TOOLS
 
 
 class IsaacEnvironment:
-    def __init__(self,gateway,sensor_radius):
+    def __init__(self,gateway,sensor_radius,mission_policy=None):
         self.gateway=gateway;self.sensor_radius=sensor_radius
+        self.policy=mission_policy or {};self.communication_range=float(self.policy.get('communication_range_m',12.))
+        if not math.isfinite(self.communication_range) or self.communication_range<=0:raise ValueError('invalid communication range')
         self.inboxes={a:[] for a in gateway.epochs};self.seen=set();self.queue=queue.Queue(maxsize=64)
         self.server=None;self.stop_requested=False
         self.communication_calls={}
@@ -25,10 +27,14 @@ class IsaacEnvironment:
     def sense(self,actor):
         state=self.gateway.physics.state(actor)
         radius=self.sensor_radius[state['kind']]
-        objects=[copy.deepcopy(o) for o in self.gateway.objects.values()
-                 if math.dist(state['position'][:2],o['position'][:2])<=radius]
+        incident=getattr(self.gateway,'incident_mission',None)
+        if incident:
+            direct=incident.observe(actor);objects={o['id']:o for o in incident.reported(actor)};objects.update({o['id']:o for o in direct});objects=list(objects.values())
+        else:
+            objects=[copy.deepcopy(o) for o in self.gateway.objects.values()
+                     if math.dist(state['position'][:2],o['position'][:2])<=radius]
         return {'self':state,'objects':objects,'messages':copy.deepcopy(self.inboxes[actor]),
-                'sensor_mode':'structured_local_range','sim_time':self.gateway.now}
+                'sensor_mode':'camera_frustum_physx_semantic_and_a2a_reports' if incident else 'structured_local_range','sim_time':self.gateway.now}
 
     def acknowledge(self,actor,message_ids):
         self.inboxes[actor]=[m for m in self.inboxes[actor] if m['messageId'] not in set(message_ids)]
@@ -45,9 +51,9 @@ class IsaacEnvironment:
         from closed_loop_v3.a2a import message as a2a_message
         delivered=[]
         for receiver in self.inboxes:
-            if actor==receiver or math.dist(self.gateway.physics.state(actor)['position'][:2],self.gateway.physics.state(receiver)['position'][:2])>12:continue
+            if actor==receiver or math.dist(self.gateway.physics.state(actor)['position'][:2],self.gateway.physics.state(receiver)['position'][:2])>self.communication_range:continue
             envelope=a2a_message(data=copy.deepcopy(payload),role='ROLE_AGENT')
-            envelope.update(messageId=identity,source=actor,destination=receiver,sim_time=self.gateway.now)
+            envelope.update(messageId=identity,source=actor,destination=receiver,sim_time=self.gateway.now,channel=self.policy.get('communication_channel','neighbor'))
             self.send_message(actor,envelope);delivered.append(envelope)
         self.communication_calls[identity]={'fingerprint':fingerprint}
         return {'status':'succeeded','communication':True,'delivered':delivered}
@@ -58,7 +64,8 @@ class IsaacEnvironment:
             return {'serverInfo':{'name':'physical-robot-skills','version':'8.0'},'capabilities':{'tools':{}},'protocolVersion':'2025-11-25'}
         if method=='tools/list':
             tools=[{'name':x['function']['name'],'description':x['function']['description'],
-                    'inputSchema':x['function']['parameters']} for x in TOOLS if x['function']['name']!='communicate']
+                    'inputSchema':x['function']['parameters']} for x in TOOLS if x['function']['name']!='communicate'
+                   and (getattr(self.gateway,'incident_mission',None) or x['function']['name'] not in ('assign_response','isolate'))]
             tools.extend([{'name':'scene_sense','description':'Local observations only','inputSchema':{'type':'object'}},
                           {'name':'scene_move','description':'Asynchronous physical navigation','inputSchema':{'type':'object'}},
                           {'name':'scene_action_status','description':'Read an owned action','inputSchema':{'type':'object'}}])
@@ -73,7 +80,12 @@ class IsaacEnvironment:
             action_id=args.pop('action_id',actor+'-'+uuid.uuid4().hex)
             epoch=args.pop('epoch',self.gateway.epochs[actor])
             if action_id in self.communication_calls:result={'status':'rejected','reason':'action_id_collision'}
-            else:result=self.gateway.submit(actor,{'agent_id':actor,'action_id':action_id,'epoch':epoch,'skill':name,'args':args})
+            else:
+                result=self.gateway.submit(actor,{'agent_id':actor,'action_id':action_id,'epoch':epoch,'skill':name,'args':args})
+                if name=='assign_response' and result.get('status')=='succeeded' and getattr(self.gateway,'incident_mission',None):
+                    obj=copy.deepcopy(self.gateway.objects[result['object_id']])
+                    delivery=self.broadcast(actor,{'objects':[obj],'message':f"{actor}请求{result['assigned_actor']}复核异常{obj['id']}；其他机器人继续巡检。"},'dispatch-'+action_id,epoch)
+                    result['delivered']=delivery.get('delivered',[])
         return {'content':[{'type':'text','text':json.dumps(result)}],'structuredContent':result,
                 'isError':result.get('status') in ('rejected','failed')}
 
@@ -81,7 +93,7 @@ class IsaacEnvironment:
         if actor!=message.get('source') or actor not in self.gateway.epochs:raise ValueError('message identity denied')
         destination=message.get('destination')
         if destination not in self.inboxes or destination==actor:raise ValueError('invalid recipient')
-        if math.dist(self.gateway.physics.state(actor)['position'][:2],self.gateway.physics.state(destination)['position'][:2])>12:
+        if math.dist(self.gateway.physics.state(actor)['position'][:2],self.gateway.physics.state(destination)['position'][:2])>self.communication_range:
             raise ValueError('not a current neighbor')
         key=(actor,message['messageId'],destination)
         if key in self.seen:return {'duplicate':True}
@@ -92,6 +104,8 @@ class IsaacEnvironment:
                 for field in ('objects','message'):
                     if field in part['data']:canonical[field]=copy.deepcopy(part['data'][field])
         self.seen.add(key);self.inboxes[destination].append(canonical)
+        incident=getattr(self.gateway,'incident_mission',None)
+        if incident:incident.receive_report(destination,actor,canonical.get('objects',[]))
         self.inboxes[destination]=self.inboxes[destination][-32:]
         return {'received':True}
 
@@ -133,7 +147,8 @@ class IsaacEnvironment:
                                 raise ValueError('invalid mission output')
                             if not isinstance(body.get('mission'),str) or not 1<=len(body['mission'].strip())<=2000:raise ValueError('invalid mission')
                             seconds=body.get('seconds',120)
-                            if type(seconds) not in (int,float) or not 5<=seconds<=600:raise ValueError('invalid duration')
+                            from .incident import mission_duration_allowed
+                            if not mission_duration_allowed(seconds,environment.policy):raise ValueError('invalid duration')
                             environment.restart_requested={'output':str(output),'mission':body['mission'].strip(),'seconds':seconds}
                             environment.ready_to_restart=False
                             return {'accepted':True,'warm':True}

@@ -3,10 +3,10 @@ import numpy as np
 from .geometry import quaternion_matrix
 
 
-def sensor_camera_pose(state,mode,nadir=False):
+def sensor_camera_pose(state,mode,nadir=False,ground_mount=None):
     p=np.asarray(state['position']);rotation=quaternion_matrix(state['orientation']);ground=state['kind']=='ground'
     if mode=='onboard':
-        eye=p+rotation@np.array([.18,0,.43] if ground else [.065,0,.035])
+        eye=p+rotation@np.array((ground_mount or [.18,0,.43]) if ground else [.065,0,-.035 if nadir else .035])
         direction=[1.,0.,-.12] if ground else ([0.,0.,-1.] if nadir else [1.,0.,-.6])
         target=eye+rotation@np.array(direction)
     elif mode=='follow':

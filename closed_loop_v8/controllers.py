@@ -32,7 +32,8 @@ class FlightController:
         r=quaternion_matrix(orientation)
         delta=target-position
         desired_velocity=delta[:2]*1.2
-        desired_velocity*=min(1.,self.max_speed/max(np.linalg.norm(desired_velocity),1e-9))
+        braking_speed=math.sqrt(2*1.1*np.linalg.norm(delta[:2]))
+        desired_velocity*=min(1.,min(self.max_speed,braking_speed)/max(np.linalg.norm(desired_velocity),1e-9))
         accel=np.r_[np.clip(2.8*(desired_velocity-velocity[:2]),-1.5,1.5),np.clip(2.2*delta[2]-2.8*velocity[2],-4.,4.)]
         desired=self.mass*(accel+np.array([0.,0.,9.81]))
         z=desired/np.linalg.norm(desired)
