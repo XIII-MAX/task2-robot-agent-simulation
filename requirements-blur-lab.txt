@@ -1,0 +1,7 @@
+# Install only into the isolated lab venv; inherits existing torch/Isaac environment.
+diffusers==0.35.1
+accelerate==1.15.0
+gsplat==1.5.3
+ninja==1.13.2
+plyfile==1.1.5
+omegaconf==2.3.0
