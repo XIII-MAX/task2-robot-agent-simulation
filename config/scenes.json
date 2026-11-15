@@ -8,9 +8,9 @@
     },
     {
       "id": "user_scene002",
-      "label": "用户 scene_002 · 五组空地巡检",
-      "index": "/home/dataset-assist-0/datasets/derived/scene002_paired_v2/scene_index.json",
-      "description": "五组 G/U 在全场支持区域分散部署；近似碰撞网格，尺度为类别先验估计。"
+      "label": "用户 scene_002 · 清晰区域部署与全场巡检",
+      "index": "/home/dataset-assist-0/datasets/derived/scene002_coverage_v3/scene_index.json",
+      "description": "五组空地机器人按多方向画面选择出生点；无人机分区扫描全场包络，地面覆盖各自可达区域。尺度未实测。"
     }
   ]
 }

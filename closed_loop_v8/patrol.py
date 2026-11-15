@@ -70,10 +70,13 @@ def plan_patrol(starts,height,ground_safe,aerial_safe,air_top,origin,step,max_po
 
 class PatrolProgress:
     def __init__(self,cfg):
+        from .coverage import CoverageProgress
+        self.coverage=CoverageProgress(cfg)
         self.routes={a:[list(p) for p in cfg.get('patrol_routes',{}).get(a,[cfg['sectors'][a]])] for a in cfg['starts']}
         self.indices={a:0 for a in self.routes}
     def goal(self,actor):return self.routes[actor][min(self.indices[actor],len(self.routes[actor])-1)]
     def update(self,states):
+        self.coverage.update(states)
         reached=[]
         for actor,state in states.items():
             i=self.indices[actor]
@@ -85,5 +88,5 @@ class PatrolProgress:
     def done(self,actor):return self.indices[actor]>=len(self.routes[actor])
     def snapshot(self):
         actors={a:{'visited':i,'total':len(self.routes[a]),'next_waypoint':None if self.done(a) else self.goal(a)} for a,i in self.indices.items()}
-        return {'visited':sum(self.indices.values()),'total':sum(len(r) for r in self.routes.values()),'actors':actors,
+        return {'visited':sum(self.indices.values()),'total':sum(len(r) for r in self.routes.values()),'actors':actors,'coverage':self.coverage.snapshot(),
                 'complete':all(self.done(a) for a in self.routes)}

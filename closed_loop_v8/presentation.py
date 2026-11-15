@@ -43,6 +43,7 @@ def build_tasks(cfg,mission=DEFAULT_MISSION):
         team=next((t for t in cfg.get('teams',[]) if actor in (t['ground'],t['aerial'])),None)
         partner=team['aerial'] if team and ground else team['ground'] if team else None
         if team:instruction=f"与 {partner} 组成 {team['id']} 空地协作组，巡检本组区域并共享发现。"+instruction
+        if cfg.get('global_aerial_survey') and not ground:instruction+='你负责全场空中分区的全部巡检点，保持分配高度，不局限于地面伙伴附近。'
         tasks[actor]={'task_id':actor+'-patrol','mission':mission.strip(),'instruction':instruction,
                       'team_id':team['id'] if team else None,'partner':partner,
                       'patrol_route':copy.deepcopy(cfg.get('patrol_routes',{}).get(actor,[cfg['sectors'][actor]])),

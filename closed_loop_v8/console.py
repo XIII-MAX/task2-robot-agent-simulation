@@ -155,7 +155,7 @@ class RunController:
         if not isinstance(actor,str) or not re.fullmatch(r'[GU]\d+',actor) or mode not in ('onboard','follow'):raise ValueError('无效机器人或相机模式')
         key=(self.current.name,actor,mode);cached=self.sensor_cache.get(key)
         if cached and time.monotonic()-cached[0]<.6:return cached[1]
-        if not self.view_lock.acquire(blocking=False):raise ValueError('相机正在采样，请稍候')
+        if not self.view_lock.acquire(timeout=3.):raise ValueError('相机正在采样，请稍候')
         try:
             request=Request('http://127.0.0.1:31859/sensor',data=json.dumps({'actor':actor,'camera_mode':mode}).encode(),headers={'Content-Type':'application/json'})
             with urlopen(request,timeout=15) as response:result=json.load(response)

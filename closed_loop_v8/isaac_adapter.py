@@ -174,7 +174,8 @@ class IsaacAdapter:
             if not asset.is_file():raise FileNotFoundError(asset)
             self.robot_assets[agent_id]=str(asset)
             prim=add_reference_to_stage(str(asset),path)
-            robot=self.world.scene.add(SingleArticulation(path,name=agent_id,position=np.array(start,dtype=float)))
+            yaw=float(scenario.get('robot_start_yaws',{}).get(agent_id,0.))
+            robot=self.world.scene.add(SingleArticulation(path,name=agent_id,position=np.array(start,dtype=float),orientation=np.array([np.cos(yaw/2),0,0,np.sin(yaw/2)])))
             for child in self.stage.Traverse():
                 if not str(child.GetPath()).startswith(path+'/'):continue
                 if child.IsA(UsdGeom.Mesh):
@@ -394,27 +395,25 @@ class IsaacAdapter:
         if actor not in self.robots or camera_mode not in ('onboard','follow'):raise ValueError('unknown robot or camera mode')
         from isaacsim.sensors.camera import Camera
         from omni.physx import get_physx_scene_query_interface
-        from .sensors import lidar_scan
+        from .sensors import lidar_scan,sensor_camera_pose
         import base64,io
         from PIL import Image
         first=self.sensor_camera is None
         if first:
             self.sensor_camera=Camera('/World/Cameras/SelectedRobot',resolution=(960,540))
-            self.sensor_camera.initialize();self.sensor_camera.set_focal_length(1.5);self.sensor_camera.set_clipping_range(.02,150.)
-        state=self.state(actor);p=np.array(state['position']);rotation=quaternion_matrix(state['orientation'])
-        if camera_mode=='onboard':
-            eye=p+rotation@np.array([.18,0,.43] if state['kind']=='ground' else [.065,0,.035])
-            target=eye+rotation@np.array([1.,0.,-.12 if state['kind']=='ground' else -.6])
-        else:
-            eye=p+np.array([-1.2,-1.4,1.5] if state['kind']=='ground' else [.4,-.5,.25]);target=p+[0,0,.15 if state['kind']=='ground' else 0.]
+            self.sensor_camera.initialize();self.sensor_camera.set_focal_length(1.5);self.sensor_camera.set_clipping_range(.02,float(self.scenario.get('sensor_far_clip',150.)))
+        state=self.state(actor)
+        eye,target=sensor_camera_pose(state,camera_mode,nadir=bool(self.scenario.get('aerial_camera_nadir')))
         self.sensor_camera.set_world_pose(position=eye,orientation=camera_quaternion(eye,target),camera_axes='usd')
         for _ in range(8 if first else 3):self.world.render()
         rgba=np.asarray(self.sensor_camera.get_rgba())
         if rgba.ndim!=3 or rgba.shape[2]<3:raise RuntimeError('selected camera not ready')
-        buffer=io.BytesIO();Image.fromarray(rgba[:,:,:3].astype(np.uint8)).save(buffer,format='JPEG',quality=90)
-        scan=lidar_scan(state,get_physx_scene_query_interface().raycast_closest,sim_time)
+        buffer=io.BytesIO();Image.fromarray(rgba[:,:,:3].astype(np.uint8)).save(buffer,format='JPEG',quality=95,subsampling=0)
+        scan=lidar_scan(state,get_physx_scene_query_interface().raycast_closest,sim_time,
+            max_range=float(self.scenario.get('lidar_max_range',{}).get(state['kind'],40.)),nadir=bool(self.scenario.get('aerial_camera_nadir')))
         return {'actor':actor,'sim_time':sim_time,'state':state,'camera':{'mode':camera_mode,'resolution':[960,540],
             'intrinsics':np.asarray(self.sensor_camera.get_intrinsics_matrix()).tolist(),'eye_world_m':eye.tolist(),
+            'target_world_m':target.tolist(),'source':'isaac_native_rgb','generative_repair_applied':False,'external_observer':camera_mode!='onboard',
             'image':'data:image/jpeg;base64,'+base64.b64encode(buffer.getvalue()).decode()},'lidar':scan}
 
     def reset_episode(self):
