@@ -2,8 +2,9 @@
 set -euo pipefail
 TASK2_PROJECT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 TASK2_DESKTOP="$(xdg-user-dir DESKTOP 2>/dev/null || printf '%s/Desktop' "$HOME")"
-mkdir -p "$TASK2_DESKTOP"
-cat > "$TASK2_DESKTOP/Robot-Agent-Console.desktop" <<EOF
+TASK2_LAUNCHERS="$TASK2_PROJECT/deployment/desktop"
+mkdir -p "$TASK2_DESKTOP" "$TASK2_LAUNCHERS"
+cat > "$TASK2_LAUNCHERS/Robot-Agent-Console.desktop" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
@@ -15,7 +16,7 @@ Icon=applications-science
 Terminal=false
 Categories=Science;Robotics;
 EOF
-cat > "$TASK2_DESKTOP/Stop-Robot-Agent-Console.desktop" <<EOF
+cat > "$TASK2_LAUNCHERS/Stop-Robot-Agent-Console.desktop" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
@@ -27,7 +28,9 @@ Icon=process-stop
 Terminal=false
 Categories=Science;Robotics;
 EOF
-chmod +x "$TASK2_DESKTOP/Robot-Agent-Console.desktop" "$TASK2_DESKTOP/Stop-Robot-Agent-Console.desktop" "$TASK2_PROJECT/tools_v8/start_console.sh" "$TASK2_PROJECT/tools_v8/stop_console.sh"
+cp -- "$TASK2_LAUNCHERS/Robot-Agent-Console.desktop" "$TASK2_DESKTOP/Robot-Agent-Console.desktop"
+cp -- "$TASK2_LAUNCHERS/Stop-Robot-Agent-Console.desktop" "$TASK2_DESKTOP/Stop-Robot-Agent-Console.desktop"
+chmod +x "$TASK2_LAUNCHERS/Robot-Agent-Console.desktop" "$TASK2_LAUNCHERS/Stop-Robot-Agent-Console.desktop" "$TASK2_DESKTOP/Robot-Agent-Console.desktop" "$TASK2_DESKTOP/Stop-Robot-Agent-Console.desktop" "$TASK2_PROJECT/tools_v8/start_console.sh" "$TASK2_PROJECT/tools_v8/stop_console.sh"
 gio set "$TASK2_DESKTOP/Robot-Agent-Console.desktop" metadata::trusted true 2>/dev/null || true
 gio set "$TASK2_DESKTOP/Stop-Robot-Agent-Console.desktop" metadata::trusted true 2>/dev/null || true
 for TASK2_ENTRY in "$TASK2_DESKTOP/Robot-Agent-Console.desktop" "$TASK2_DESKTOP/Stop-Robot-Agent-Console.desktop"; do

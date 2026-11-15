@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=停止 Agent 和控制台
+Name[zh_CN]=停止 Agent 和控制台
+Comment=Stop Task2 model requests, simulation, console and its browser
+Exec=/home/dataset-assist-0/task2-real-demo/tools_v8/stop_console.sh
+Icon=process-stop
+Terminal=false
+Categories=Science;Robotics;

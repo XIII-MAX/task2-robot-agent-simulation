@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=启动 Agent 控制台
+Name[zh_CN]=启动 Agent 控制台
+Comment=Live Isaac simulation and Agent task console
+Exec=/home/dataset-assist-0/task2-real-demo/tools_v8/start_console.sh
+Icon=applications-science
+Terminal=false
+Categories=Science;Robotics;

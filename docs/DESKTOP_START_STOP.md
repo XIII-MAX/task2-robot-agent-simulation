@@ -16,6 +16,24 @@
 /home/dataset-assist-0/task2-real-demo/tools_v8/stop_console.sh
 ```
 
-默认场景由 `config/platform.json` 管理，当前是 CrossFly `yingzhouyuan`。模型服务沿用现有 `config/llm.local.json`；桌面开关不会显示或修改密钥。停止与启动相互独立，停止后不会自动重启。
+默认场景由 `config/platform.json` 管理，当前是 `scene_002` 全场巡检与异常闭环演示。模型服务沿用现有 `config/llm.local.json`；桌面开关不会显示或修改密钥。停止与启动相互独立，停止后不会自动重启。
+
+## 持久保存与恢复（2026-11-16）
+
+控制台、启停程序与Git历史均位于开发机NFS持久盘。项目根目录为 `/home/dataset-assist-0/task2-real-demo`，Git公共目录为 `/home/dataset-assist-0/task2-work/.git`。桌面本身在容器overlay中，因此安装器将两个入口的主副本同时保存到持久目录 `deployment/desktop/`，再复制到桌面。
+
+若桌面重置或快捷方式丢失，恢复命令为：
+
+```bash
+bash /home/dataset-assist-0/task2-real-demo/tools_v8/install_console_desktop.sh
+```
+
+安装器只恢复入口、权限与XFCE信任信息，不启动控制台或Agent。回归测试在临时目录中移除整份桌面后重装，验证两份入口逐字节恢复且没有启动服务。
+
+快照备份保存在 `/home/dataset-assist-0/backups/task2-console/`，按北京时间生成独立目录。每份包含源码压缩包、Git bundle、环境版本清单、持久场景资产引用、桌面主副本及恢复说明；私有模型配置另放在服务器上的受限子目录中，目录权限700、文件600，不纳入源码压缩包。
+
+场景PLY/网格/派生数据仍在 `/home/dataset-assist-0/datasets/` 持久盘，不在源码压缩包内重复复制。Conda、Isaac、驱动和这些场景资产属于运行依赖；源码快照不是包含整个操作系统与CUDA环境的迁移镜像。备份记录其版本与路径供恢复核对。
+
+专用Chrome下次启动使用 `--disable-gpu` 绕开已观察到的Xvnc浏览器GPU进程崩溃；Isaac服务端GPU渲染不变。页面减少未变化数据的重复刷新，详见 `CONSOLE_PERFORMANCE_AND_AGENT_ARCHITECTURE.md`。
 
 安装器同时设置可执行权限与 XFCE 桌面入口校验元数据，依据 [XFCE 官方文档](https://docs.xfce.org/xfce/thunar/custom-actions#trust_multiple_desktop_files_at_once)。已在当前 XFCE 会话中核实停止入口的校验值。
