@@ -1,3 +1,5 @@
+> 后续更新：本文件是升级恢复时的历史审计。紧耦合演示现已完成两次真实模型/物理验收，最新范围与剩余G0—G4缺口见 [COUPLED_CONTAINMENT_DEMO.md](COUPLED_CONTAINMENT_DEMO.md)。
+
 # 升级恢复、整页性能与任务二协同核查
 
 核查日期：北京时间2026-11-16。SSH：`ssh -p 30916 batchcom@124.225.178.29`。

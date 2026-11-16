@@ -38,13 +38,25 @@ def prepare_session(config,output,port,session):
     (out/'manifest.json').write_text(json.dumps({'mode':'prepared','scene':cfg,'robots':list(cfg['starts']),'tasks':{},'model_profiles':{},'mission':cfg.get('mission','')}))
     (out/'events.jsonl').write_text('')
     from .isaac_adapter import IsaacAdapter
-    adapter=IsaacAdapter(cfg,out);session['adapter']=adapter
+    if cfg.get('cooperation'):
+        from .cooperation_adapter import CooperationAdapter
+        adapter=CooperationAdapter(cfg,out)
+    else:adapter=IsaacAdapter(cfg,out)
+    session['adapter']=adapter
     startup=json.loads((out/'startup.json').read_text());startup['ready_seconds']=startup['phases'][-1]['seconds']
     (out/'startup.json').write_text(json.dumps(startup))
     gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg['sensor_radius'],mission_policy=cfg)
     environment.restart_root=Path(__file__).resolve().parents[1]/'runs';environment.ready_to_restart=True
     environment.serve(port);recorder=Recorder(out,'prepared');adapter.sensor_time=0.
-    recorder.write(adapter.rgb(),{'frame':0,'sim_time':0.,'agents':{a:adapter.state(a) for a in adapter.robots},'objects':{},'actions':{},'patrol':PatrolProgress(cfg).snapshot()})
+    metadata={'frame':0,'sim_time':0.,'agents':{a:adapter.state(a) for a in adapter.robots},'objects':{},'actions':{},'patrol':PatrolProgress(cfg).snapshot(),'camera':adapter.camera_metadata()}
+    if cfg.get('cooperation'):
+        from .cooperation_run import atomic_json,shared_task
+        actors={a:{'task':shared_task(a),'received':False,'received_at':0.,'pending':False,'decision':None,'action':None,
+                   'cooperation':{'phase':'awaiting_model','role':None,'ready':False,'tracker_age':None}} for a in adapter.robots}
+        metadata['cooperation_mission']={'phase':'waiting','roles':{},'proposal':None,'metrics':{},'target':None}
+        public={'actors':actors,'frame':metadata.copy(),'communications':[],'decision_count':0,'tasks':{a:shared_task(a) for a in adapter.robots},'recorded_image':'frames/000000.jpg','recorded_cameras':{adapter.observer_actor:'frames/'+adapter.observer_actor+'_000000.jpg'}}
+        metadata['public_state']=public.copy();recorder.write(adapter.rgb(),metadata,{adapter.observer_actor:adapter.observer_rgb()});atomic_json(out/'public_snapshot.json',public)
+    else:recorder.write(adapter.rgb(),metadata)
     recorder.close();(out/'summary.json').write_text(json.dumps({'prepared':True,'completed':False,'model_calls':0}))
     print('SCENE_PREPARED_NO_MODEL_CALLS',flush=True)
     try:
@@ -57,6 +69,9 @@ def prepare_session(config,output,port,session):
 def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=None,focus_activity=False,keep_viewer=False,session=None):
     startup_started=time.perf_counter()
     cfg=json.loads(Path(config).read_text());out=Path(output)
+    if cfg.get('cooperation'):
+        from .cooperation_run import run_cooperation
+        return run_cooperation(config,output,mode,seconds,profiles,port,mission,keep_viewer,session)
     record_stride=cfg.get('record_stride',2)
     if type(record_stride) is not int or not 1<=record_stride<=30:raise ValueError('record_stride must be an integer from 1 to 30')
     validate_mission_assets(cfg);cfg['require_nurec']=True

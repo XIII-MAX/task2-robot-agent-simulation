@@ -171,6 +171,9 @@ class RunController:
               'scenes':public_catalog(self.catalog,self.index),'communications':[],'startup':{}}
         if parent is None:return base
         root=parent/'recording';manifest=read_json(root/'manifest.json',{});summary=read_json(root/'summary.json',{})
+        if manifest.get('scene',{}).get('cooperation'):
+            from .cooperation_presentation import cooperation_state
+            return cooperation_state(self,base,parent,root,manifest,summary,process,stopping,at)
         self.cache.retain([root/'frames.jsonl',root/'events.jsonl'])
         frames=self.cache.read(root/'frames.jsonl');events=self.cache.read(root/'events.jsonl')
         alive=bool(process and process.poll() is None)
