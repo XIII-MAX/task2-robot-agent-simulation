@@ -20,3 +20,12 @@ class TestDesktopStop(unittest.TestCase):
             self.assertEqual(process_kind(root,root,['/opt/google/chrome/chrome',profile]),'browser')
             self.assertIsNone(process_kind(root,root,['/opt/google/chrome/chrome']))
             self.assertIsNone(process_kind(root,root,['/opt/google/chrome/chrome',profile+'-personal']))
+
+    def test_host_specific_console_profile_survives_machine_migration(self):
+        import socket
+        with tempfile.TemporaryDirectory() as root:
+            base=Path(root).resolve()/'runs/console-browser-profile'
+            owned='--user-data-dir='+str(base/socket.gethostname())
+            self.assertEqual(process_kind(root,root,['/opt/google/chrome/chrome',owned]),'browser')
+            other='--user-data-dir='+str(base/'a-different-host')
+            self.assertIsNone(process_kind(root,root,['/opt/google/chrome/chrome',other]))

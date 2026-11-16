@@ -36,4 +36,16 @@ bash /home/dataset-assist-0/task2-real-demo/tools_v8/install_console_desktop.sh
 
 专用Chrome下次启动使用 `--disable-gpu` 绕开已观察到的Xvnc浏览器GPU进程崩溃；Isaac服务端GPU渲染不变。页面减少未变化数据的重复刷新，详见 `CONSOLE_PERFORMANCE_AND_AGENT_ARCHITECTURE.md`。
 
+## 升级后的开发机（2026-11-16）
+
+SSH入口已更新为 `ssh -p 30916 batchcom@124.225.178.29`。控制台已恢复预热，新主机使用 `runs/console-browser-profile/<hostname>`，避免持久盘中旧主机的Chrome锁阻止启动。旧浏览器配置保留；停止器只匹配本项目的旧专用配置或当前主机专用配置，不会停止其他主机/个人浏览器。
+
+从本机查看：
+
+```powershell
+ssh -N -L 31880:127.0.0.1:31880 -p 30916 batchcom@124.225.178.29
+```
+
+随后访问 `http://127.0.0.1:31880/`。本机浏览器直接交互可避开VNC桌面传输延迟；场景与原生传感器仍在开发机运行。
+
 安装器同时设置可执行权限与 XFCE 桌面入口校验元数据，依据 [XFCE 官方文档](https://docs.xfce.org/xfce/thunar/custom-actions#trust_multiple_desktop_files_at_once)。已在当前 XFCE 会话中核实停止入口的校验值。

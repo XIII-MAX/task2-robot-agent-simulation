@@ -17,8 +17,9 @@ def process_kind(project,cwd,args):
     if Path(cwd).resolve()==project:
         for i,arg in enumerate(args[:-1]):
             if arg=='-m' and args[i+1] in MODULES:return MODULES[args[i+1]]
-    profile='--user-data-dir='+str(project/'runs/console-browser-profile')
-    if args and Path(args[0]).name in ('chrome','google-chrome','google-chrome-stable') and profile in args:
+    base=project/'runs/console-browser-profile'
+    profiles={'--user-data-dir='+str(base),'--user-data-dir='+str(base/socket.gethostname())}
+    if args and Path(args[0]).name in ('chrome','google-chrome','google-chrome-stable') and profiles.intersection(args):
         return 'browser'
     return None
 

@@ -23,7 +23,7 @@
 开发机浏览器访问 `http://127.0.0.1:31880/`。从Windows查看可运行：
 
 ```powershell
-ssh -N -L 31880:127.0.0.1:31880 -p 30914 batchcom@124.225.178.29
+ssh -N -L 31880:127.0.0.1:31880 -p 30916 batchcom@124.225.178.29
 ```
 
 随后本机浏览器打开同一地址。新预热run：`platform_preload_20261115T152300Z_7782c8`；部署后只读浏览器检查见 `D:\Dsh\works\incident_console_deployed_ready_qa.json`，没有自动启动第二轮付费任务。

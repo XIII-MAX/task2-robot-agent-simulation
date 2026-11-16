@@ -23,10 +23,11 @@ if [[ "${1:-}" == --no-browser ]]; then printf '%s\n' "$TASK2_URL"; exit 0; fi
 if [[ -z "${DISPLAY:-}" && -S /tmp/.X11-unix/X1 ]]; then export DISPLAY=:1; fi
 if [[ -z "${XAUTHORITY:-}" && -f /home/batchcom/.Xauthority ]]; then export XAUTHORITY=/home/batchcom/.Xauthority; fi
 if [[ -n "${DISPLAY:-}" ]]; then
+  TASK2_BROWSER_PROFILE="$TASK2_PROJECT/runs/console-browser-profile/$(hostname)"
   # The dashboard displays Isaac-rendered JPEGs. Avoid the Xvnc Chrome GPU
   # compositor path that crashed; Isaac keeps its own GPU rendering.
   nohup google-chrome --app="$TASK2_URL" --start-maximized --no-first-run --no-default-browser-check \
-    --disable-gpu --disable-dev-shm-usage --user-data-dir="$TASK2_PROJECT/runs/console-browser-profile" \
+    --disable-gpu --disable-dev-shm-usage --user-data-dir="$TASK2_BROWSER_PROFILE" \
     > "$TASK2_PROJECT/runs/console_browser.log" 2>&1 < /dev/null &
 fi
 printf '%s\n' "$TASK2_URL"
