@@ -11,12 +11,16 @@ from .recording import Recorder
 def atomic_json(path,data):
     path=Path(path);temporary=path.with_suffix('.tmp.json');temporary.write_text(json.dumps(data,ensure_ascii=False,allow_nan=False));temporary.replace(path)
 
+def latest_proposal(views):
+    proposals=[v['proposal'] for v in views.values() if v.get('proposal')]
+    return max(proposals,key=lambda p:(p.get('epoch',0),p.get('id','')),default=None)
+
 def shared_task(actor):
     return {'task_id':'C1','mission':'搜索并联合围控仿真移动载荷','instruction':'只依据自身观测和邻域消息协商角色。数据过期立即暂停；全部必要成员确认并就位才能联合执行。','capabilities':['search','offer','track'] if actor.startswith('U') else ['search','offer','contain']}
 
 def public_snapshot(cfg,actors,drivers,pending,commands,states,target,metrics,router,now,decisions,fault,completed):
     views={a:x.snapshot() for a,x in actors.items()};known=any(x.known_target for x in actors.values())
-    proposal=metrics.get('proposal') or next((v['proposal'] for v in views.values() if v.get('proposal')),None)
+    proposal=metrics.get('proposal') or latest_proposal(views)
     phase='completed' if completed else 'holding' if metrics.get('enclosed') else 'reforming' if fault and proposal else 'paused' if any(v['phase']=='paused' for v in views.values()) else 'forming' if proposal else 'bidding' if known else 'searching'
     mission={'phase':phase,'proposal':copy.deepcopy(proposal),'target':copy.deepcopy(target) if known else None,'metrics':copy.deepcopy(metrics),
              'fault_injected':bool(fault),'roles':proposal['members'] if proposal else {},'ready_count':sum(v['ready'] for v in views.values()),
@@ -43,9 +47,9 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     profiles_config=load_settings(profiles) if mode=='live' else None
     drivers={a:CooperativeModel(a,fleet,profiles_config.for_agent(a,mode) if profiles_config else None,log,mode) for a in fleet}
     manifest={'mode':mode,'scene':cfg,'robots':list(fleet),'tasks':{a:shared_task(a) for a in fleet},'mission':mission or cfg.get('mission','联合围控'),
-              'scene_config_sha256':hashlib.sha256(config.read_bytes()).hexdigest(),'source_sha256':{n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in ('cooperation.py','cooperation_adapter.py','cooperation_models.py','cooperation_run.py')},'model_profiles':{a:{'provider':d.client.profile.provider,'model':d.client.model} if d.client else {'provider':'MOCK_ONLY','model':'SCRIPTED_PREFLIGHT'} for a,d in drivers.items()}}
+              'scene_config_sha256':hashlib.sha256(config.read_bytes()).hexdigest(),'source_sha256':{n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in ('cooperation.py','cooperation_adapter.py','cooperation_models.py','cooperation_run.py',*(['exploration.py','controllers.py'] if settings.get('exploration') else []))},'model_profiles':{a:{'provider':d.client.profile.provider,'model':d.client.model} if d.client else {'provider':'MOCK_ONLY','model':'SCRIPTED_PREFLIGHT'} for a,d in drivers.items()}}
     atomic_json(out/'manifest.json',manifest);adapter=None;environment=None;pool=ThreadPoolExecutor(max_workers=len(fleet));pending={};commands={};last_motion={};decisions=0;errors=0;started=time.monotonic()
-    faults=None;first_joint=None;initial_tracker=None;pause_observed=False;tracker_changed=False;completed=False;last_metrics={};evidence=[];last_frame=-1;last_views={}
+    faults=None;first_joint=None;initial_tracker=None;pause_observed=False;tracker_changed=False;completed=False;last_metrics={};evidence=[];last_frame=-1;last_views={};search_audit=None;discovery_evidence=None;director_mission=None
     try:
         if session is not None and session.get('adapter') is not None and isinstance(session['adapter'],CooperationAdapter):
             adapter=session['adapter'];adapter.output_dir=out;adapter.reset_episode();warm=True
@@ -55,12 +59,20 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             if session is not None:session['adapter']=adapter
         manifest['native_physics']=bool(adapter.native_physics);atomic_json(out/'manifest.json',manifest)
         atomic_json(out/'startup.json',{'ready':True,'warm':warm,'ready_seconds':time.monotonic()-started,'phase':'联合围控场景已就绪'})
-        actor_settings=dict(settings)
+        actor_settings={k:copy.deepcopy(v) for k,v in settings.items() if k not in ('arena','activate_at','target_id','director','fault_after_joint_seconds','observation_fault_duration')}
+        distance_cache={}
         def distance(start,goal):
-            route=adapter.surface_map.plan(start,goal,kind='ground')
-            return sum(math.dist(a[:2],b[:2]) for a,b in zip(route,route[1:]))
+            nav=adapter.surface_map
+            key=(nav.cell(start),nav.cell(goal)) if hasattr(nav,'cell') else (tuple(start),tuple(goal))
+            if key not in distance_cache:
+                route=nav.plan(start,goal,kind='ground');distance_cache[key]=sum(math.dist(a[:2],b[:2]) for a,b in zip(route,route[1:]))
+                if len(distance_cache)>5000:distance_cache.pop(next(iter(distance_cache)))
+            return distance_cache[key]
         actor_settings['distance_fn']=distance
-        actors={a:CooperativeActor(a,k,fleet,actor_settings,log) for a,k in fleet.items()};router=LocalRouter(fleet,log);judge=ContainmentJudge(settings)
+        actors={a:CooperativeActor(a,k,fleet,actor_settings,log) for a,k in fleet.items()};router=LocalRouter(fleet,log,radius=settings.get('neighbor_radius',12.));judge=ContainmentJudge(settings)
+        if settings.get('exploration'):
+            from .exploration import SearchAudit
+            search_audit=SearchAudit(settings['exploration']['sectors'])
         gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg.get('sensor_radius',{'ground':2.,'aerial':6.}),mission_policy=cfg);environment.serve(port)
         if session is not None:environment.restart_root=Path(__file__).resolve().parents[1]/'runs'
         for a in fleet:log.write(event='task_received',agent_id=a,sim_time=0.,task=shared_task(a))
@@ -69,6 +81,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             environment.process_requests()
             if environment.stop_requested:break
             states={a:adapter.state(a) for a in fleet};router.deliver(actors,states,now)
+            if search_audit:adapter.camera_estimates={a:copy.deepcopy(x.known_target) for a,x in actors.items() if x.known_target}
             for a,future in list(pending.items()):
                 if not future.done():continue
                 pending.pop(a)
@@ -84,7 +97,13 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                     if errors>3:raise RuntimeError('joint-task model errors exceeded budget') from error
             for a,actor in actors.items():
                 visible=adapter.observe_target(a,now) if frame%3==0 else None
-                if visible:log.write(event='native_target_observation',agent_id=a,sim_time=now,observation=copy.deepcopy(visible))
+                if visible:
+                    log.write(event='native_target_observation',agent_id=a,sim_time=now,observation=copy.deepcopy(visible))
+                    if search_audit and search_audit.discovery is None:
+                        search_audit.discovery={'observer':a,'sim_time':now,'observation':copy.deepcopy(visible),'search_before_detection':{id:x.search.snapshot() for id,x in actors.items()}}
+                        adapter.observer_actor=a;log.write(event='wide_search_target_discovered',**search_audit.discovery)
+                    if search_audit and fleet[a]=='aerial' and actors[a].snapshot().get('lock_valid') and search_audit.lock is None:
+                        search_audit.lock={'observer':a,'sim_time':now};log.write(event='wide_search_air_lock',sim_time=now,agent_id=a)
                 command=actor.advance(now,states[a],visible);commands[a]=command
                 if command['skill']=='move':
                     target=command['target'];previous=last_motion.get(a)
@@ -96,9 +115,15 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 request=actor.model_request(now)
                 if request and a not in pending:
                     if sum(d.decisions for d in drivers.values())>=settings.get('max_model_decisions',80):raise RuntimeError('joint-task model decision budget exhausted')
+                    if search_audit:log.write(event='wide_search_model_observation',agent_id=a,sim_time=now,observation=copy.deepcopy(request['observation']))
                     pending[a]=pool.submit(drivers[a].decide,copy.deepcopy(request),frame)
-            views={a:x.snapshot() for a,x in actors.items()};proposal=next((v['proposal'] for v in views.values() if v.get('proposal')),None)
+            views={a:x.snapshot() for a,x in actors.items()};proposal=latest_proposal(views)
             if proposal:adapter.observer_actor=proposal['members']['tracker']
+            if search_audit:
+                known=any(x.known_target for x in actors.values());target_now=adapter.target_state() if known else None;adapter.tracker_id=proposal['members']['tracker'] if proposal else None
+                extent=max((math.dist(states[a]['position'][:2],target_now['position'][:2]) for r,a in proposal['members'].items() if r!='tracker'),default=0.) if proposal else 0.
+                director_mission={'phase':'forming' if proposal else 'searching','proposal':proposal,'target':target_now,'ground_max_distance':extent}
+                adapter.direct_view(director_mission)
             record=frame%cfg.get('record_stride',6)==0
             adapter.tick(render=record);timestamp=now+1/30;adapter.sensor_time=timestamp
             states={a:adapter.state(a) for a in fleet};target=adapter.target_state();target['sim_time']=timestamp
@@ -113,20 +138,29 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             if metrics.get('proposal') and initial_tracker:tracker_changed=tracker_changed or metrics['proposal']['members']['tracker']!=initial_tracker
             completed=bool(metrics['complete'] and faults and pause_observed and tracker_changed)
             public=public_snapshot(cfg,actors,drivers,pending,commands,states,target,metrics,router,timestamp,decisions,faults,completed)
+            if search_audit:
+                search_audit.update(timestamp,states,actors);public['frame']['search_mission']=search_audit.snapshot()
+                public['frame']['cooperation_mission']['search']=search_audit.snapshot()
+                if search_audit.discovery and not proposal and not faults:public['frame']['cooperation_mission']['phase']='locking' if search_audit.lock is None else 'bidding'
             public['frame']['camera']=adapter.camera_metadata()
             if completed and not record:adapter.world.render() if hasattr(adapter,'world') else None;record=True
             if record:
                 metadata={'frame':frame,'sim_time':timestamp,'agents':states,'actions':public['frame']['actions'],'objects':public['frame']['objects'],
-                          'camera':adapter.camera_metadata(),'cooperation_mission':public['frame']['cooperation_mission'],'public_state':copy.deepcopy(public)}
+                          'camera':adapter.camera_metadata(),'cooperation_mission':public['frame']['cooperation_mission'],'search_mission':public['frame'].get('search_mission'),'public_state':copy.deepcopy(public)}
                 recorder.write(adapter.rgb(),metadata,{adapter.observer_actor:adapter.observer_rgb()})
                 public['recorded_image']=f'frames/{frame:06d}.jpg';public['recorded_cameras']={adapter.observer_actor:f'frames/{adapter.observer_actor}_{frame:06d}.jpg'};atomic_json(out/'public_snapshot.json',public)
+                if search_audit and search_audit.discovery and discovery_evidence is None:
+                    from PIL import Image
+                    image=out/'discovery_native_rgb.jpg';Image.fromarray(adapter.observer_rgb()).save(image,quality=95)
+                    discovery_evidence={'path':str(image.resolve()),'sha256':hashlib.sha256(image.read_bytes()).hexdigest(),'observer':adapter.observer_actor,'sim_time':timestamp,'generated':not adapter.native_physics}
+                    log.write(event='wide_search_discovery_rgb',**discovery_evidence)
                 if metrics['enclosed'] and not any(e['epoch']==metrics['proposal']['epoch'] for e in evidence):
                     image=out/f'tracker_evidence_epoch_{metrics["proposal"]["epoch"]}.jpg'
                     from PIL import Image
                     Image.fromarray(adapter.observer_rgb()).save(image,quality=95)
                     proof={'path':str(image.resolve()),'sha256':hashlib.sha256(image.read_bytes()).hexdigest(),'epoch':metrics['proposal']['epoch'],'tracker':adapter.observer_actor,'sim_time':timestamp,'generated':not adapter.native_physics}
                     evidence.append(proof);log.write(event='cooperation_native_evidence',sim_time=timestamp,**{k:v for k,v in proof.items() if k!='sim_time'})
-            if frame%300==0:print('JOINT_PROGRESS',json.dumps({'sim_time':timestamp,'phase':public['frame']['cooperation_mission']['phase'],'decisions':decisions,'hold':metrics['hold_seconds'],'error':metrics.get('formation_error_max'),'fault':faults,'tracker_changed':tracker_changed}),flush=True)
+            if frame%300==0:print('JOINT_PROGRESS',json.dumps({'sim_time':timestamp,'phase':public['frame']['cooperation_mission']['phase'],'decisions':decisions,'hold':metrics['hold_seconds'],'error':metrics.get('formation_error_max'),'fault':faults,'tracker_changed':tracker_changed,'searched':search_audit.snapshot()['visited_count'] if search_audit else None}),flush=True)
             if completed:
                 log.write(event='cooperation_mission_completed',sim_time=timestamp,metrics=metrics);break
             if time.monotonic()-started>cfg.get('wall_time_budget_seconds',2400.):raise TimeoutError('joint-task wall time exhausted')
@@ -145,6 +179,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 'peer_guard':copy.deepcopy(adapter.peer_audit),'target_audit':copy.deepcopy(adapter.target_audit),
                 'communication':{'maximum_fanout':router.maximum_fanout,'deliveries':router.deliveries,'drops':router.drops,'mode':'simulated bounded XY neighbors'},
                 'limitations':['simulated semantic detection, not VLM','geometric dynamic containment, not grasping or a sealed fence','absolute scene scale remains unverified']}
+        if search_audit:result['search_mission']=dict(search_audit.snapshot(),discovery_evidence=discovery_evidence)
         atomic_json(out/'summary.json',result);print('JOINT_SUMMARY',json.dumps({k:result[k] for k in ('completed','mode','native_physics','model_live_verified','sim_time','wall_time')}),flush=True)
         if keep_viewer and not environment.stop_requested:
             environment.ready_to_restart=True

@@ -3,9 +3,10 @@ import copy,itertools,json,math,uuid
 from .cooperation import ROLES
 from .models import AgentModel
 
-def tool_schema(name,fleet):
-    properties={};descriptions={'begin_search':'接受搜索任务并开始自身搜索/待命控制','offer_support':'公布自身能力与自身路径成本，参加联合任务','propose_team':'根据收到的报价选择一个跟踪者和三个不同地面围控者','accept_team':'确认接受当前合同中属于自己的角色','commit_team':'在全部成员确认并物理就位后提交同一联合合同'}
-    if name=='propose_team':
+def tool_schema(name,fleet,observation=None):
+    properties={};descriptions={'select_search_sector':'根据自身已搜索状态和收到的邻域租约选择可达未知搜索区，不得假定目标位置','begin_search':'接受搜索任务并开始自身搜索/待命控制','offer_support':'公布自身能力与自身路径成本，参加联合任务','propose_team':'根据收到的报价选择一个跟踪者和三个不同地面围控者','accept_team':'确认接受当前合同中属于自己的角色','commit_team':'在全部成员确认并物理就位后提交同一联合合同'}
+    if name=='select_search_sector':properties={'sector_id':{'type':'string','enum':[s['id'] for s in (observation or {}).get('search_candidates',[])]}}
+    elif name=='propose_team':
         properties={r:{'type':'string','enum':[a for a,k in fleet.items() if k==('aerial' if r=='tracker' else 'ground')]} for r in ROLES}
     elif name in ('accept_team','commit_team'):properties={'proposal_id':{'type':'string'}}
     return {'type':'function','function':{'name':name,'description':descriptions[name],'parameters':{'type':'object','properties':properties,'required':list(properties),'additionalProperties':False}}}
@@ -14,13 +15,14 @@ class CooperativeModel:
     def __init__(self,actor,fleet,profile,log,mode):
         if mode not in ('live','mock'):raise ValueError('joint task requires explicit live or mock mode')
         self.actor=actor;self.fleet=fleet;self.mode=mode;self.log=log;self.client=AgentModel(actor,log,profile) if mode=='live' else None
-        self.messages=[{'role':'system','content':f'你是机器人{actor}唯一的自主Agent。只依据提供的自身观测和收到的邻域消息决策，不可读取环境真值。选择本轮唯一提供的工具，不能用聊天代替动作。公开说明用简短中文，不输出私有推理。联合任务须由成员分别接受、物理就位并确认；跟踪失效必须暂停并换跟踪者。提出团队时按收到的真实可达成本选不同机器人，不选被隔离的跟踪者；禁止捏造未报价的成员。'}]
+        self.messages=[{'role':'system','content':f'你是机器人{actor}唯一的自主Agent。只依据提供的自身观测和收到的邻域消息决策，不可读取环境真值。选择本轮唯一提供的工具，不能用聊天代替动作。公开说明用简短中文，不输出私有推理。联合任务须由成员分别接受、物理就位并确认；跟踪失效必须暂停并换跟踪者。提出团队时按收到的真实可达成本选不同机器人，不选被隔离的跟踪者；禁止捏造未报价的成员。搜索目标位置未知，搜索阶段只能从给定search_candidates选择区域，优先低路径成本并避免收到的其他成员租约；真正到达才算访问。'}]
         self.last_call_id=None;self.last_explanation='';self.decisions=0
     def decide(self,request,tick):
         self.decisions+=1;name=request['tool'];obs=request['observation']
         if self.mode=='mock':
             args={}
-            if name=='propose_team':
+            if name=='select_search_sector':args={'sector_id':obs['search_candidates'][0]['id']}
+            elif name=='propose_team':
                 bids=obs['received_bids'];air=[a for a in bids if bids[a]['costs'].get('tracker') is not None]
                 tracker=min(air,key=lambda a:bids[a]['costs']['tracker']);ground=[a for a in bids if self.fleet[a]=='ground']
                 assignments=[]
@@ -33,14 +35,14 @@ class CooperativeModel:
             self.log.write(event='mock_cooperation_decision',agent_id=self.actor,sim_time=tick/30,name=name,args=args)
             return {'name':name,'args':args,'receipt':receipt,'explanation':'显式预检脚本决策，不是真实模型'}
         self.messages.append({'role':'user','content':json.dumps(obs,ensure_ascii=False)})
-        response=self.client.turn(self.messages,[tool_schema(name,self.fleet)],tick=tick)
+        response=self.client.turn(self.messages,[tool_schema(name,self.fleet,obs)],tick=tick)
         self.messages.append(copy.deepcopy(response));calls=response.get('tool_calls') or []
         if len(calls)!=1:raise ValueError('model must choose exactly one contract tool')
         call=calls[0];self.last_call_id=call['id'];function=call['function']
         if function['name']!=name:raise ValueError('model selected a tool from a different phase')
         args=json.loads(function.get('arguments','{}'))
         if not isinstance(args,dict):raise ValueError('contract tool arguments must be an object')
-        self.last_explanation=(response.get('content') or {'begin_search':'接受任务，开始搜索','offer_support':'提交能力和可达成本','propose_team':'选择互补成员并提出角色合同','accept_team':'接受角色，按真实观测就位','commit_team':'全部就位，提交联合执行'}[name])[:160]
+        self.last_explanation=(response.get('content') or {'select_search_sector':'选择未访问且未被占用的可达区域进行搜索','begin_search':'接受任务，开始搜索','offer_support':'提交能力和可达成本','propose_team':'选择互补成员并提出角色合同','accept_team':'接受角色，按真实观测就位','commit_team':'全部就位，提交联合执行'}[name])[:160]
         return {'name':name,'args':args,'receipt':copy.deepcopy(self.client.last_receipt),'explanation':self.last_explanation}
     def feedback(self,result):
         if self.mode=='live' and self.last_call_id:self.messages.append({'role':'tool','tool_call_id':self.last_call_id,'content':json.dumps(result,ensure_ascii=False)})

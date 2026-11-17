@@ -18,6 +18,29 @@ def check_summary(s,manifest,live=True):
     require(s.get('inference_drained') is True,'inference not drained')
     if live:require(s.get('mode')=='live' and s.get('model_live_verified') is True,'real model run required')
 
+def verify_search(root,summary,manifest,events,actions):
+    import math
+    search=summary.get('search_mission',{});discovery=search.get('discovery') or {};lock=search.get('lock') or {}
+    require(discovery.get('sim_time',0)>=5.,'meaningful unknown search phase missing')
+    require(lock.get('sim_time',0)>discovery['sim_time'],'air lock must follow discovery')
+    starts=manifest['scene']['starts'];xs=[p[0] for a,p in starts.items() if a.startswith('G')]
+    require(max(xs)-min(xs)>=25.,'ground initial distribution still local')
+    selected={e['agent_id'] for e in actions if e['name']=='select_search_sector'};require(set(manifest['robots'])<=selected,'each robot needs its own model-selected search sector')
+    initial=[e for e in events if e.get('event')=='wide_search_model_observation' and e['sim_time']<discovery['sim_time']]
+    require(initial and all(e['observation'].get('target') is None and 'arena' not in e['observation'] for e in initial),'target truth leaked before native discovery')
+    before=discovery['search_before_detection'];moving=[a for a,x in before.items() if x['distance']>=2.]
+    require(len(moving)>=5 and any(a.startswith('G') for a in moving) and any(a.startswith('U') for a in moving),'both ground and aerial physical search required')
+    visits=[e for e in events if e.get('event')=='search_sector_visited' and e['sim_time']<=discovery['sim_time']]
+    require(len({e['body']['sector_id'] for e in visits})>=8,'insufficient actual sector visits before discovery')
+    sectors={s['id']:s for s in manifest['scene']['cooperation']['exploration']['sectors']}
+    require(all(math.dist(e['body']['position'][:2],sectors[e['body']['sector_id']]['position'][:2])<=.81 for e in visits),'reported sector visit lacks physical arrival')
+    locks=[e for e in events if e.get('event')=='cooperation_target_lock_acquired' and e.get('continuous_seconds',0)>=.999]
+    require(locks,'continuous native aerial lock missing')
+    proof=search.get('discovery_evidence') or {};path=Path(proof.get('path','')).resolve()
+    require(proof.get('generated') is False and path.is_relative_to(root) and path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==proof.get('sha256'),'raw native discovery image missing')
+    return {'discovered_by':discovery['observer'],'discovered_at':discovery['sim_time'],'locked_by':lock['observer'],'locked_at':lock['sim_time'],'searching_robots_before_discovery':moving,'visited_before_discovery':len({e['body']['sector_id'] for e in visits}),'visited_total':search['visited_count'],'sectors_total':search['total']}
+
+
 def verify(root,live=True):
     root=Path(root).resolve();s=json.loads((root/'summary.json').read_text());m=json.loads((root/'manifest.json').read_text());check_summary(s,m,live)
     audit=json.loads((root/'import_audit.json').read_text());require(audit.get('import_invariants_passed'),'native asset import failed')
@@ -44,7 +67,8 @@ def verify(root,live=True):
     proof=s['cooperation'].get('evidence',[]);require(len({e['tracker'] for e in proof})>=2,'native RGB from both tracking epochs required')
     for e in proof:
         p=Path(e['path']).resolve();require(e.get('generated') is False and p.is_relative_to(root) and p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==e['sha256'],'invalid native RGB evidence')
-    return {'passed':True,'live':live,'native_physics':True,'robots':len(m['robots']),'recording':str(root),'sim_seconds':s['sim_time'],'wall_seconds':s['wall_time'],
+    search_report=verify_search(root,s,m,events,actions) if m.get('scene',{}).get('cooperation',{}).get('exploration') else None
+    return {'search':search_report,'passed':True,'live':live,'native_physics':True,'robots':len(m['robots']),'recording':str(root),'sim_seconds':s['sim_time'],'wall_seconds':s['wall_time'],
             'model_responses':len(responses),'protocol_actions':len(actions),'tracker_before':fault['source'],'tracker_after':final['members']['tracker'],'roles':final['members'],
             'hold_seconds':s['cooperation']['metrics']['hold_seconds'],'hold_displacement':s['cooperation']['metrics']['hold_displacement'],'target_distance':s['target_audit']['distance_m'],
             'surface_guard':s['surface_guard'],'limitations':s['limitations']}

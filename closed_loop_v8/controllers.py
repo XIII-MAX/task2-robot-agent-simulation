@@ -5,9 +5,9 @@ from .geometry import quaternion_matrix
 
 
 class DifferentialController:
-    def __init__(self,wheel_radius=.24,wheel_base=.5,max_speed=.7,tolerance=.3):
+    def __init__(self,wheel_radius=.24,wheel_base=.5,max_speed=.7,tolerance=.3,allow_reverse=False):
         if min(wheel_radius,wheel_base,max_speed,tolerance)<=0:raise ValueError('positive controller parameters required')
-        self.radius,self.base,self.speed,self.tolerance=wheel_radius,wheel_base,max_speed,tolerance
+        self.radius,self.base,self.speed,self.tolerance=wheel_radius,wheel_base,max_speed,tolerance;self.allow_reverse=allow_reverse
 
     def command(self,position,yaw,target):
         delta=np.asarray(target,dtype=float)[:2]-np.asarray(position,dtype=float)[:2]
@@ -15,8 +15,11 @@ class DifferentialController:
         if not np.isfinite(distance):raise ValueError('invalid target')
         if distance<=self.tolerance:return 0.,0.
         error=(math.atan2(delta[1],delta[0])-yaw+math.pi)%(2*math.pi)-math.pi
+        direction=1.
+        if self.allow_reverse and abs(error)>math.pi/2:
+            direction=-1.;error=(error-math.copysign(math.pi,error)+math.pi)%(2*math.pi)-math.pi
         angular=float(np.clip(2.5*error,-1.4,1.4))
-        linear=min(self.speed,distance)*max(0.,math.cos(error)) if abs(error)<.7 else 0.
+        linear=direction*min(self.speed,distance)*max(0.,math.cos(error)) if abs(error)<.7 else 0.
         return (linear-angular*self.base/2)/self.radius,(linear+angular*self.base/2)/self.radius
 
 

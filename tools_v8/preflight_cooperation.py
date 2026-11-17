@@ -6,7 +6,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--config',required=True);p.add_argument('--output',required=True);p.add_argument('--gpu',type=int,default=1);p.add_argument('--worker',action='store_true');a=p.parse_args()
     if a.worker:
         from closed_loop_v8.cooperation_run import run_cooperation
-        run_cooperation(a.config,a.output,mode='mock',seconds=240,gpu=a.gpu,port=31858)
+        seconds=float(json.loads(Path(a.config).read_text()).get('mission_seconds',240));run_cooperation(a.config,a.output,mode='mock',seconds=seconds,gpu=a.gpu,port=31858)
     else:
         # Kit shutdown may end its Python process; accept in the non-Kit parent.
         subprocess.run([sys.executable,'-m','tools_v8.preflight_cooperation',*sys.argv[1:],'--worker'],check=True)

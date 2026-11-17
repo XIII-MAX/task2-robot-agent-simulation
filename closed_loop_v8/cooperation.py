@@ -19,17 +19,31 @@ def formation_goal(target,role,radius=1.8):
 class LocalRouter:
     def __init__(self,fleet,log,max_neighbors=4,radius=12.,delay=.05):
         self.fleet=fleet;self.log=log;self.max_neighbors=max_neighbors;self.radius=radius;self.delay=delay
-        self.queue=[];self.sequence=0;self.published=set();self.seen=set();self.maximum_fanout=0
+        self.queue=[];self.sequence=0;self.published=set();self.seen=set();self.scheduled=set();self.maximum_fanout=0
         self.drop_observations_from={};self.deliveries=0;self.drops=0;self.public_messages=[];self._public_contracts={};self._public_telemetry={}
 
     def _schedule(self,relay,message,states,now,ttl):
         if ttl<0:return
         peers=sorted((math.dist(states[relay]['position'][:2],s['position'][:2]),a) for a,s in states.items() if a!=relay)
-        peers=[a for distance,a in peers if distance<=self.radius][:self.max_neighbors]
+        # Suppress already queued copies before selecting bounded fanout.
+        # Otherwise dense clusters repeatedly spend all slots on duplicates
+        # and never forward through an available distant intermediate node.
+        available=[a for distance,a in peers if distance<=self.radius and (message['source'],message['id'],a) not in self.scheduled]
+        # Model-accepted contract recipients have routing priority; relay
+        # still respects the same local radius and bounded outgoing fanout.
+        audience=message.get('body',{}).get('members',[]) if message['kind']=='OBS' else []
+        preferred=[a for a in available if a in audience]
+        # Preserve one local link of each capability, including the relay's
+        # own kind, so dense scout clusters retain a ground forwarding chain.
+        for kind in dict.fromkeys(self.fleet[a] for a in available):
+            candidate=next(a for a in available if self.fleet[a]==kind)
+            if candidate not in preferred:preferred.append(candidate)
+        peers=(preferred+[a for a in available if a not in preferred])[:self.max_neighbors]
         self.maximum_fanout=max(self.maximum_fanout,len(peers))
         for peer in peers:
             if len(self.queue)>=4096:
                 self.drops+=1;continue
+            self.scheduled.add((message['source'],message['id'],peer))
             self.sequence+=1;heapq.heappush(self.queue,(now+self.delay,self.sequence,peer,relay,ttl,copy.deepcopy(message)))
 
     def publish(self,source,messages,states,now):
@@ -37,7 +51,7 @@ class LocalRouter:
             if message.get('source')!=source or source not in self.fleet:raise ValueError('message identity denied')
             key=(source,message['id'])
             if key in self.published:continue
-            self.published.add(key);self.seen.add((source,message['id'],source))
+            self.published.add(key);self.seen.add((source,message['id'],source));self.scheduled.add((source,message['id'],source))
             if message['kind']=='OBS' and self.drop_observations_from.get(source,-1)>now:
                 self.drops+=1;self.log.write(event='cooperation_packet_dropped',sim_time=now,agent_id=source,kind='OBS',reason='explicit_simulated_observation_link_fault');continue
             self._schedule(source,message,states,now,message.get('ttl',5))
@@ -70,7 +84,14 @@ class CooperativeActor:
         self.bids={};self.quarantine={};self.known_target=None;self.own_seen=None;self.observations={}
         self.outbox=[];self.seen=set();self.receipts=[];self.start_receipt=None;self.accept_receipt=None
         self.own=None;self.initial=None;self.now=0.;self.last_emit={};self.last_reason='';self.go_count=0;self.pause_count=0
-        self.last_explanation='';self._cooldown=0.;self.last_model_action=None
+        self.last_explanation='';self._cooldown=0.;self.last_model_action=None;self.lock_since=None;self.lock_announced=False
+        self.search=None
+        if settings.get('exploration'):
+            from .exploration import SearchState
+            search_cfg=dict(settings['exploration']);search_cfg['distance_fn']=settings.get('distance_fn')
+            def search_emit(kind,body):
+                self.emit(kind,body);self.event('search_sector_visited' if kind=='SEARCH_REPORT' else 'search_sector_claimed',body=copy.deepcopy(body))
+            self.search=SearchState(actor_id,kind,fleet,search_cfg,search_emit)
 
     def event(self,event_name,**extra):self.log.write(event=event_name,agent_id=self.id,sim_time=self.now,**extra)
     def emit(self,kind,body,epoch=None):
@@ -101,6 +122,7 @@ class CooperativeActor:
         key=(message['source'],message['id'])
         if key in self.seen:return
         self.seen.add(key);source=message['source'];kind=message['kind'];body=message.get('body',{})
+        if self.search:self.search.receive(message,now)
         if kind in ('CFP','SIGHTING'):
             target=body.get('target')
             if target and (self.known_target is None or target['sim_time']>self.known_target['sim_time']):self.known_target=copy.deepcopy(target)
@@ -132,7 +154,7 @@ class CooperativeActor:
         if not self.known_target or not self.own:return {}
         target=self.known_target['position'];result={}
         if self.kind=='aerial':
-            visible=bool(self.own_seen and self.now-self.own_seen['sim_time']<=.5)
+            visible=bool(self.own_seen and self.now-self.own_seen['sim_time']<=.5 and self.lock_since is not None and self.now-self.lock_since>=self.cfg.get('minimum_lock_seconds',0.))
             result['tracker']=math.dist(self.own['position'][:2],target[:2]) if visible else None
         else:
             for role in ROLES[1:]:
@@ -149,6 +171,7 @@ class CooperativeActor:
         self.now=now;tool=None
         if not self.started:tool='begin_search'
         elif self.leader and not self.volunteered:tool='offer_support'
+        elif self.search and not self.known_target and self.search.goal is None and self.search.candidates(now):tool='select_search_sector'
         elif self.proposal and self.role() and not self.accepted:tool='accept_team'
         elif self.id==self.leader and not self.proposal and now>=self._cooldown:
             bids=self.eligible_bids();ground=[a for a in bids if self.fleet[a]=='ground'];air=[a for a in bids if self.fleet[a]=='aerial']
@@ -160,6 +183,7 @@ class CooperativeActor:
              'target':copy.deepcopy(self.known_target),'my_costs':self._costs(),'received_bids':self.eligible_bids(),
              'proposal':copy.deepcopy(self.proposal),'ready_members':copy.deepcopy(self.readies),'last_pause_reason':self.last_reason,
              'quarantined_trackers':sorted(a for a,t in self.quarantine.items() if t>now)}
+        if tool=='select_search_sector':obs.update(search_candidates=self.search.candidates(now),search_knowledge=self.search.snapshot())
         return {'tool':tool,'observation':obs}
 
     def apply_model_call(self,name,args,model_receipt,now):
@@ -170,6 +194,9 @@ class CooperativeActor:
         if name in ('begin_search','offer_support') and args:raise ValueError('unexpected arguments')
         if name=='begin_search':self.started=True;self.start_receipt=copy.deepcopy(model_receipt);self.phase='searching'
         elif name=='offer_support':self.volunteered=True;self.phase='offering';self.last_emit.pop('bid',None)
+        elif name=='select_search_sector':
+            if set(args)!={'sector_id'} or self.search is None:raise ValueError('invalid search arguments')
+            self.search.select(args['sector_id'],model_receipt,now);self.phase='searching'
         elif name=='propose_team':
             members={r:args.get(r) for r in ROLES}
             if set(args)!=set(ROLES) or not self._valid_members(members):raise ValueError('invalid coalition members')
@@ -196,14 +223,19 @@ class CooperativeActor:
     def advance(self,now,own_state,visible_target):
         self.now=now;self.own=copy.deepcopy(own_state)
         if self.initial is None:self.initial=copy.deepcopy(own_state['position'])
+        if self.search:self.search.advance(now,own_state)
         if not self.started:return {'skill':'hold','reason':'awaiting_model_start'}
         if visible_target:
+            if self.own_seen is None or now-self.own_seen['sim_time']>.35:self.lock_since=now;self.lock_announced=False
             self.own_seen=copy.deepcopy(visible_target)
             if not self.known_target or visible_target['sim_time']>=self.known_target['sim_time']:self.known_target=copy.deepcopy(visible_target)
             if self.leader is None:
                 self.leader=self.id;self.epoch=max(1,self.epoch);self.emit('CFP',{'target':visible_target,'summary':'发现移动目标，请邻域成员报价并组队'})
                 self.event('cooperation_target_discovered',target=copy.deepcopy(visible_target))
+            if self.kind=='aerial' and not self.lock_announced and now-self.lock_since>=self.cfg.get('minimum_lock_seconds',0.):
+                self.lock_announced=True;self.event('cooperation_target_lock_acquired',target=copy.deepcopy(visible_target),continuous_seconds=now-self.lock_since)
             if self.kind=='aerial' and self.due('sighting',1.):self.emit('SIGHTING',{'target':visible_target,'summary':'原生观测更新，供搜索与候选资格使用'})
+        if self.search and self.leader==self.id and self.known_target and self.due('cfp_refresh',2.):self.emit('CFP',{'target':self.known_target,'summary':'目标已发现，邻域协商与报告续传'})
         if self.volunteered and self.due('bid',1.):
             body={'costs':self._costs(),'kind':self.kind,'summary':self.id+'发布自身可达性/预计路径成本'}
             self.bids[self.id]=dict(copy.deepcopy(body),received_at=now);self.last_emit.setdefault('first_bid',now);self.emit('BID',body)
@@ -211,7 +243,7 @@ class CooperativeActor:
         if self.proposal and self.accepted:
             p=self.proposal
             if role=='tracker' and self.own_seen and now-self.own_seen['sim_time']<=.3 and self.due('obs',.2):
-                self.observations[p['id']]=copy.deepcopy(self.own_seen);self.emit('OBS',{'proposal_id':p['id'],'target':self.own_seen,'summary':'主跟踪者持续发送原生目标观测'})
+                self.observations[p['id']]=copy.deepcopy(self.own_seen);self.emit('OBS',{'proposal_id':p['id'],'members':list(p['members'].values()),'target':self.own_seen,'summary':'主跟踪者持续发送原生目标观测'})
             target=self.current_target()
             if target is None and self.phase in ('running','synchronizing'):
                 self._abort('stale_tracker_data');return {'skill':'hold','reason':'stale_tracker_data'}
@@ -238,6 +270,8 @@ class CooperativeActor:
         if self.kind=='aerial' and self.known_target:
             center=self.known_target['position'];index=list(self.fleet).index(self.id);angle=index*2.399
             return {'skill':'move','target':[center[0]+1.8*math.cos(angle),center[1]+1.8*math.sin(angle),own_state['position'][2]],'origin':self.start_receipt,'role':'observer_backup'}
+        if self.search and not self.known_target:return self.search.command()
+        if self.search and self.known_target:return {'skill':'hold','reason':'supporting_joint_team'}
         goals=self.cfg.get('search_goals',{}).get(self.id,[])
         if goals:
             goal=goals[int(now/5)%len(goals)];return {'skill':'move','target':list(goal),'origin':self.start_receipt,'role':'search'}
@@ -248,7 +282,8 @@ class CooperativeActor:
         return {'id':self.id,'phase':self.phase,'role':self.role(),'leader':self.leader,'proposal':copy.deepcopy(p),
                 'tracker_age':self.now-target['sim_time'] if target else None,'known_target':copy.deepcopy(self.known_target),
                 'accepted':self.accepted,'ready':bool(self.readies.get(self.id,{}).get('ready')),'go_count':self.go_count,'pause_count':self.pause_count,
-                'last_reason':self.last_reason,'last_explanation':self.last_explanation,'last_model_action':self.last_model_action}
+                'last_reason':self.last_reason,'last_explanation':self.last_explanation,'last_model_action':self.last_model_action,
+                'search':self.search.snapshot() if self.search else None,'lock_valid':bool(self.kind=='aerial' and self.own_seen and self.now-self.own_seen['sim_time']<=.5 and self.lock_since is not None and self.now-self.lock_since>=self.cfg.get('minimum_lock_seconds',0.))}
 
 
 class ContainmentJudge:

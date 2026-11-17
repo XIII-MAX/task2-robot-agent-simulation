@@ -8,7 +8,7 @@ from tools_v8.verify_cooperation_run import verify,require
 def launch(index,preflight):
     config=Path(resolve_scene_index(index));root=Path(preflight).resolve();proof=verify(root,live=False);manifest=json.loads((root/'manifest.json').read_text())
     require(hashlib.sha256(config.read_bytes()).hexdigest()==manifest.get('scene_config_sha256'),'preflight config differs')
-    fingerprints=manifest.get('source_sha256',{});require(len(fingerprints)==4,'preflight source binding unavailable; rerun native preflight')
+    fingerprints=manifest.get('source_sha256',{});require(len(fingerprints)>=4,'preflight source binding unavailable; rerun native preflight')
     project=Path(__file__).resolve().parents[1]
     for name,expected in fingerprints.items():require((project/'closed_loop_v8'/name).is_file() and hashlib.sha256((project/'closed_loop_v8'/name).read_bytes()).hexdigest()==expected,'source changed after native preflight: '+name)
     catalog=json.loads((project/'config/scenes.json').read_text())['scenes'];entry=next((x for x in catalog if Path(x['index']).resolve()==Path(index).resolve()),None)

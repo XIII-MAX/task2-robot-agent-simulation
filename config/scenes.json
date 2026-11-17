@@ -23,6 +23,12 @@
       "label": "scene_002 · 空地紧耦合动态围控",
       "index": "/home/dataset-assist-0/datasets/derived/scene002_coupled_containment_20261116_v2/scene_index.json",
       "description": "独立模型协商四成员合同，持续跟踪与三地面动态围控；观测断链后暂停、换机、重新确认。仿真语义识别，尺度未实测。"
+    },
+    {
+      "id": "scene002_wide_search",
+      "label": "scene_002 · 广域搜索、空中锁定与多车围控",
+      "index": "/home/dataset-assist-0/datasets/derived/scene002_wide_search_20261117/scene_index.json",
+      "description": "空地自主认领未知搜索区，发现后持续锁定、长程集合、联合动态围控。100×80任务空域；可靠地面约55×27。源尺度未实测。"
     }
   ]
 }
