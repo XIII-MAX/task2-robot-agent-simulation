@@ -1,0 +1,34 @@
+import unittest
+import numpy as np
+
+class TestClearCore(unittest.TestCase):
+ def test_density_selection_keeps_concave_tiles_instead_of_filling_the_box(self):
+  from closed_loop_v8.clear_core import quality_tiles,inside_core
+  index={'tiles':[{'tile_id':str(i),'origin':p,'width':1.,'point_count':n,'grid':p} for i,(p,n) in enumerate([([0,0],1000),([1,0],950),([0,1],900),([1,1],10)])]}
+  tiles,threshold=quality_tiles(index,10.,quantile=.25)
+  self.assertEqual(len(tiles),3);self.assertTrue(inside_core([5,15],tiles));self.assertFalse(inside_core([15,15],tiles));self.assertGreater(threshold,10)
+ def test_sectors_and_spread_starts_stay_in_clear_core_and_air_clearance(self):
+  from closed_loop_v8.clear_core import core_sectors,core_spawns
+  tiles=[{'bounds':[-100,200,-100,100]}]
+  class Nav:
+   def aerial_is_safe(self,p):return p[0]<150
+  sectors=core_sectors(tiles,Nav(),20.,200.)
+  self.assertGreater(len(sectors),80);self.assertTrue(all(s['position'][0]<150 for s in sectors))
+  starts=core_spawns(sectors,5,[150,0],80.)
+  self.assertEqual(len(starts),5);self.assertGreater(np.ptp(starts[:,0]),150);self.assertTrue(all(np.linalg.norm(p[:2]-[150,0])>=80 for p in starts))
+ def test_malformed_or_empty_quality_data_is_rejected(self):
+  from closed_loop_v8.clear_core import quality_tiles
+  with self.assertRaises(ValueError):quality_tiles({'tiles':[]},1.)
+  with self.assertRaises(ValueError):quality_tiles({'tiles':[{'width':1,'origin':[0,0],'point_count':500}]},-1.)
+ def test_director_starts_global_then_visits_different_real_scout_districts(self):
+  import copy
+  from closed_loop_v8.clear_core import scout_view
+  spec={'search_eye':[0,-400,600],'search_target':[0,0,0],'overview_seconds':8.,'scout_cycle_seconds':16.,'scout_eye_offset':[65,-85,95]}
+  states={'U1':{'kind':'aerial','position':[-200,0,200]},'U2':{'kind':'aerial','position':[200,0,202]}};before=copy.deepcopy(states)
+  self.assertIsNone(scout_view(spec,states,0)[2]);self.assertEqual(scout_view(spec,states,9)[2],'U1');self.assertEqual(scout_view(spec,states,25)[2],'U2')
+  self.assertGreater(np.linalg.norm(np.array(scout_view(spec,states,9)[1])-scout_view(spec,states,25)[1]),300);self.assertEqual(states,before)
+ def test_edge_scout_camera_looks_inward_across_the_clear_core(self):
+  from closed_loop_v8.clear_core import scout_view
+  spec={'search_eye':[0,-400,600],'search_target':[0,0,0],'overview_seconds':8.,'scout_cycle_seconds':16.,'scout_eye_offset':[65,-85,95],'core_center':[0,0]}
+  eye,target,actor=scout_view(spec,{'U1':{'kind':'aerial','position':[-400,0,200]}},9)
+  self.assertLess(eye[0],target[0]);self.assertGreater(eye[2],target[2])

@@ -40,6 +40,40 @@ def verify_search(root,summary,manifest,events,actions):
     require(proof.get('generated') is False and path.is_relative_to(root) and path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==proof.get('sha256'),'raw native discovery image missing')
     return {'discovered_by':discovery['observer'],'discovered_at':discovery['sim_time'],'locked_by':lock['observer'],'locked_at':lock['sim_time'],'searching_robots_before_discovery':moving,'visited_before_discovery':len({e['body']['sector_id'] for e in visits}),'visited_total':search['visited_count'],'sectors_total':search['total']}
 
+def verify_report_approaches(approaches,frames):
+    import math
+    require(len({e['agent_id'] for e in approaches})>=2,'two distinct model-authorized report responders required')
+    approached=[]
+    for event in approaches:
+        a=event['agent_id'];p=event['target']['position'];initial=math.dist(event['own_position'][:2],p[:2])
+        distances=[math.dist(r['agents'][a]['position'][:2],p[:2]) for r in frames if r['sim_time']>=event['sim_time']]
+        if distances and min(distances)<90 and initial-min(distances)>=20:approached.append(a)
+    require(len(set(approached))>=2,'two distinct responders need physical long-range approach evidence')
+    return sorted(set(approached))
+
+def verify_clear_core(summary,manifest,events,actions,frames):
+    import math
+    import numpy as np
+    from closed_loop_v8.clear_core import quality_tiles,inside_core
+    cfg=manifest['scene'];explore=cfg['cooperation']['exploration'];core=explore['clear_core'];air={a:p for a,p in cfg['starts'].items() if a.startswith('U')}
+    span=np.ptp(np.array(list(air.values()))[:,:2],axis=0)
+    require(span[0]>=400 and span[1]>=200,'distributed clear-core aerial starts missing')
+    source=Path(core['source_index']);require(source.is_file() and hashlib.sha256(source.read_bytes()).hexdigest()==core['source_index_sha256'],'clear-core source provenance differs')
+    tiles,threshold=quality_tiles(json.loads(source.read_text()),cfg['scene_scale'])
+    require(tiles==core['tiles'] and threshold==core['quality_minimum_sample_count'],'clear-core mask does not match qualified source density')
+    require(all(inside_core(s['position'],tiles) for s in explore['sectors'] if s['kind']=='aerial'),'search sector lies outside the quality core')
+    target=cfg['cooperation']['arena']['center'];visits=[e for e in events if e.get('event')=='search_sector_visited' and e['agent_id'].startswith('U') and math.dist(e['body']['position'][:2],target)>100]
+    districts={e['agent_id'] for e in visits};require(len(districts)>=3,'actual distant core exploration missing')
+    discovery=summary['search_mission']['discovery']['sim_time']
+    continued={e['agent_id'] for e in actions if e['name']=='select_search_sector' and e['agent_id'].startswith('U') and e['sim_time']>discovery}
+    require(len(continued)>=2,'unselected scouts did not continue exploration after the report')
+    approaches=[e for e in events if e.get('event')=='cooperation_report_response_started'];approached=verify_report_approaches(approaches,frames)
+    focuses={r.get('camera',{}).get('director_focus') for r in frames}-{None,'joint_team'}
+    require(len(focuses)>=3,'native director did not show multiple search districts')
+    return {'quality_tiles':len(tiles),'clear_core_bounds':core['clear_core_bounds'],'clear_core_area':core['clear_core_area'],'air_initial_span':span.tolist(),
+        'distant_search_actors':sorted(districts),'continued_search_after_report':sorted(continued),'model_authorized_approach_actors':sorted(set(approached)),
+        'native_search_camera_districts':sorted(focuses),'ground_scope':'existing reachable supported mesh; no invented connecting floor'}
+
 
 def verify(root,live=True):
     root=Path(root).resolve();s=json.loads((root/'summary.json').read_text());m=json.loads((root/'manifest.json').read_text());check_summary(s,m,live)
@@ -68,7 +102,8 @@ def verify(root,live=True):
     for e in proof:
         p=Path(e['path']).resolve();require(e.get('generated') is False and p.is_relative_to(root) and p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==e['sha256'],'invalid native RGB evidence')
     search_report=verify_search(root,s,m,events,actions) if m.get('scene',{}).get('cooperation',{}).get('exploration') else None
-    return {'search':search_report,'passed':True,'live':live,'native_physics':True,'robots':len(m['robots']),'recording':str(root),'sim_seconds':s['sim_time'],'wall_seconds':s['wall_time'],
+    core_report=verify_clear_core(s,m,events,actions,[json.loads(line) for line in (root/'frames.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]) if m.get('scene',{}).get('cooperation',{}).get('exploration',{}).get('clear_core') else None
+    return {'clear_core':core_report,'search':search_report,'passed':True,'live':live,'native_physics':True,'robots':len(m['robots']),'recording':str(root),'sim_seconds':s['sim_time'],'wall_seconds':s['wall_time'],
             'model_responses':len(responses),'protocol_actions':len(actions),'tracker_before':fault['source'],'tracker_after':final['members']['tracker'],'roles':final['members'],
             'hold_seconds':s['cooperation']['metrics']['hold_seconds'],'hold_displacement':s['cooperation']['metrics']['hold_displacement'],'target_distance':s['target_audit']['distance_m'],
             'surface_guard':s['surface_guard'],'limitations':s['limitations']}

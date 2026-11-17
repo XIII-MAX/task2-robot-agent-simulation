@@ -27,7 +27,7 @@ def export(root,output,seconds=75,fps=15):
         for number,t in enumerate(samples):
             row=rows[max(0,bisect.bisect_right(times,float(t))-1)];used_rows.add(row['frame']);state=row['public_state'];joint=row['cooperation_mission'];members=joint.get('roles',{});metrics=joint.get('metrics',{});phase=joint.get('phase','searching');now=row['sim_time']
             canvas=Image.new('RGB',(1920,1080),'#f1f6f3');d=ImageDraw.Draw(canvas)
-            d.text((24,14),'scene_002 · 广域搜索—空中锁定—联合围控' if cfg['cooperation'].get('exploration') else '空地紧耦合协作 · 搜索与动态围控',font=title,fill='#173b30');d.text((24,60),'真实 DeepSeek + Isaac PhysX / 原生画面变速回放 / 仿真 '+format(now,'.1f')+' s',font=small,fill='#537267')
+            d.text((24,14),'scene_002 · 全清晰核心区搜索—空中复核—联合围控' if cfg['cooperation'].get('exploration',{}).get('clear_core') else 'scene_002 · 广域搜索—空中锁定—联合围控' if cfg['cooperation'].get('exploration') else '空地紧耦合协作 · 搜索与动态围控',font=title,fill='#173b30');d.text((24,60),'真实 DeepSeek + Isaac PhysX / 原生画面变速回放 / 仿真 '+format(now,'.1f')+' s',font=small,fill='#537267')
             d.rounded_rectangle((1275,20,1896,88),radius=10,fill='#fff');d.text((1295,36),PHASES.get(phase,phase),font=body,fill='#007b68')
             path=(root/row['image']).resolve()
             if not path.is_relative_to(root):raise ValueError('image escaped recording')
@@ -59,6 +59,10 @@ def export(root,output,seconds=75,fps=15):
             if wide:
                 bounds=wide['mission_bounds']
                 def map_point(p):return (1332+(p[0]-bounds[0])/(bounds[1]-bounds[0])*528,980-(p[1]-bounds[2])/(bounds[3]-bounds[2])*390)
+                core=wide.get('clear_core')
+                if core:
+                    for tile in core['tiles']:
+                        b=tile['bounds'];a=map_point([b[0],b[2]]);z=map_point([b[1],b[3]]);d.rectangle((a[0],z[1],z[0],a[1]),fill='#edf5ef',outline='#c2d6c8',width=1)
                 for a,trail in search.get('trails',{}).items():
                     if len(trail)>1:d.line([map_point(p) for p in trail],fill='#c0d6ce' if a.startswith('G') else '#c3ccef',width=2)
                 for sector in search.get('sectors',[]):

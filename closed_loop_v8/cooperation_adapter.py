@@ -164,11 +164,18 @@ class CooperationAdapter(IsaacAdapter):
         if not self.scenario['cooperation'].get('director'):return
         phase=mission['phase'];known=mission.get('target');self.camera_mode='lock' if mission.get('proposal') else 'search'
         if known and mission.get('ground_max_distance',0.)<=12. and (mission.get('proposal') or phase in ('holding','completed','paused','reforming')):
-            p=np.array(known['position']);desired_eye=p+[9.,-12.,16.];desired_target=p
+            p=np.array(known['position']);desired_eye=p+[9.,-12.,16.];desired_target=p;self.director_focus='joint_team'
+        elif self.scenario['cooperation'].get('exploration',{}).get('clear_core'):
+            from .clear_core import scout_view
+            desired_eye,desired_target,self.director_focus=scout_view(self.scenario['cooperation']['director'],{a:self.state(a) for a in self.robots},self.cooperation_time)
+            desired_eye=np.array(desired_eye);desired_target=np.array(desired_target)
         else:
             spec=self.scenario['cooperation']['director'];desired_eye=np.array(spec['search_eye']);desired_target=np.array(spec['search_target'])
         self.scenario['camera_eye']=(.94*np.array(self.scenario['camera_eye'])+.06*desired_eye).tolist()
         self.scenario['camera_target']=(.94*np.array(self.scenario['camera_target'])+.06*desired_target).tolist()
+
+    def camera_metadata(self):
+        result=super().camera_metadata();result['director_focus']=getattr(self,'director_focus',None);return result
 
     def move_exact(self,actor,target):
         target=list(target);old=self._move_requests.get(actor)

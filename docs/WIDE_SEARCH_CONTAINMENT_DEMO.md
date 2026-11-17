@@ -1,5 +1,7 @@
 # scene_002 广域搜索、空中锁定与多车围控
 
+当前已有覆盖整个清晰核心区的真实验收版本，见 [CLEAR_CORE_SEARCH_DEMO.md](CLEAR_CORE_SEARCH_DEMO.md)。本文保留100×80版本证据。
+
 2026-11-17。广域版本已通过第三次真实DeepSeek＋原生PhysX严格验收；原生脚本模型预检与真实 DeepSeek 验收分开保存。原小范围演示及其证据仍保留。
 
 ## 运行方式与场景边界

@@ -85,6 +85,7 @@ class CooperativeActor:
         self.outbox=[];self.seen=set();self.receipts=[];self.start_receipt=None;self.accept_receipt=None
         self.own=None;self.initial=None;self.now=0.;self.last_emit={};self.last_reason='';self.go_count=0;self.pause_count=0
         self.last_explanation='';self._cooldown=0.;self.last_model_action=None;self.lock_since=None;self.lock_announced=False
+        self.report_received_at=None;self.response_receipt=None;self._response_candidates_cache=[]
         self.search=None
         if settings.get('exploration'):
             from .exploration import SearchState
@@ -125,6 +126,7 @@ class CooperativeActor:
         if self.search:self.search.receive(message,now)
         if kind in ('CFP','SIGHTING'):
             target=body.get('target')
+            if target and self.report_received_at is None:self.report_received_at=now
             if target and (self.known_target is None or target['sim_time']>self.known_target['sim_time']):self.known_target=copy.deepcopy(target)
             if kind=='CFP':self.leader=min(filter(None,(self.leader,source)));self.epoch=max(1,self.epoch)
         elif kind=='BID':self.bids[source]=dict(copy.deepcopy(body),received_at=now)
@@ -165,14 +167,34 @@ class CooperativeActor:
         return result
     def eligible_bids(self):
         return {a:copy.deepcopy(b) for a,b in self.bids.items() if self.now-b['received_at']<=8 and (self.fleet[a]!='aerial' or self.quarantine.get(a,-1)<=self.now) and any(v is not None for v in b.get('costs',{}).values())}
+    def clear_core_mode(self):return bool(self.search and self.cfg.get('exploration',{}).get('continue_unselected_aerial_search'))
+    def response_candidates(self):
+        if not self.clear_core_mode() or not self.known_target:return []
+        costs={}
+        for a,bid in self.bids.items():
+            value=bid.get('approach_distance')
+            if self.fleet[a]=='aerial' and self.now-bid['received_at']<=8 and self.quarantine.get(a,-1)<=self.now and isinstance(value,(int,float)) and math.isfinite(value) and value>=0:costs[a]=value
+        if self.kind=='aerial' and self.own and self.quarantine.get(self.id,-1)<=self.now:costs[self.id]=math.dist(self.own['position'][:2],self.known_target['position'][:2])
+        expected={a for a,k in self.fleet.items() if k=='aerial' and self.quarantine.get(a,-1)<=self.now}
+        # An incomplete or expired neighborhood is not evidence that self is
+        # the nearest remaining scout. Retain the last complete private view;
+        # on first contact, keep searching until all eligible bids are fresh.
+        if expected<=set(costs):self._response_candidates_cache=sorted(costs,key=lambda a:(costs[a],a))[:self.cfg['exploration'].get('response_candidate_count',2)]
+        return [a for a in self._response_candidates_cache if a in expected]
+    def continue_search(self):
+        if not self.known_target:return True
+        if not self.clear_core_mode() or self.kind!='aerial' or self.role() or self.id==self.leader:return False
+        if self.report_received_at is None or self.now-self.report_received_at<self.cfg['exploration'].get('response_bid_grace_seconds',2.):return False
+        return self.id not in self.response_candidates()
     def all_ready(self):
         return bool(self.proposal) and all(a in self.acks and a in self.readies and self.readies[a].get('ready') and self.now-self.readies[a]['received_at']<=2 for a in self.proposal['members'].values())
     def model_request(self,now):
         self.now=now;tool=None
         if not self.started:tool='begin_search'
         elif self.leader and not self.volunteered:tool='offer_support'
-        elif self.search and not self.known_target and self.search.goal is None and self.search.candidates(now):tool='select_search_sector'
         elif self.proposal and self.role() and not self.accepted:tool='accept_team'
+        elif self.clear_core_mode() and self.kind=='aerial' and self.known_target and not self.role() and self.response_receipt is None and self.report_received_at is not None and now-self.report_received_at>=self.cfg['exploration'].get('response_bid_grace_seconds',2.) and self.id in self.response_candidates():tool='approach_report'
+        elif self.search and self.continue_search() and self.search.goal is None and self.search.candidates(now):tool='select_search_sector'
         elif self.id==self.leader and not self.proposal and now>=self._cooldown:
             bids=self.eligible_bids();ground=[a for a in bids if self.fleet[a]=='ground'];air=[a for a in bids if self.fleet[a]=='aerial']
             if len(ground)>=3 and air and now-self.last_emit.get('first_bid',now)>=1.:tool='propose_team'
@@ -184,6 +206,7 @@ class CooperativeActor:
              'proposal':copy.deepcopy(self.proposal),'ready_members':copy.deepcopy(self.readies),'last_pause_reason':self.last_reason,
              'quarantined_trackers':sorted(a for a,t in self.quarantine.items() if t>now)}
         if tool=='select_search_sector':obs.update(search_candidates=self.search.candidates(now),search_knowledge=self.search.snapshot())
+        if tool=='approach_report':obs.update(response_candidates=self.response_candidates(),response_distance=math.dist(self.own['position'][:2],self.known_target['position'][:2]),report_age=now-self.known_target['sim_time'])
         return {'tool':tool,'observation':obs}
 
     def apply_model_call(self,name,args,model_receipt,now):
@@ -191,9 +214,11 @@ class CooperativeActor:
         if not model_receipt or model_receipt.get('owner')!=self.id:raise ValueError('model receipt identity denied')
         request=self.model_request(now)
         if not request or name!=request['tool']:raise ValueError('tool not valid in current protocol phase')
-        if name in ('begin_search','offer_support') and args:raise ValueError('unexpected arguments')
+        if name in ('begin_search','offer_support','approach_report') and args:raise ValueError('unexpected arguments')
         if name=='begin_search':self.started=True;self.start_receipt=copy.deepcopy(model_receipt);self.phase='searching'
         elif name=='offer_support':self.volunteered=True;self.phase='offering';self.last_emit.pop('bid',None)
+        elif name=='approach_report':
+            self.response_receipt=copy.deepcopy(model_receipt);self.phase='verifying_report';self.event('cooperation_report_response_started',target=copy.deepcopy(self.known_target),own_position=copy.deepcopy(self.own['position']),response_candidates=self.response_candidates(),model_receipt=copy.deepcopy(model_receipt))
         elif name=='select_search_sector':
             if set(args)!={'sector_id'} or self.search is None:raise ValueError('invalid search arguments')
             self.search.select(args['sector_id'],model_receipt,now);self.phase='searching'
@@ -226,6 +251,7 @@ class CooperativeActor:
         if self.search:self.search.advance(now,own_state)
         if not self.started:return {'skill':'hold','reason':'awaiting_model_start'}
         if visible_target:
+            if self.report_received_at is None:self.report_received_at=now
             if self.own_seen is None or now-self.own_seen['sim_time']>.35:self.lock_since=now;self.lock_announced=False
             self.own_seen=copy.deepcopy(visible_target)
             if not self.known_target or visible_target['sim_time']>=self.known_target['sim_time']:self.known_target=copy.deepcopy(visible_target)
@@ -238,6 +264,7 @@ class CooperativeActor:
         if self.search and self.leader==self.id and self.known_target and self.due('cfp_refresh',2.):self.emit('CFP',{'target':self.known_target,'summary':'目标已发现，邻域协商与报告续传'})
         if self.volunteered and self.due('bid',1.):
             body={'costs':self._costs(),'kind':self.kind,'summary':self.id+'发布自身可达性/预计路径成本'}
+            if self.clear_core_mode() and self.kind=='aerial' and self.known_target:body['approach_distance']=math.dist(self.own['position'][:2],self.known_target['position'][:2])
             self.bids[self.id]=dict(copy.deepcopy(body),received_at=now);self.last_emit.setdefault('first_bid',now);self.emit('BID',body)
         role=self.role()
         if self.proposal and self.accepted:
@@ -267,6 +294,12 @@ class CooperativeActor:
             else:goal=formation_goal(target['position'],role,self.cfg.get('radius',1.8))
             return {'skill':'move','target':goal,'origin':copy.deepcopy(self.accept_receipt),'proposal_id':p['id'],'role':role}
         if self.phase=='paused' and now<self._cooldown:return {'skill':'hold','reason':self.last_reason}
+        if self.clear_core_mode() and self.kind=='aerial' and self.known_target:
+            if self.continue_search():return self.search.command()
+            if self.id in self.response_candidates() and self.response_receipt:
+                self.phase='verifying_report'
+                return {'skill':'move','target':self.known_target['position'][:2]+[own_state['position'][2]],'origin':copy.deepcopy(self.response_receipt),'role':'report_verification'}
+            return {'skill':'hold','reason':'awaiting_report_response_model_or_bids'}
         if self.kind=='aerial' and self.known_target:
             center=self.known_target['position'];index=list(self.fleet).index(self.id);angle=index*2.399
             return {'skill':'move','target':[center[0]+1.8*math.cos(angle),center[1]+1.8*math.sin(angle),own_state['position'][2]],'origin':self.start_receipt,'role':'observer_backup'}
@@ -283,7 +316,7 @@ class CooperativeActor:
                 'tracker_age':self.now-target['sim_time'] if target else None,'known_target':copy.deepcopy(self.known_target),
                 'accepted':self.accepted,'ready':bool(self.readies.get(self.id,{}).get('ready')),'go_count':self.go_count,'pause_count':self.pause_count,
                 'last_reason':self.last_reason,'last_explanation':self.last_explanation,'last_model_action':self.last_model_action,
-                'search':self.search.snapshot() if self.search else None,'lock_valid':bool(self.kind=='aerial' and self.own_seen and self.now-self.own_seen['sim_time']<=.5 and self.lock_since is not None and self.now-self.lock_since>=self.cfg.get('minimum_lock_seconds',0.))}
+                'search':self.search.snapshot() if self.search else None,'response_candidate':self.id in self.response_candidates(),'response_committed':bool(self.response_receipt),'lock_valid':bool(self.kind=='aerial' and self.own_seen and self.now-self.own_seen['sim_time']<=.5 and self.lock_since is not None and self.now-self.lock_since>=self.cfg.get('minimum_lock_seconds',0.))}
 
 
 class ContainmentJudge:
