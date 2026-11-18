@@ -47,8 +47,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     profiles_config=load_settings(profiles) if mode=='live' else None
     drivers={a:CooperativeModel(a,fleet,profiles_config.for_agent(a,mode) if profiles_config else None,log,mode) for a in fleet}
     manifest={'mode':mode,'scene':cfg,'robots':list(fleet),'tasks':{a:shared_task(a) for a in fleet},'mission':mission or cfg.get('mission','联合围控'),
-              'scene_config_sha256':hashlib.sha256(config.read_bytes()).hexdigest(),'source_sha256':{n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in ('cooperation.py','cooperation_adapter.py','cooperation_models.py','cooperation_run.py',*(['exploration.py','controllers.py'] if settings.get('exploration') else []),*(['clear_core.py'] if settings.get('exploration',{}).get('clear_core') else []))},'model_profiles':{a:{'provider':d.client.profile.provider,'model':d.client.model} if d.client else {'provider':'MOCK_ONLY','model':'SCRIPTED_PREFLIGHT'} for a,d in drivers.items()}}
-    atomic_json(out/'manifest.json',manifest);adapter=None;environment=None;pool=ThreadPoolExecutor(max_workers=len(fleet));pending={};commands={};last_motion={};decisions=0;errors=0;started=time.monotonic()
+              'scene_config_sha256':hashlib.sha256(config.read_bytes()).hexdigest(),'source_sha256':{n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in ('cooperation.py','cooperation_adapter.py','cooperation_models.py','cooperation_run.py',*(['exploration.py','controllers.py'] if settings.get('exploration') else []),*(['clear_core.py'] if settings.get('exploration',{}).get('clear_core') else []),*(['factory_roads.py','road_navigation.py','scene_automation.py','isaac_adapter.py'] if cfg.get('long_road_navigation') else []))},'model_profiles':{a:{'provider':d.client.profile.provider,'model':d.client.model} if d.client else {'provider':'MOCK_ONLY','model':'SCRIPTED_PREFLIGHT'} for a,d in drivers.items()}}
+    atomic_json(out/'manifest.json',manifest);adapter=None;environment=None;pool=ThreadPoolExecutor(max_workers=len(fleet));pending={};commands={};last_motion={};motion_retry_at={};decisions=0;errors=0;started=time.monotonic()
     faults=None;first_joint=None;initial_tracker=None;pause_observed=False;tracker_changed=False;completed=False;last_metrics={};evidence=[];last_frame=-1;last_views={};search_audit=None;discovery_evidence=None;director_mission=None
     try:
         if session is not None and session.get('adapter') is not None and isinstance(session['adapter'],CooperationAdapter):
@@ -60,6 +60,9 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
         manifest['native_physics']=bool(adapter.native_physics);atomic_json(out/'manifest.json',manifest)
         atomic_json(out/'startup.json',{'ready':True,'warm':warm,'ready_seconds':time.monotonic()-started,'phase':'联合围控场景已就绪'})
         actor_settings={k:copy.deepcopy(v) for k,v in settings.items() if k not in ('arena','activate_at','target_id','director','fault_after_joint_seconds','observation_fault_duration')}
+        # Operator-only deployment provenance includes the hidden target used
+        # by scenario generation. It must never enter a private Actor config.
+        if actor_settings.get('exploration'):actor_settings['exploration'].pop('factory_ground',None)
         distance_cache={}
         def distance(start,goal):
             nav=adapter.surface_map
@@ -69,6 +72,9 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 if len(distance_cache)>5000:distance_cache.pop(next(iter(distance_cache)))
             return distance_cache[key]
         actor_settings['distance_fn']=distance
+        if cfg.get('long_road_navigation'):
+            from .road_navigation import RoadDistance
+            actor_settings['distance_fn']=RoadDistance(adapter.surface_map,cache_size=256)
         actors={a:CooperativeActor(a,k,fleet,actor_settings,log) for a,k in fleet.items()};router=LocalRouter(fleet,log,radius=settings.get('neighbor_radius',12.));judge=ContainmentJudge(settings)
         if settings.get('exploration'):
             from .exploration import SearchAudit
@@ -107,10 +113,16 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 command=actor.advance(now,states[a],visible);commands[a]=command
                 if command['skill']=='move':
                     target=command['target'];previous=last_motion.get(a)
-                    if previous is None or len(previous)!=len(target) or math.dist(previous,target)>.025:
-                        adapter.move_exact(a,target);last_motion[a]=target
-                        log.write(event='cooperation_control',agent_id=a,sim_time=now,target=target,role=command.get('role'),proposal_id=command.get('proposal_id'),model_receipt=command.get('origin'))
-                elif a in last_motion:adapter.stop(a);last_motion.pop(a)
+                    if now>=motion_retry_at.get(a,0.) and (previous is None or len(previous)!=len(target) or math.dist(previous,target)>.025):
+                        accepted=adapter.move_exact(a,target)
+                        if accepted is False:
+                            last_motion.pop(a,None);motion_retry_at[a]=now+.5
+                            log.write(event='cooperation_control_blocked',agent_id=a,sim_time=now,target=target,retry_after=.5)
+                        else:
+                            last_motion[a]=list(target);motion_retry_at.pop(a,None)
+                            log.write(event='cooperation_control',agent_id=a,sim_time=now,target=target,role=command.get('role'),proposal_id=command.get('proposal_id'),model_receipt=command.get('origin'))
+                elif a in last_motion or a in motion_retry_at:
+                    adapter.stop(a);last_motion.pop(a,None);motion_retry_at.pop(a,None)
                 router.publish(a,actor.drain_outbox(),states,now)
                 request=actor.model_request(now)
                 if request and a not in pending:

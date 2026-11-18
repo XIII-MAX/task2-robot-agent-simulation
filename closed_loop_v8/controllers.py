@@ -4,6 +4,19 @@ import numpy as np
 from .geometry import quaternion_matrix
 
 
+class WheelRateLimiter:
+    """Bound wheel acceleration per physics step without editing body poses."""
+    def __init__(self,maximum_acceleration=4.):
+        if not math.isfinite(maximum_acceleration) or maximum_acceleration<=0:raise ValueError('positive wheel acceleration required')
+        self.acceleration=float(maximum_acceleration);self.reset()
+    def reset(self):self.previous=np.zeros(2)
+    def command(self,rates,dt):
+        rates=np.asarray(rates,float)
+        if rates.shape!=(2,) or not np.isfinite(rates).all() or not math.isfinite(dt) or dt<=0:raise ValueError('finite wheel rates and positive physics step required')
+        self.previous=self.previous+np.clip(rates-self.previous,-self.acceleration*dt,self.acceleration*dt)
+        return tuple(self.previous)
+
+
 class DifferentialController:
     def __init__(self,wheel_radius=.24,wheel_base=.5,max_speed=.7,tolerance=.3,allow_reverse=False):
         if min(wheel_radius,wheel_base,max_speed,tolerance)<=0:raise ValueError('positive controller parameters required')

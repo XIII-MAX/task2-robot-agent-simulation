@@ -43,10 +43,13 @@ def core_spawns(sectors,count,avoid,minimum_distance):
 
 def scout_view(spec,states,now):
     aerial=sorted(a for a,s in states.items() if s['kind']=='aerial')
+    scouts=[a for a in spec.get('scout_actors',aerial) if a in states]
     overview=spec.get('overview_seconds',8.)
-    if now<overview or not aerial:return list(spec['search_eye']),list(spec['search_target']),None
-    actor=aerial[int((now-overview)/spec.get('scout_cycle_seconds',16.))%len(aerial)]
-    target=[*states[actor]['position'][:2],0.];offset=np.array(spec.get('scout_eye_offset',[65.,-85.,95.]),float)
+    if now<overview or not scouts:return list(spec['search_eye']),list(spec['search_target']),None
+    actor=scouts[int((now-overview)/spec.get('scout_cycle_seconds',16.))%len(scouts)]
+    ground=states[actor]['kind']=='ground'
+    target=list(states[actor]['position']) if ground else [*states[actor]['position'][:2],0.]
+    offset=np.array(spec.get('ground_scout_eye_offset',[7.,-9.,9.]) if ground else spec.get('scout_eye_offset',[65.,-85.,95.]),float)
     radial=np.array(target[:2])-spec.get('core_center',spec['search_target'][:2]);distance=float(np.linalg.norm(radial))
     if distance>1e-6:offset[:2]=radial/distance*np.linalg.norm(offset[:2])
     eye=(np.array(target)+offset).tolist()

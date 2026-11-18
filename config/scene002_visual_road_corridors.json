@@ -1,0 +1,250 @@
+{
+  "source": "scene002 original native full overview and qualified source XY projection, reviewed 2026-11-18",
+  "status": "OPERATOR_INFERRED_VISUAL_ROAD_CORRIDORS",
+  "metric_calibrated": false,
+  "note": "Scene modelling inputs, not automatic road segmentation or a measured road map. Heights and textures are estimated from the source scene. Robot and scene scale unchanged.",
+  "corridors": [
+    {
+      "id": "south_perimeter",
+      "width": 12,
+      "points": [
+        [
+          -392,
+          -126
+        ],
+        [
+          -374,
+          -148
+        ],
+        [
+          -310,
+          -155
+        ],
+        [
+          -200,
+          -151
+        ],
+        [
+          -80,
+          -145
+        ],
+        [
+          70,
+          -139
+        ],
+        [
+          180,
+          -132
+        ],
+        [
+          239,
+          -111
+        ]
+      ]
+    },
+    {
+      "id": "west_perimeter",
+      "width": 12,
+      "points": [
+        [
+          -392,
+          -126
+        ],
+        [
+          -410,
+          -94
+        ],
+        [
+          -412,
+          -18
+        ],
+        [
+          -398,
+          17
+        ],
+        [
+          -371,
+          31
+        ],
+        [
+          -302,
+          40
+        ],
+        [
+          -254,
+          65
+        ],
+        [
+          -249,
+          77
+        ]
+      ]
+    },
+    {
+      "id": "east_perimeter",
+      "width": 14,
+      "points": [
+        [
+          218,
+          111
+        ],
+        [
+          228,
+          68
+        ],
+        [
+          236,
+          20
+        ],
+        [
+          245,
+          -29
+        ],
+        [
+          247,
+          -78
+        ],
+        [
+          239,
+          -111
+        ]
+      ]
+    },
+    {
+      "id": "north_internal",
+      "width": 12,
+      "points": [
+        [
+          -254,
+          65
+        ],
+        [
+          -194,
+          75
+        ],
+        [
+          -80,
+          81
+        ],
+        [
+          30,
+          89
+        ],
+        [
+          143,
+          96
+        ],
+        [
+          220,
+          101
+        ]
+      ]
+    },
+    {
+      "id": "south_internal",
+      "width": 12,
+      "points": [
+        [
+          -402,
+          -115
+        ],
+        [
+          -378,
+          -107
+        ],
+        [
+          -315,
+          -87
+        ],
+        [
+          -262,
+          -80
+        ],
+        [
+          -160,
+          -71
+        ],
+        [
+          -40,
+          -63
+        ],
+        [
+          72,
+          -53
+        ],
+        [
+          170,
+          -42
+        ],
+        [
+          245,
+          -29
+        ]
+      ]
+    },
+    {
+      "id": "west_cross",
+      "width": 10,
+      "points": [
+        [
+          -302,
+          40
+        ],
+        [
+          -282,
+          7
+        ],
+        [
+          -267,
+          -29
+        ],
+        [
+          -262,
+          -80
+        ]
+      ]
+    },
+    {
+      "id": "east_yard",
+      "width": 12,
+      "points": [
+        [
+          170,
+          -42
+        ],
+        [
+          184,
+          -74
+        ],
+        [
+          189,
+          -108
+        ],
+        [
+          180,
+          -132
+        ]
+      ]
+    },
+    {
+      "id": "east_north_connector",
+      "width": 12,
+      "points": [
+        [
+          220,
+          101
+        ],
+        [
+          218,
+          111
+        ]
+      ]
+    }
+  ],
+  "excluded_branches": [
+    {
+      "id": "north_perimeter",
+      "reason": "local source observations do not support a stable low slope road plane; not bridged"
+    }
+  ]
+}

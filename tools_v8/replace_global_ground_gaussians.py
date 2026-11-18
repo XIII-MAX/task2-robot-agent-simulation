@@ -7,10 +7,12 @@ import numpy as np
 from scipy.spatial import cKDTree
 from closed_loop_v8.geometry import quaternion_matrix
 from closed_loop_v8.full_scene import gaussian_world_sigma
+from closed_loop_v8.factory_roads import replacement_margin
 
 
 def run(ply,scene,output,index_path=None):
     config_path=Path(scene).resolve();cfg=json.loads(config_path.read_text());out=Path(output).resolve();out.mkdir(parents=True,exist_ok=False)
+    vertical_margin=replacement_margin(cfg)
     with Path(ply).open('rb') as f:
         lines=[];fields=[];count=None
         for _ in range(1000):
@@ -40,7 +42,7 @@ def run(ply,scene,output,index_path=None):
         sig=gaussian_world_sigma(np.column_stack([d[f'scale_{i}'] for i in range(3)]),np.column_stack([d[f'rot_{i}'] for i in range(4)]),r,s)
         finite=np.isfinite(p).all(axis=1)&np.isfinite(sig).all(axis=1)
         distance,index=tree.query(np.where(np.isfinite(p[:,:2]),p[:,:2],1e10),workers=4)
-        overlaps=(distance<=3*np.linalg.norm(sig[:,:2],axis=1)+step*.72)&(np.abs(p[:,2]-vertices[index,2])<=3*sig[:,2]+.08)
+        overlaps=(distance<=3*np.linalg.norm(sig[:,:2],axis=1)+step*.72)&(np.abs(p[:,2]-vertices[index,2])<=3*sig[:,2]+vertical_margin)
         outside=(p[:,0]<bounds[0]-margin)|(p[:,0]>bounds[1]+margin)|(p[:,1]<bounds[2]-margin)|(p[:,1]>bounds[3]+margin)
         alpha=1/(1+np.exp(-np.clip(d['opacity'],-50,50)));low_opacity=alpha<.01
         if height_bounds:outside |= (p[:,2]<height_bounds[0])|(p[:,2]>height_bounds[1])
@@ -58,7 +60,7 @@ def run(ply,scene,output,index_path=None):
     audit={'method':'anisotropic 3-sigma overlap with shared ground vertices','original_count':count,'retained':remaining,
            'removed_ground_support':removed_ground,'removed_outside_or_extreme_support':removed_background,'bounds_world':bounds,
            'background_margin_m':margin,'maximum_sigma_m':maximum_sigma,'source_ply_preserved':str(ply),
-           'height_envelope_m':height_bounds,'minimum_opacity':.01,'low_opacity_count':low_opacity_count,
+           'height_envelope_m':height_bounds,'minimum_opacity':.01,'low_opacity_count':low_opacity_count,'ground_replacement_margin_m':vertical_margin,
            'note':'Ground replacement and visual extent filtering; obstacle geometry remains an approximation'}
     (out/'replacement_audit.json').write_text(json.dumps(audit,indent=2));print('GLOBAL_GROUND_FILTERED',json.dumps(audit),flush=True)
     subprocess.run(['/home/dataset-assist-0/runtime/nurec-export/bin/python','-m','threedgrut.export.scripts.transcode',str(filtered),'-o',str(asset),'--format','nurec','--no-usd-validate'],cwd='/home/dataset-assist-0/tools/3dgrut',check=True)

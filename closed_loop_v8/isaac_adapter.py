@@ -10,7 +10,7 @@ import time
 import json
 import numpy as np
 from .geometry import camera_quaternion, yaw_from_quaternion, quaternion_matrix
-from .controllers import DifferentialController, FlightController
+from .controllers import DifferentialController, FlightController, WheelRateLimiter
 from .scene_automation import SurfaceMap
 
 
@@ -24,7 +24,7 @@ class IsaacAdapter:
         self._startup_phase('启动 Isaac 引擎')
         self.dt=1/120;self.frame=0;self.closed=False
         self.surface_map=SurfaceMap.load(scenario['navigation_map']) if scenario.get('navigation_map') else None
-        self.paths={};self.face_targets={};self.response_authorized=set();self.response_surface=None;self._inspection_samples={}
+        self.paths={};self.face_targets={};self.response_authorized=set();self.response_surface=None;self._inspection_samples={};self.wheel_rate_limiters={}
         self._initial_overview=(list(scenario.get('camera_eye',[5,-7,5])),list(scenario.get('camera_target',[0,0,.5])))
         self.surface_audit={'checked_frames':0,'violations':0,'minimum_ground_clearance_m':None,'maximum_ground_clearance_m':None,
                                        'shared_visual_collision_mesh':bool(scenario.get('terrain_visible'))}
@@ -176,6 +176,17 @@ class IsaacAdapter:
             if not asset.is_file():raise FileNotFoundError(asset)
             self.robot_assets[agent_id]=str(asset)
             prim=add_reference_to_stage(str(asset),path)
+            if kind=='ground' and scenario.get('long_road_navigation'):
+                # The small passive caster becomes unstable on long mesh
+                # traversals with the asset's low velocity-iteration budget.
+                # Solve contacts/joints more accurately; keep native dynamics.
+                solver=PhysxSchema.PhysxArticulationAPI.Apply(prim)
+                for key,default,create in (
+                    ('ground_solver_position_iterations',32,solver.CreateSolverPositionIterationCountAttr),
+                    ('ground_solver_velocity_iterations',8,solver.CreateSolverVelocityIterationCountAttr)):
+                    value=scenario.get(key,default)
+                    if isinstance(value,bool) or not isinstance(value,int) or not 1<=value<=255:raise ValueError('invalid ground solver iteration count')
+                    create(value)
             yaw=float(scenario.get('robot_start_yaws',{}).get(agent_id,0.))
             robot=self.world.scene.add(SingleArticulation(path,name=agent_id,position=np.array(start,dtype=float),orientation=np.array([np.cos(yaw/2),0,0,np.sin(yaw/2)])))
             for child in self.stage.Traverse():
@@ -187,11 +198,16 @@ class IsaacAdapter:
                 if child.HasAPI(UsdPhysics.RigidBodyAPI):
                     body_api=PhysxSchema.PhysxRigidBodyAPI.Apply(child)
                     body_api.CreateLinearDampingAttr(.02);body_api.CreateAngularDampingAttr(.02)
+                if kind=='ground' and scenario.get('long_road_navigation') and child.IsA(UsdPhysics.RevoluteJoint) and child.GetName() in ('left_wheel','right_wheel'):
+                    torque=float(scenario.get('ground_motor_torque_limit_nm',40.))
+                    if not np.isfinite(torque) or torque<=0:raise ValueError('finite positive ground motor torque required')
+                    UsdPhysics.DriveAPI.Apply(child,'angular').CreateMaxForceAttr(torque)
             self.robots[agent_id]=robot;self.kinds[agent_id]=kind
             self.targets[agent_id]=np.array(start,dtype=float)
             if kind=='ground':
+                if scenario.get('long_road_navigation'):self.wheel_rate_limiters[agent_id]=WheelRateLimiter(float(scenario.get('wheel_acceleration_limit_rad_s2',4.)))
                 self.controllers[agent_id]=DifferentialController(wheel_radius=.24,wheel_base=.6284,
-                    max_speed=.35 if self.surface_map else .65,tolerance=.04 if self.surface_map else .3)
+                    max_speed=float(scenario.get('ground_cruise_speed',.35 if self.surface_map else .65)),tolerance=.04 if self.surface_map else .3)
             else:
                 self.controllers[agent_id]=FlightController(.0282,max_speed=float(scenario.get('aerial_speed',1.2)))
                 body=RigidPrim(prim_paths_expr=path+'/body',name=agent_id+'_body')
@@ -211,6 +227,10 @@ class IsaacAdapter:
         self.follow_cameras={a:Camera(f'/World/Cameras/{a}',resolution=tuple(scenario.get('follow_resolution',[640,360]))) for a in scenario.get('follow_camera_agents',list(self.robots)) if a in self.robots}
         from .stage_audit import audit_import
         self.import_audit=audit_import(self)
+        self.import_audit['ground_articulation_solver']={a:{
+            'position_iterations':PhysxSchema.PhysxArticulationAPI(self.stage.GetPrimAtPath('/World/Robots/'+a)).GetSolverPositionIterationCountAttr().Get(),
+            'velocity_iterations':PhysxSchema.PhysxArticulationAPI(self.stage.GetPrimAtPath('/World/Robots/'+a)).GetSolverVelocityIterationCountAttr().Get()}
+            for a in self.robots if self.kinds[a]=='ground' and scenario.get('long_road_navigation')}
         import json
         (self.output_dir/'import_audit.json').write_text(json.dumps(self.import_audit,indent=2))
         if not self.import_audit['import_invariants_passed']:
@@ -239,10 +259,23 @@ class IsaacAdapter:
                 robot.get_articulation_controller().set_gains(kps=np.zeros(robot.num_dof),kds=damping)
         self.wheels={a:[r.get_dof_index('left_wheel'),r.get_dof_index('right_wheel')]
                      for a,r in self.robots.items() if self.kinds[a]=='ground'}
+        self._audit_ground_actuators()
         self._update_cameras()
         for _ in range(8):self.tick()
         self._startup_phase('场景已就绪',ready=True)
         print('[v8] physical robots ready',list(self.robots),flush=True)
+
+    def _audit_ground_actuators(self):
+        if not self.scenario.get('long_road_navigation'):return
+        import json
+        declared=float(self.scenario.get('ground_motor_torque_limit_nm',40.));limits={}
+        for actor,robot in self.robots.items():
+            if self.kinds[actor]!='ground':continue
+            actual=np.asarray(robot._articulation_view.get_max_efforts(joint_indices=np.array(self.wheels[actor])),dtype=float).reshape(-1)
+            if len(actual)!=2 or not np.isfinite(actual).all() or not np.allclose(actual,declared,rtol=1e-6,atol=1e-6):raise RuntimeError('native ground motor torque limit not enforced for '+actor)
+            limits[actor]={'runtime_maximum_efforts_nm':actual.tolist(),'declared_limit_nm':declared,'provenance':'simulation actuator limit, not measured Carter hardware calibration'}
+        self.import_audit['ground_drive_limits']=limits
+        (self.output_dir/'import_audit.json').write_text(json.dumps(self.import_audit,indent=2))
 
     def _startup_phase(self,phase,ready=False):
         self._startup_history.append({'phase':phase,'seconds':time.perf_counter()-self._startup_started})
@@ -283,6 +316,7 @@ class IsaacAdapter:
 
     def stop(self,agent_id):
         self.face_targets.pop(agent_id,None)
+        if agent_id in self.wheel_rate_limiters:self.wheel_rate_limiters[agent_id].reset()
         self.paths[agent_id]=[];self.targets[agent_id]=np.array(self.state(agent_id)['position'])
 
     def _create_incident_box(self):
@@ -405,7 +439,9 @@ class IsaacAdapter:
             if self.paths.get(a) and np.linalg.norm(np.array(s['position'])[:dimensions]-self.targets[a][:dimensions])<(.04 if dimensions==2 else .12):
                 self.targets[a]=self.paths[a].pop(0)
             if self.kinds[a]=='ground':
-                self.controllers[a].speed=.35 if self.surface_map else .65
+                self.controllers[a].speed=float(self.scenario.get('ground_cruise_speed',.35 if self.surface_map else .65))
+                if self.scenario.get('long_road_navigation') and not self.paths.get(a) and np.linalg.norm(self.targets[a][:2]-np.array(s['position'][:2]))<=3.:
+                    self.controllers[a].speed=min(self.controllers[a].speed,.35)
                 if self.paths.get(a):
                     direction=self.targets[a][:2]-np.array(s['position'][:2]);following=self.paths[a][0][:2]-self.targets[a][:2]
                     denominator=np.linalg.norm(direction)*np.linalg.norm(following)
@@ -414,12 +450,14 @@ class IsaacAdapter:
                 if a in self.face_targets:
                     error=(self.face_targets[a]-yaw_from_quaternion(s['orientation'])+np.pi)%(2*np.pi)-np.pi
                     angular=float(np.clip(2.5*error,-1.4,1.4));rate=angular*self.controllers[a].base/(2*self.controllers[a].radius);rates=(-rate,rate)
+                if a in self.wheel_rate_limiters:rates=self.wheel_rate_limiters[a].command(rates,self.dt)
                 direction=self.targets[a][:2]-np.array(s['position'][:2]);norm=np.linalg.norm(direction)
                 if norm>.04:
                     for b,peer in states.items():
                         if b==a or self.kinds[b]!='ground':continue
                         delta=np.array(peer['position'][:2])-s['position'][:2];distance=np.linalg.norm(delta)
                         if distance<1.4 and delta@direction/norm>0.25:
+                            if a in self.wheel_rate_limiters:self.wheel_rate_limiters[a].reset()
                             rates=(0.,0.);self.peer_audit['yield_frames']+=1;break
                 robot.apply_action(self._action_type(joint_velocities=np.array(rates),joint_indices=np.array(self.wheels[a])))
             else:
@@ -544,6 +582,7 @@ class IsaacAdapter:
 
     def reset_episode(self):
         if self.scenario.get('incident'):self.set_incident_state('inactive')
+        for limiter in self.wheel_rate_limiters.values():limiter.reset()
         self.face_targets={};self.response_authorized=set();self._inspection_samples={}
         self.scenario['camera_eye'],self.scenario['camera_target']=map(list,self._initial_overview)
         self.world.reset()
@@ -557,6 +596,7 @@ class IsaacAdapter:
             if self.kinds[actor]=='ground':
                 damping=np.zeros(robot.num_dof);damping[self.wheels[actor]]=120.
                 robot.get_articulation_controller().set_gains(kps=np.zeros(robot.num_dof),kds=damping)
+        self._audit_ground_actuators()
         self._update_cameras()
         for _ in range(8):self.tick()
 

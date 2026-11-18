@@ -42,6 +42,8 @@ class SurfaceMap:
         self.surface_top=self.height if surface_top is None else np.asarray(surface_top,dtype=float)
         self.body_clear_safe=None if body_clear_safe is None else np.asarray(body_clear_safe,dtype=bool)
         self.interpolate_ground=False
+        self.smooth_routes=False
+        self.tracking_support_safe=None
         self.patrol_masks={}
         if self.height.ndim!=2 or self.height.shape!=self.safe.shape or self.reference.shape!=self.height.shape or self.step<=0:
             raise ValueError('invalid surface grid')
@@ -54,6 +56,11 @@ class SurfaceMap:
                 d['aerial_safe'] if 'aerial_safe' in d else None,d['surface_top'] if 'surface_top' in d else None,
                 d['body_clear_safe'] if 'body_clear_safe' in d else None)
             result.interpolate_ground=bool(d['interpolate_ground']) if 'interpolate_ground' in d else False
+            result.smooth_routes=bool(d['smooth_routes']) if 'smooth_routes' in d else False
+            if 'tracking_support_safe' in d:
+                support=np.asarray(d['tracking_support_safe'],bool)
+                if support.shape!=result.safe.shape or np.any(result.safe&~support):raise ValueError('invalid tracking support reserve')
+                result.tracking_support_safe=support.copy()
             result.patrol_masks={key.removeprefix('patrol_mask_'):d[key].copy() for key in d.files if key.startswith('patrol_mask_')}
             return result
 
@@ -95,7 +102,15 @@ class SurfaceMap:
         heights=self.surface_top if kind=='aerial' else self.height
         if actor in self.patrol_masks:mask &= self.patrol_masks[actor]
         def allowed(p):return all(0<=p[i]<mask.shape[i] for i in (0,1)) and bool(mask[p])
-        if not allowed(self.cell(start[:2])) or not allowed(self.cell(goal[:2])):raise NavigationError('unsupported_endpoint')
+        if not allowed(self.cell(goal[:2])):raise NavigationError('unsupported_endpoint')
+        if not allowed(self.cell(start[:2])):
+            if kind!='ground' or self.tracking_support_safe is None:raise NavigationError('unsupported_endpoint')
+            import copy
+            from .road_navigation import tracking_start_anchor
+            recovery=copy.copy(self);recovery.safe=mask
+            if actor in self.patrol_masks:recovery.tracking_support_safe=self.tracking_support_safe&self.patrol_masks[actor]
+            anchor=tracking_start_anchor(recovery,start)
+            return [[float(start[0]),float(start[1]),self.z(start[:2])]]+self.plan(anchor,goal,kind=kind,actor=actor)
         if kind=='aerial':
             first=np.array(self.cell(start[:2]));last=np.array(self.cell(goal[:2]))
             samples=np.rint(np.linspace(first,last,int(np.max(np.abs(last-first))*4)+2)).astype(int)
@@ -126,4 +141,7 @@ class SurfaceMap:
         for i,p in enumerate(cells):
             if 0<i<len(cells)-1 and np.array_equal(np.array(p)-cells[i-1],np.array(cells[i+1])-p):continue
             xy=self.origin+np.array(p)*self.step;reduced.append([float(xy[0]),float(xy[1]),float(heights[p])])
+        if self.smooth_routes and kind=='ground':
+            from .road_navigation import smooth_route
+            return smooth_route(self,reduced)
         return reduced

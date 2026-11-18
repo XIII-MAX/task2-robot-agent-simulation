@@ -15,6 +15,8 @@ def export(root,output,seconds=75,fps=15):
     output.parent.mkdir(parents=True,exist_ok=True)
     rows=[json.loads(l) for l in (root/'frames.jsonl').read_text(encoding='utf-8').splitlines() if l.strip()];times=[r['sim_time'] for r in rows]
     cfg=json.loads((root/'manifest.json').read_text())['scene'];center=cfg['cooperation']['arena']['center'];events=[json.loads(l) for l in (root/'events.jsonl').read_text(encoding='utf-8').splitlines() if l.strip()]
+    factory=bool(cfg['cooperation'].get('exploration',{}).get('factory_ground'))
+    road_corridors=json.loads(Path(cfg['road_proxy_report']).read_text())['corridor_source']['corridors'] if factory else []
     decisions=[e for e in events if e.get('event')=='agent_decision_received'];decision_times=[e['sim_time'] for e in decisions]
     fonts=[Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'),Path('C:/Windows/Fonts/msyh.ttc')];font_path=next((p for p in fonts if p.is_file()),None)
     if font_path is None:raise ValueError('CJK font required')
@@ -26,9 +28,11 @@ def export(root,output,seconds=75,fps=15):
         weighted=np.sort(np.r_[base,detail]);samples=np.r_[np.interp(np.linspace(0,len(weighted)-1,count),np.arange(len(weighted)),weighted),np.repeat(times[-1],3*fps)]
         for number,t in enumerate(samples):
             row=rows[max(0,bisect.bisect_right(times,float(t))-1)];used_rows.add(row['frame']);state=row['public_state'];joint=row['cooperation_mission'];members=joint.get('roles',{});metrics=joint.get('metrics',{});phase=joint.get('phase','searching');now=row['sim_time']
+            approach_distances={a:float(np.linalg.norm(np.array(row['agents'][a]['position'][:2])-joint['target']['position'][:2])) for r,a in members.items() if r!='tracker'} if joint.get('target') else {}
+            phase_label='三车跨区响应 · 沿道路集合' if factory and phase=='forming' and max(approach_distances.values(),default=0)>20 else PHASES.get(phase,phase)
             canvas=Image.new('RGB',(1920,1080),'#f1f6f3');d=ImageDraw.Draw(canvas)
-            d.text((24,14),'scene_002 · 全清晰核心区搜索—空中复核—联合围控' if cfg['cooperation'].get('exploration',{}).get('clear_core') else 'scene_002 · 广域搜索—空中锁定—联合围控' if cfg['cooperation'].get('exploration') else '空地紧耦合协作 · 搜索与动态围控',font=title,fill='#173b30');d.text((24,60),'真实 DeepSeek + Isaac PhysX / 原生画面变速回放 / 仿真 '+format(now,'.1f')+' s',font=small,fill='#537267')
-            d.rounded_rectangle((1275,20,1896,88),radius=10,fill='#fff');d.text((1295,36),PHASES.get(phase,phase),font=body,fill='#007b68')
+            d.text((24,14),'scene_002 · 全厂区联合搜索—无人机锁定—多车跨区围控' if factory else 'scene_002 · 全清晰核心区搜索—空中复核—联合围控' if cfg['cooperation'].get('exploration',{}).get('clear_core') else 'scene_002 · 广域搜索—空中锁定—联合围控' if cfg['cooperation'].get('exploration') else '空地紧耦合协作 · 搜索与动态围控',font=title,fill='#173b30');d.text((24,60),'真实 DeepSeek + Isaac PhysX / 原生画面变速回放 / 仿真 '+format(now,'.1f')+' s',font=small,fill='#537267')
+            d.rounded_rectangle((1275,20,1896,88),radius=10,fill='#fff');d.text((1295,36),phase_label,font=body,fill='#007b68')
             path=(root/row['image']).resolve()
             if not path.is_relative_to(root):raise ValueError('image escaped recording')
             sources.add(str(path));canvas.paste(Image.open(path).convert('RGB').resize((1250,703)),(24,110))
@@ -44,7 +48,9 @@ def export(root,output,seconds=75,fps=15):
                 if not a.startswith('G'):continue
                 p=projection(s['position']);role=next((r for r,v in members.items() if v==a),None)
                 if p and 24<p[0]<1274 and 110<p[1]<813:
-                    actor_state=state['actors'][a]['cooperation'];label=a+' '+(ROLE_NAMES.get(role,'暂停' if actor_state['phase']=='paused' else '搜索' if actor_state.get('search',{}).get('goal') and not actor_state.get('known_target') else '后备'));box=d.textbbox((0,0),label,font=tiny);w=box[2]+14;d.rectangle((p[0]-w/2,p[1]-38,p[0]+w/2,p[1]-13),fill='#fff');d.text((p[0]-w/2+7,p[1]-38),label,font=tiny,fill='#006b60')
+                    actor_state=state['actors'][a]['cooperation'];label=a+' '+(ROLE_NAMES.get(role,'暂停' if actor_state['phase']=='paused' else '搜索' if actor_state.get('search',{}).get('goal') and (factory or not actor_state.get('known_target')) else '后备'))
+                    if factory and a in approach_distances and approach_distances[a]>20:label+=' 距目标'+str(round(approach_distances[a]))
+                    box=d.textbbox((0,0),label,font=tiny);w=box[2]+14;d.rectangle((p[0]-w/2,p[1]-38,p[0]+w/2,p[1]-13),fill='#fff');d.text((p[0]-w/2+7,p[1]-38),label,font=tiny,fill='#006b60')
             if joint.get('target'):
                 p=projection(joint['target']['position'])
                 if p:d.text((p[0]+12,p[1]-15),'T1 移动载荷',font=small,fill='#aa3f2f')
@@ -63,6 +69,11 @@ def export(root,output,seconds=75,fps=15):
                 if core:
                     for tile in core['tiles']:
                         b=tile['bounds'];a=map_point([b[0],b[2]]);z=map_point([b[1],b[3]]);d.rectangle((a[0],z[1],z[0],a[1]),fill='#edf5ef',outline='#c2d6c8',width=1)
+                for corridor in road_corridors:
+                    # This is the explicitly modeled road footprint, never a
+                    # filled ground bounding box or an invented robot trace.
+                    points=[map_point(p) for p in corridor['points']];width=max(2,round(corridor['width']/(bounds[1]-bounds[0])*528))
+                    d.line(points,fill='#b9cfc6',width=width,joint='curve')
                 for a,trail in search.get('trails',{}).items():
                     if len(trail)>1:d.line([map_point(p) for p in trail],fill='#c0d6ce' if a.startswith('G') else '#c3ccef',width=2)
                 for sector in search.get('sectors',[]):
@@ -74,7 +85,7 @@ def export(root,output,seconds=75,fps=15):
             for a,s in row['agents'].items():
                 p=map_point(s['position']);color='#354fa2' if a.startswith('U') else '#007b68';d.ellipse((p[0]-4,p[1]-4,p[0]+4,p[1]+4),fill=color);offset=12 if a.startswith('U') else -23;
                 if not wide or phase in ('searching','locking','bidding') or a in members.values():d.text((p[0]+6,p[1]+offset),a,font=tiny,fill=color)
-            d.text((1320,1017),('实际访问 '+str(search.get('visited_count',0))+'/'+str(search.get('total',len(wide['sectors'])))+' 区 · XY实际轨迹') if wide else 'UAV 高空安全带；俯视图只显示 XY 投影',font=tiny,fill='#587267')
+            d.text((1320,1017),('实际访问 '+str(search.get('visited_count',0))+'/'+str(search.get('total',len(wide['sectors'])))+' 区 · '+('代理道路 / ' if factory else '')+'XY实际轨迹') if wide else 'UAV 高空安全带；俯视图只显示 XY 投影',font=tiny,fill='#587267')
             d.rounded_rectangle((24,833,1274,1056),radius=10,fill='#fff');contract=joint.get('proposal');d.text((44,845),'合同 '+(contract['id'] if contract else '联合暂停，等待新合同' if phase in ('paused','reforming') else '等待发现与报价'),font=body,fill='#173b30')
             role_text=' / '.join(a+' '+ROLE_NAMES[r] for r,a in members.items());d.text((44,886),role_text or ('各自模型选择未知搜索区 · 实际访问 '+str(search.get('visited_count',0))+' 区' if wide else '10 个物理实体 / 10 个独立逻辑 Agent'),font=small,fill='#007b68')
             age=[state['actors'][a]['cooperation']['tracker_age'] for a in members.values() if state['actors'][a]['cooperation']['tracker_age'] is not None]
@@ -83,7 +94,7 @@ def export(root,output,seconds=75,fps=15):
             i=bisect.bisect_right(decision_times,now)-1
             if i>=0:
                 e=decisions[i];d.text((44,960),'模型公开动作 '+e['agent_id']+' @'+format(e['sim_time'],'.1f')+'s：'+e.get('explanation','')[:40],font=tiny,fill='#466457')
-            d.text((44,1000),'原生视锥/PhysX视线+仿真语义；非VLM。几何围控，非抓取/密封围栏。绝对米制未实测。',font=tiny,fill='#657b70')
+            d.text((44,1000),'道路为推断的仿真代理；绝对米制未实测。原生视锥/PhysX+语义，非VLM；几何围控，非抓取。' if factory else '原生视锥/PhysX视线+仿真语义；非VLM。几何围控，非抓取/密封围栏。绝对米制未实测。',font=tiny,fill='#657b70')
             canvas.save(folder/f'{number:06d}.jpg',quality=93)
         subprocess.run([ffmpeg_binary(),'-y','-hide_banner','-loglevel','error','-framerate',str(fps),'-i',str(folder/'%06d.jpg'),'-c:v','libx264','-preset','fast','-crf','20','-pix_fmt','yuv420p','-movflags','+faststart',str(output)],check=True)
     report={'video':str(output),'seconds':seconds,'fps':fps,'source_recording':str(root),'native_source_files':len(sources),'recorded_instants_used':len(used_rows),'editing':'time-aligned native overview and native tracker RGB with measured data annotations; no synthesized scene or pose animation','acceptance':acceptance}

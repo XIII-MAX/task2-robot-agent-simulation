@@ -32,3 +32,9 @@ class TestClearCore(unittest.TestCase):
   spec={'search_eye':[0,-400,600],'search_target':[0,0,0],'overview_seconds':8.,'scout_cycle_seconds':16.,'scout_eye_offset':[65,-85,95],'core_center':[0,0]}
   eye,target,actor=scout_view(spec,{'U1':{'kind':'aerial','position':[-400,0,200]}},9)
   self.assertLess(eye[0],target[0]);self.assertGreater(eye[2],target[2])
+ def test_factory_director_alternates_air_and_ground_at_actual_ground_elevation(self):
+  from closed_loop_v8.clear_core import scout_view
+  spec={'search_eye':[0,-400,600],'search_target':[0,0,0],'overview_seconds':8.,'scout_cycle_seconds':16.,'scout_actors':['G1','U1','G2'],'ground_scout_eye_offset':[7.,-9.,9.]}
+  states={'G1':{'kind':'ground','position':[-300.,0.,5.]},'U1':{'kind':'aerial','position':[-200.,10.,200.]},'G2':{'kind':'ground','position':[200.,50.,-2.]}}
+  eye,target,actor=scout_view(spec,states,9);self.assertEqual(actor,'G1');np.testing.assert_allclose(target,states['G1']['position']);self.assertLess(np.linalg.norm(np.array(eye)-target),20.)
+  self.assertEqual(scout_view(spec,states,25)[2],'U1');self.assertEqual(scout_view(spec,states,41)[2],'G2')

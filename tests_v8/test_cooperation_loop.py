@@ -31,6 +31,22 @@ class FakeAdapter:
     def close(self):pass
 
 class TestCooperationLoop(unittest.TestCase):
+    def test_static_search_goal_retries_after_temporary_navigation_stop(self):
+        instances=[]
+        class BlockOnce(FakeAdapter):
+            def __init__(self,cfg,out):super().__init__(cfg,out);self.attempts=[];instances.append(self)
+            def observe_target(self,a,now):return None
+            def move_exact(self,a,target):
+                if a=='G1':
+                    self.attempts.append(self.cooperation_time)
+                    if len(self.attempts)==1:self.stop(a);return False
+                return super().move_exact(a,target)
+        cfg={'starts':{'G1':[0,0,.25],'U1':[0,0,20]},'bounds':[-10,10,-10,10],'record_stride':30,'wall_time_budget_seconds':30,'cooperation':{'search_goals':{'G1':[[6,0]]},'max_model_decisions':20}}
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);config=root/'config.json';config.write_text(json.dumps(cfg))
+            with patch('closed_loop_v8.cooperation_run.validate_mission_assets',return_value=True):run_cooperation(config,root/'run',mode='mock',seconds=10,port=0,adapter_factory=BlockOnce)
+        adapter=instances[0];self.assertGreaterEqual(len(adapter.attempts),2);self.assertGreater(adapter.positions['G1'][0],5.)
+        self.assertGreaterEqual(adapter.attempts[1]-adapter.attempts[0],.49);self.assertLessEqual(len(adapter.attempts),21)
     def test_complete_loop_with_fault_is_marked_fixture_not_native_live_evidence(self):
         starts={}
         for i in range(1,6):

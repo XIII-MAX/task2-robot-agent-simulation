@@ -31,6 +31,7 @@ def peer_segment_clear(start,goal,peers,clearance=1.65):
 
 def peer_navigation(nav,start,peers,clearance=1.65):
     result=copy.copy(nav);result.safe=nav.safe.copy()
+    if nav.tracking_support_safe is not None:result.tracking_support_safe=nav.tracking_support_safe.copy()
     for p in peers:
         center=np.asarray(p[:2]);cell=np.array(nav.cell(center));span=int(math.ceil(clearance/nav.step))+1
         lo=np.maximum(0,cell-span);hi=np.minimum(nav.safe.shape,cell+span+1)
@@ -38,6 +39,7 @@ def peer_navigation(nav,start,peers,clearance=1.65):
         indices=np.stack(np.meshgrid(np.arange(lo[0],hi[0]),np.arange(lo[1],hi[1]),indexing='ij'),axis=-1)
         distance=np.linalg.norm(nav.origin+indices*nav.step-center,axis=-1)
         result.safe[lo[0]:hi[0],lo[1]:hi[1]] &= distance>=clearance
+        if result.tracking_support_safe is not None:result.tracking_support_safe[lo[0]:hi[0],lo[1]:hi[1]] &= distance>=clearance
     # The robot can leave its own supported current cell when already close.
     cell=nav.cell(start[:2]);result.safe[cell]=nav.safe[cell]
     return result
@@ -52,7 +54,7 @@ class CooperationAdapter(IsaacAdapter):
     def __init__(self,scenario,output):
         self.cooperation_time=-1.;self._target_ready=False;self.observer_camera=None;self.observer_actor=None
         self.target_audit={'runtime_pose_writes':0,'force_steps':0,'distance_m':0.,'maximum_speed_mps':0.,'support_violations':0}
-        self._previous_target=None;self._heading=.3;self._move_requests={};self._visibility_state=False;self.camera_mode='search';self.camera_estimates={};self.tracker_id=None;self.search_focal= float(scenario.get('cooperation',{}).get('exploration',{}).get('search_focal_mm',scenario.get('aerial_camera_focal_mm',600.)))
+        self._previous_target=None;self._heading=.3;self._move_requests={};self._long_approach_anchors={};self._visibility_state=False;self.camera_mode='search';self.camera_estimates={};self.tracker_id=None;self.search_focal= float(scenario.get('cooperation',{}).get('exploration',{}).get('search_focal_mm',scenario.get('aerial_camera_focal_mm',600.)))
         super().__init__(scenario,output)
         from pxr import UsdPhysics,UsdShade,PhysxSchema,UsdGeom
         self.target_body=self.dynamic_objects['T1'];self.target_path='/World/Dynamic/T1'
@@ -65,10 +67,12 @@ class CooperationAdapter(IsaacAdapter):
         # The base constructor has already cooked contacts. Recreate physics
         # once during construction so the target's new material is consumed.
         self.world.reset();self.frame=0
+        for limiter in self.wheel_rate_limiters.values():limiter.reset()
         for actor,robot in self.robots.items():
             if self.kinds[actor]=='ground':
                 damping=np.zeros(robot.num_dof);damping[self.wheels[actor]]=120.
                 robot.get_articulation_controller().set_gains(kps=np.zeros(robot.num_dof),kds=damping)
+        self._audit_ground_actuators()
         from isaacsim.sensors.camera import Camera
         self.observer_camera=Camera('/World/Cameras/CooperationObserver',resolution=(960,540));self.observer_camera.initialize()
         self.observer_camera.set_focal_length(float(scenario.get('aerial_camera_focal_mm',600.))/10);self.observer_camera.set_clipping_range(.02,5000.)
@@ -179,26 +183,30 @@ class CooperationAdapter(IsaacAdapter):
 
     def move_exact(self,actor,target):
         target=list(target);old=self._move_requests.get(actor)
-        if old is not None and np.linalg.norm(np.array(old)-target)<.025:return
+        if old is not None and np.linalg.norm(np.array(old)-target)<.025:return True
         if self.kinds[actor]=='ground':
             endpoint=precise_endpoint(self.surface_map,target)
             exact=np.array([endpoint[0],endpoint[1],endpoint[2]+.250943615])
             start=self.state(actor)['position'];wide=bool(self.scenario['cooperation'].get('exploration'))
             peers=[self.state(a)['position'] for a in self.robots if a!=actor and self.kinds[a]=='ground' and math.dist(start[:2],self.state(a)['position'][:2])<8.] if wide else []
+            if self.scenario.get('long_road_navigation') and not peers:
+                from .road_navigation import reusable_approach
+                if reusable_approach(start,self._long_approach_anchors.get(actor),target,self.paths.get(actor,[])):
+                    self._move_requests[actor]=target;return True
             observed=self.camera_estimates.get(actor) if wide else None
             # This is the actor's received/native estimate, never target_state().
             # A crossing approach must go around the load before taking its side.
             direct=wide and direct_segment_supported(self.surface_map,start,target) and peer_segment_clear(start,target,peers) and (not observed or peer_segment_clear(start,target,[observed['position']],1.25))
             self.controllers[actor].allow_reverse=direct
             if direct:
-                self.paths[actor]=[];self.targets[actor]=exact;self._move_requests[actor]=target;return
+                self.paths[actor]=[];self.targets[actor]=exact;self._move_requests[actor]=target;return True
             if peers or observed:
                 from .scene_automation import NavigationError
                 try:route=approach_navigation(self.surface_map,start,peers,observed).plan(start[:2],target)
                 except NavigationError:
                     # A blocked approach must wait for the moving estimate or
                     # peer to clear, not fall back to a route through the load.
-                    self.paths[actor]=[];self.targets[actor]=np.array(start);return
+                    self.stop(actor);return False
                 else:
                     self.paths[actor]=[np.array([p[0],p[1],p[2]+.250943615]) for p in route[1:]]
                     self.targets[actor]=self.paths[actor].pop(0) if self.paths[actor] else exact
@@ -209,13 +217,15 @@ class CooperationAdapter(IsaacAdapter):
             else:self.targets[actor]=exact
         else:super().move(actor,target)
         self._move_requests[actor]=target
+        if self.kinds[actor]=='ground':self._long_approach_anchors[actor]=list(target)
+        return True
 
-    def stop(self,actor):super().stop(actor);self._move_requests.pop(actor,None)
+    def stop(self,actor):super().stop(actor);self._move_requests.pop(actor,None);self._long_approach_anchors.pop(actor,None)
     def observer_rgb(self):
         rgba=np.asarray(self.observer_camera.get_rgba())
         if rgba.ndim!=3:raise RuntimeError('native tracker image unavailable')
         return rgba[:,:,:3].astype(np.uint8)
     def reset_episode(self):
         self.cooperation_time=-1.;self.camera_mode='search';self._target_ready=False;super().reset_episode();self._target_ready=True
-        self._previous_target=None;self._move_requests={};self._heading=.3
+        self._previous_target=None;self._move_requests={};self._long_approach_anchors={};self._heading=.3
         self.target_audit.update(runtime_pose_writes=0,force_steps=0,distance_m=0.,maximum_speed_mps=0.,support_violations=0)

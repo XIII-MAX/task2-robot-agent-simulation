@@ -5,6 +5,18 @@ from pathlib import Path
 def require(condition,message):
     if not condition:raise ValueError(message)
 
+
+def verify_ground_actuators(audit,manifest):
+    import math
+    cfg=manifest['scene']
+    if not cfg.get('long_road_navigation'):return
+    declared=float(cfg.get('ground_motor_torque_limit_nm',40.));limits=audit.get('ground_drive_limits',{})
+    require(math.isfinite(declared) and declared>0,'finite ground motor limit required')
+    for actor in cfg['starts']:
+        if not actor.startswith('G'):continue
+        actual=limits.get(actor,{}).get('runtime_maximum_efforts_nm',[])
+        require(len(actual)==2 and all(math.isfinite(x) and math.isclose(x,declared,rel_tol=1e-6,abs_tol=1e-6) for x in actual),'native ground motor limit missing or not enforced: '+actor)
+
 def check_summary(s,manifest,live=True):
     require(s.get('native_physics') is True,'native physics required; fixture is not evidence')
     require(s.get('completed') is True,'joint mission not complete')
@@ -51,6 +63,34 @@ def verify_report_approaches(approaches,frames):
     require(len(set(approached))>=2,'two distinct responders need physical long-range approach evidence')
     return sorted(set(approached))
 
+def verify_factory_ground(summary,manifest,events,frames):
+    import math
+    import numpy as np
+    cfg=manifest['scene'];starts={a:p for a,p in cfg['starts'].items() if a.startswith('G')};target=cfg['cooperation']['arena']['center']
+    require(len(starts)>=5,'five dispersed ground robots required')
+    span=np.ptp(np.array(list(starts.values()))[:,:2],axis=0);require(span[0]>=400 and span[1]>=180,'whole-factory ground starts missing')
+    minimum=min(math.dist(p[:2],target) for p in starts.values());require(minimum>=80,'target still too near initial ground team')
+    discovery=summary['search_mission']['discovery'];before=discovery['search_before_detection']
+    require(all(before.get(a,{}).get('distance',0)>=8 for a in starts),'every ground robot must actually search before discovery')
+    visited={e['agent_id'] for e in events if e.get('event')=='search_sector_visited' and e['agent_id'] in starts and e['sim_time']<=discovery['sim_time']}
+    require(len(visited)>=3,'ground search lacks arrivals in multiple actual districts')
+    members=summary['cooperation']['metrics']['proposal']['members'];responders=[a for r,a in members.items() if r!='tracker'];traces={}
+    for actor in responders:
+        trace=[f['agents'][actor]['position'] for f in frames if f['sim_time']>=discovery['sim_time']]
+        require(len(trace)>=2,'ground response trace missing')
+        initial=math.dist(trace[0][:2],target);travel=sum(math.dist(a[:2],b[:2]) for a,b in zip(trace,trace[1:]))
+        require(initial>=80 and travel>=80,'three cars must physically approach from distant factory districts')
+        traces[actor]={'distance_at_discovery':initial,'physical_distance_after_discovery':travel}
+    require(len(traces)>=3,'three distinct long-range ground responders required')
+    continued={}
+    for actor in sorted(set(starts)-set(responders)):
+        trace=[f['agents'][actor]['position'] for f in frames if f['sim_time']>=discovery['sim_time']]
+        travel=sum(math.dist(a[:2],b[:2]) for a,b in zip(trace,trace[1:]))
+        arrivals=[e for e in events if e.get('event')=='search_sector_visited' and e.get('agent_id')==actor and e['sim_time']>discovery['sim_time']]
+        require(travel>=20 and arrivals,'unselected ground robots must continue physical search and arrive after discovery')
+        continued[actor]={'physical_distance_after_discovery':travel,'arrivals_after_discovery':len(arrivals)}
+    return {'ground_initial_span':span.tolist(),'minimum_initial_target_distance':minimum,'ground_search_arrival_actors':sorted(visited),'long_range_ground_responders':traces,'continued_ground_search':continued,'ground_scope':'modeled visual road corridors with native source texture; not measured geometry'}
+
 def verify_clear_core(summary,manifest,events,actions,frames):
     import math
     import numpy as np
@@ -72,12 +112,13 @@ def verify_clear_core(summary,manifest,events,actions,frames):
     require(len(focuses)>=3,'native director did not show multiple search districts')
     return {'quality_tiles':len(tiles),'clear_core_bounds':core['clear_core_bounds'],'clear_core_area':core['clear_core_area'],'air_initial_span':span.tolist(),
         'distant_search_actors':sorted(districts),'continued_search_after_report':sorted(continued),'model_authorized_approach_actors':sorted(set(approached)),
-        'native_search_camera_districts':sorted(focuses),'ground_scope':'existing reachable supported mesh; no invented connecting floor'}
+        'native_search_camera_districts':sorted(focuses),'ground_scope':'modeled visual road corridors; not measured reconstruction' if explore.get('factory_ground') else 'existing reachable supported mesh; no invented connecting floor'}
 
 
 def verify(root,live=True):
     root=Path(root).resolve();s=json.loads((root/'summary.json').read_text());m=json.loads((root/'manifest.json').read_text());check_summary(s,m,live)
     audit=json.loads((root/'import_audit.json').read_text());require(audit.get('import_invariants_passed'),'native asset import failed')
+    verify_ground_actuators(audit,m)
     events=[json.loads(line) for line in (root/'events.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]
     actions=[e for e in events if e.get('event')=='cooperation_model_action' and e.get('status')=='succeeded']
     require({'begin_search','offer_support','propose_team','accept_team','commit_team'}<={e['name'] for e in actions},'actual model protocol incomplete')
@@ -102,8 +143,11 @@ def verify(root,live=True):
     for e in proof:
         p=Path(e['path']).resolve();require(e.get('generated') is False and p.is_relative_to(root) and p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest()==e['sha256'],'invalid native RGB evidence')
     search_report=verify_search(root,s,m,events,actions) if m.get('scene',{}).get('cooperation',{}).get('exploration') else None
-    core_report=verify_clear_core(s,m,events,actions,[json.loads(line) for line in (root/'frames.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()]) if m.get('scene',{}).get('cooperation',{}).get('exploration',{}).get('clear_core') else None
-    return {'clear_core':core_report,'search':search_report,'passed':True,'live':live,'native_physics':True,'robots':len(m['robots']),'recording':str(root),'sim_seconds':s['sim_time'],'wall_seconds':s['wall_time'],
+    explore=m.get('scene',{}).get('cooperation',{}).get('exploration',{})
+    frames=[json.loads(line) for line in (root/'frames.jsonl').read_text(encoding='utf-8').splitlines() if line.strip()] if explore else []
+    core_report=verify_clear_core(s,m,events,actions,frames) if explore.get('clear_core') else None
+    factory_report=verify_factory_ground(s,m,events,frames) if explore.get('factory_ground') else None
+    return {'factory_ground':factory_report,'clear_core':core_report,'search':search_report,'passed':True,'live':live,'native_physics':True,'robots':len(m['robots']),'recording':str(root),'sim_seconds':s['sim_time'],'wall_seconds':s['wall_time'],
             'model_responses':len(responses),'protocol_actions':len(actions),'tracker_before':fault['source'],'tracker_after':final['members']['tracker'],'roles':final['members'],
             'hold_seconds':s['cooperation']['metrics']['hold_seconds'],'hold_displacement':s['cooperation']['metrics']['hold_displacement'],'target_distance':s['target_audit']['distance_m'],
             'surface_guard':s['surface_guard'],'limitations':s['limitations']}

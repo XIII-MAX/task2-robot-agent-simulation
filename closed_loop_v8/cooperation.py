@@ -183,6 +183,8 @@ class CooperativeActor:
         return [a for a in self._response_candidates_cache if a in expected]
     def continue_search(self):
         if not self.known_target:return True
+        if self.search and self.kind=='ground' and self.cfg['exploration'].get('continue_unselected_ground_search'):
+            return not self.role() and self.id!=self.leader
         if not self.clear_core_mode() or self.kind!='aerial' or self.role() or self.id==self.leader:return False
         if self.report_received_at is None or self.now-self.report_received_at<self.cfg['exploration'].get('response_bid_grace_seconds',2.):return False
         return self.id not in self.response_candidates()
@@ -303,7 +305,7 @@ class CooperativeActor:
         if self.kind=='aerial' and self.known_target:
             center=self.known_target['position'];index=list(self.fleet).index(self.id);angle=index*2.399
             return {'skill':'move','target':[center[0]+1.8*math.cos(angle),center[1]+1.8*math.sin(angle),own_state['position'][2]],'origin':self.start_receipt,'role':'observer_backup'}
-        if self.search and not self.known_target:return self.search.command()
+        if self.search and self.continue_search():return self.search.command()
         if self.search and self.known_target:return {'skill':'hold','reason':'supporting_joint_team'}
         goals=self.cfg.get('search_goals',{}).get(self.id,[])
         if goals:
