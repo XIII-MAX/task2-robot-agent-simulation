@@ -52,16 +52,45 @@ def verify_search(root,summary,manifest,events,actions):
     require(proof.get('generated') is False and path.is_relative_to(root) and path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==proof.get('sha256'),'raw native discovery image missing')
     return {'discovered_by':discovery['observer'],'discovered_at':discovery['sim_time'],'locked_by':lock['observer'],'locked_at':lock['sim_time'],'searching_robots_before_discovery':moving,'visited_before_discovery':len({e['body']['sector_id'] for e in visits}),'visited_total':search['visited_count'],'sectors_total':search['total']}
 
-def verify_report_approaches(approaches,frames):
+def verify_report_approaches(approaches,frames,minimum=2):
     import math
-    require(len({e['agent_id'] for e in approaches})>=2,'two distinct model-authorized report responders required')
+    require(len({e['agent_id'] for e in approaches})>=minimum,'distinct model-authorized report responders required')
     approached=[]
     for event in approaches:
         a=event['agent_id'];p=event['target']['position'];initial=math.dist(event['own_position'][:2],p[:2])
         distances=[math.dist(r['agents'][a]['position'][:2],p[:2]) for r in frames if r['sim_time']>=event['sim_time']]
         if distances and min(distances)<90 and initial-min(distances)>=20:approached.append(a)
-    require(len(set(approached))>=2,'two distinct responders need physical long-range approach evidence')
+    require(len(set(approached))>=minimum,'responders need physical long-range approach evidence')
     return sorted(set(approached))
+
+
+def verify_factory_trackers(summary,events,actions,frames):
+    """Audit actual tracking roles, including a finder already at the target.
+
+    A second unselected report responder may still be en route when the task
+    finishes. It is not a required member. Both actual tracking epochs must
+    instead prove model acceptance/GO, prior movement and fresh native sight.
+    """
+    import math
+    cooperation=summary['cooperation'];actors={cooperation['fault']['source'],cooperation['metrics']['proposal']['members']['tracker']}
+    require(len(actors)==2 and all(a.startswith('U') for a in actors),'two distinct aerial tracker epochs required')
+    report={}
+    for actor in sorted(actors):
+        proof=next((e for e in cooperation['evidence'] if e['tracker']==actor),None)
+        require(proof is not None,'tracker native image epoch missing: '+actor)
+        when=proof['sim_time'];epoch=proof['epoch']
+        goes=[e for e in events if e.get('event')=='cooperation_go' and e.get('agent_id')==actor and e['sim_time']<=when and e['proposal']['epoch']==epoch and e['proposal']['members']['tracker']==actor]
+        require(goes,'tracker never independently confirmed this epoch: '+actor);go=goes[-1]
+        require(any(e['name']=='accept_team' and e['agent_id']==actor and e['args'].get('proposal_id')==go['proposal']['id'] and e['sim_time']<=go['sim_time'] for e in actions),'tracker epoch lacks own model acceptance: '+actor)
+        observations=[e for e in events if e.get('event')=='native_target_observation' and e.get('agent_id')==actor and 0<=when-e['sim_time']<=1. and e['observation'].get('ray_hit_path','').startswith('/World/Dynamic/T1')]
+        require(observations,'tracker lacks fresh native sight at tracking evidence: '+actor)
+        trace=[f for f in frames if f['sim_time']<=when+1e-6]
+        require(trace and when-trace[-1]['sim_time']<=1.,'tracker physical evidence frame missing: '+actor)
+        travel=sum(math.dist(a['agents'][actor]['position'][:2],b['agents'][actor]['position'][:2]) for a,b in zip(trace,trace[1:]))
+        distance=math.dist(trace[-1]['agents'][actor]['position'][:2],observations[-1]['observation']['position'][:2])
+        require(travel>=20 and distance<=2.5,'tracker must actually search and arrive on station: '+actor)
+        report[actor]={'epoch':epoch,'proposal_id':go['proposal']['id'],'native_tracking_evidence_time':when,'physical_distance_before_tracking_evidence':travel,'xy_target_distance_at_evidence':distance}
+    return report
 
 def verify_factory_ground(summary,manifest,events,frames):
     import math
@@ -107,12 +136,14 @@ def verify_clear_core(summary,manifest,events,actions,frames):
     discovery=summary['search_mission']['discovery']['sim_time']
     continued={e['agent_id'] for e in actions if e['name']=='select_search_sector' and e['agent_id'].startswith('U') and e['sim_time']>discovery}
     require(len(continued)>=2,'unselected scouts did not continue exploration after the report')
-    approaches=[e for e in events if e.get('event')=='cooperation_report_response_started'];approached=verify_report_approaches(approaches,frames)
+    approaches=[e for e in events if e.get('event')=='cooperation_report_response_started']
+    factory=bool(explore.get('factory_ground'));approached=verify_report_approaches(approaches,frames,minimum=0 if factory else 2)
+    tracker_epochs=verify_factory_trackers(summary,events,actions,frames) if factory else None
     focuses={r.get('camera',{}).get('director_focus') for r in frames}-{None,'joint_team'}
     require(len(focuses)>=3,'native director did not show multiple search districts')
     return {'quality_tiles':len(tiles),'clear_core_bounds':core['clear_core_bounds'],'clear_core_area':core['clear_core_area'],'air_initial_span':span.tolist(),
         'distant_search_actors':sorted(districts),'continued_search_after_report':sorted(continued),'model_authorized_approach_actors':sorted(set(approached)),
-        'native_search_camera_districts':sorted(focuses),'ground_scope':'modeled visual road corridors; not measured reconstruction' if explore.get('factory_ground') else 'existing reachable supported mesh; no invented connecting floor'}
+        'native_search_camera_districts':sorted(focuses),'native_tracker_epochs':tracker_epochs,'ground_scope':'modeled visual road corridors; not measured reconstruction' if factory else 'existing reachable supported mesh; no invented connecting floor'}
 
 
 def verify(root,live=True):

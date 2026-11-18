@@ -27,3 +27,6 @@
 
 Final: fixed smoothing corner/narrow forbidden interval — test_smoother_preserves_astar_corner_exclusion_and_narrow_unsafe_intervals RED→GREEN; suite216.
 Final: fixed static blocked-goal retry — test_static_search_goal_retries_after_temporary_navigation_stop plus native-adapter result/stop contract RED→GREEN; suite216.
+
+- [x] 完整原生008任务732秒完成，219680检查0违例，三车长程/未选车持续搜索、U3→U4接管和10秒动态保持均通过。
+Ruling: factory按实际两任跟踪者的模型接受/GO、原生近期观测与到位、已搜索路程验收，替代旧“两名额外报告响应者都长途抵近”。理由和完整数据见FACTORY_VALIDATION_RULING_20261118.md；代价是允许额外未入选候选机仍在途中，实际跟踪者与三车的完整证据门槛保留。仅验收器改动，11运行模块不变。217测试（本机1skip）及同数据严格重验通过。
