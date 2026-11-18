@@ -30,3 +30,7 @@ Final: fixed static blocked-goal retry — test_static_search_goal_retries_after
 
 - [x] 完整原生008任务732秒完成，219680检查0违例，三车长程/未选车持续搜索、U3→U4接管和10秒动态保持均通过。
 Ruling: factory按实际两任跟踪者的模型接受/GO、原生近期观测与到位、已搜索路程验收，替代旧“两名额外报告响应者都长途抵近”。理由和完整数据见FACTORY_VALIDATION_RULING_20261118.md；代价是允许额外未入选候选机仍在途中，实际跟踪者与三车的完整证据门槛保留。仅验收器改动，11运行模块不变。217测试（本机1skip）及同数据严格重验通过。
+
+## 最终验收与默认推广
+
+已完成原生008、真实DeepSeek、完整影片检查及完成态UI验证；真实记录与指标见FACTORY_GROUND_SEARCH_DEMO.md。以上历史pending/失败条目保留作为当时记录，不代表当前状态。持久默认已推广到候选07。最终源码与双份归档的实际校验记录由交付manifest提供。

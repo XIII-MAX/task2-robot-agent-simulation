@@ -40,6 +40,8 @@ def export(root,output,seconds=75,fps=15):
             def projection(p):
                 v=np.array(p)-eye;z=v@forward
                 return (24+625+(v@right)/z*1250*18/20.955,110+351.5-(v@up)/z*1250*18/20.955) if z>0 else None
+            # Keep projected paths and labels inside the native overview pane.
+            page_draw=d;projection_layer=Image.new('RGBA',canvas.size);d=ImageDraw.Draw(projection_layer)
             vertices=[]
             for role in ('blocker_0','blocker_1','blocker_2'):
                 if members.get(role):vertices.append(projection(row['agents'][members[role]]['position']))
@@ -54,6 +56,7 @@ def export(root,output,seconds=75,fps=15):
             if joint.get('target'):
                 p=projection(joint['target']['position'])
                 if p:d.text((p[0]+12,p[1]-15),'T1 移动载荷',font=small,fill='#aa3f2f')
+            clipped=projection_layer.crop((24,110,1274,813));canvas.paste(clipped,(24,110),clipped);d=page_draw
             d.rounded_rectangle((1300,110,1896,490),radius=10,fill='#fff');tracked=next(iter(row.get('cameras',{})),None)
             d.text((1320,123),(tracked or '机器人')+' 原生传感器RGB · 同一仿真时刻',font=small,fill='#354fa2')
             if tracked:
