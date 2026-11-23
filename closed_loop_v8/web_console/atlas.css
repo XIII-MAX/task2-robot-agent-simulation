@@ -114,6 +114,11 @@ button:hover:enabled, button[aria-pressed=true] { background: #20394a; }
 .joint-role strong, .joint-metrics strong { color:#a8eedc; font:700 18px var(--mono); }
 .joint-role span { margin:0; }
 .joint-role.air strong { color:#a9dfff; }
+.cooperation-roles.paired-patrol { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.paired-patrol .joint-role strong { font-size:14px; }
+@media(max-width:900px) {
+  .cooperation-roles.paired-patrol { grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); }
+}
 .joint-metrics { gap:3px; }
 .joint-metrics progress { accent-color:#75debf; margin:0; }
 .cooperation-strip[data-phase=reforming], .cooperation-strip[data-phase=paused], .mission-strip { background:#2a2227; border-color:#936349; color:#ffd4a1; }

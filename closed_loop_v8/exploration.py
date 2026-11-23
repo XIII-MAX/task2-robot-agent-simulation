@@ -12,11 +12,22 @@ class SearchState:
  def __init__(self,actor,kind,fleet,settings,emit):
   self.id=actor;self.kind=kind;self.fleet=dict(fleet);self.cfg=settings;self.emit=emit
   self.sectors={s['id']:copy.deepcopy(s) for s in settings['sectors']};self.visited=set();self.leases={};self.goal=None;self.own=None;self.receipt=None;self.history=[];self.distance=0.;self._last_position=None;self.cruise_altitude=None
+  self.pair=next((p for p in settings.get('patrol_pairs',[]) if actor in (p['air'],p['ground'])),None)
+  self.pair_arrival=None;self.partner_report=None
+  if self.pair:
+   self.own_sector=self.pair['air_sector' if kind=='aerial' else 'ground_sector']
+   self.peer_sector=self.pair['ground_sector' if kind=='aerial' else 'air_sector']
+   self.partner=self.pair['ground' if kind=='aerial' else 'air']
  def candidates(self,now):
   if self.own is None:return []
+  paired=self.pair and self.pair_arrival is None
+  if paired and self.kind=='ground' and self.partner_report is None:return []
+  if self.pair_arrival and self.cfg.get('reserved_scout')==self.id:return []
   result=[]
   for sid,sector in self.sectors.items():
    if sector['kind']!=self.kind or sid in self.visited:continue
+   if paired and sid!=self.own_sector:continue
+   if not paired and sector.get('patrol_pair'):continue
    lease=self.leases.get(sid)
    if lease and lease['expires_at']>now and lease['owner']!=self.id:continue
    try:
@@ -46,6 +57,10 @@ class SearchState:
    if sid not in self.sectors or not position or not lease or lease['owner']!=source:return
    if math.dist(position[:2],self.sectors[sid]['position'][:2])>self.cfg.get('arrival_tolerance',.8):return
    self.visited.add(sid)
+   if (self.pair and source==self.partner and sid==self.peer_sector and
+       body.get('patrol_pair')==self.pair['id'] and body.get('recipient')==self.id):
+    self.partner_report=dict(source=source,sector_id=sid,position=list(position),
+                             received_at=now,response_id=body.get('response_id'))
  def advance(self,now,own):
   self.own=copy.deepcopy(own);position=own['position']
   if self.cruise_altitude is None:self.cruise_altitude=position[2]
@@ -55,6 +70,11 @@ class SearchState:
   sector=self.sectors[self.goal];lease=self.leases[self.goal]
   if math.dist(position[:2],sector['position'][:2])<=self.cfg.get('arrival_tolerance',.8):
    body={'sector_id':self.goal,'position':list(position),'sim_time':now,'summary':self.id+'实际抵达并报告搜索区 '+self.goal}
+   if self.pair and self.goal==self.own_sector:
+    status='空中到区，请地面复核' if self.kind=='aerial' else '收到空中报告，已到点回传确认'
+    body.update(patrol_pair=self.pair['id'],recipient=self.partner,
+                summary=self.pair['id']+' · '+status,response_id=self.receipt['response_id'])
+    self.pair_arrival=copy.deepcopy(body)
    self.visited.add(self.goal);self.history.append(copy.deepcopy(body));self.emit('SEARCH_REPORT',body);self.goal=None
   elif lease['expires_at']-now<self.cfg.get('lease_seconds',30.)/2:
    lease['expires_at']=now+self.cfg.get('lease_seconds',30.);self.emit('SEARCH_CLAIM',{'lease':copy.deepcopy(lease),'summary':self.id+'续租搜索区 '+self.goal})
@@ -64,7 +84,21 @@ class SearchState:
   if self.kind=='aerial':target=[*target[:2],self.cruise_altitude]
   return {'skill':'move','target':target,'origin':copy.deepcopy(self.receipt),'role':'search','sector_id':self.goal}
  def snapshot(self):
-  return {'goal':self.goal,'visited':sorted(self.visited),'own_visits':len(self.history),'distance':self.distance,'visited_history':copy.deepcopy(self.history[-16:])}
+  snapshot={'goal':self.goal,'visited':sorted(self.visited),'own_visits':len(self.history),'distance':self.distance,'visited_history':copy.deepcopy(self.history[-16:])}
+  if self.pair:
+   snapshot['paired_patrol']=dict(id=self.pair['id'],partner=self.partner,
+                                 arrival=copy.deepcopy(self.pair_arrival),received=copy.deepcopy(self.partner_report))
+  return snapshot
+
+
+def patrol_pair_progress(pairs, actors):
+ rows=[]
+ for pair in pairs:
+  air=actors[pair['air']].search;ground=actors[pair['ground']].search
+  rows.append(dict(id=pair['id'],air=pair['air'],ground=pair['ground'],
+                   air_arrival=air.pair_arrival,air_report=ground.partner_report,
+                   ground_arrival=ground.pair_arrival,ground_report=air.partner_report))
+ return dict(pairs=rows,confirmed=sum(bool(row['ground_report']) for row in rows),total=len(rows))
 
 class SearchAudit:
  """Read-only operator/acceptance metrics. Never supplies goals to Actors."""

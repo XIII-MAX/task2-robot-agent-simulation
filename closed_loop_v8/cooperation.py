@@ -31,7 +31,9 @@ class LocalRouter:
         available=[a for distance,a in peers if distance<=self.radius and (message['source'],message['id'],a) not in self.scheduled]
         # Model-accepted contract recipients have routing priority; relay
         # still respects the same local radius and bounded outgoing fanout.
-        audience=message.get('body',{}).get('members',[]) if message['kind']=='OBS' else []
+        body=message.get('body',{})
+        audience=([body['recipient']] if body.get('patrol_pair') and body.get('recipient')
+                  else body.get('members',[]) if message['kind']=='OBS' else [])
         preferred=[a for a in available if a in audience]
         # Preserve one local link of each capability, including the relay's
         # own kind, so dense scout clusters retain a ground forwarding chain.
@@ -64,7 +66,12 @@ class LocalRouter:
             text=message['kind']+' · '+message.get('body',{}).get('summary','联合任务消息')
             row={'id':message['id'],'source':message['source'],'destination':destination,'sim_time':now,'text':text}
             public_key=(message['kind'],message['source'],message.get('body',{}).get('proposal_id') or message.get('body',{}).get('proposal',{}).get('id'))
-            if message['kind'] in ('PROPOSE','ACK','COMMIT','COMMIT_ACK','ABORT'):
+            pair=message.get('body',{}).get('patrol_pair')
+            if pair:
+                if destination==message['body'].get('recipient'):
+                    row['patrol_pair']=pair
+                    self._public_contracts[(message['kind'],message['source'],pair)]=row
+            elif message['kind'] in ('PROPOSE','ACK','COMMIT','COMMIT_ACK','ABORT'):
                 self._public_contracts.setdefault(public_key,row)
                 if len(self._public_contracts)>40:self._public_contracts.pop(next(iter(self._public_contracts)))
             else:
@@ -207,6 +214,8 @@ class CooperativeActor:
              'target':copy.deepcopy(self.known_target),'my_costs':self._costs(),'received_bids':self.eligible_bids(),
              'proposal':copy.deepcopy(self.proposal),'ready_members':copy.deepcopy(self.readies),'last_pause_reason':self.last_reason,
              'quarantined_trackers':sorted(a for a,t in self.quarantine.items() if t>now)}
+        if self.search and self.search.pair:
+            obs['task']='空中先抵达配对巡检点并回报；地面收到配对无人机报告后到同一点复核，再回传确认。之后继续分区巡检。'
         if tool=='select_search_sector':obs.update(search_candidates=self.search.candidates(now),search_knowledge=self.search.snapshot())
         if tool=='approach_report':obs.update(response_candidates=self.response_candidates(),response_distance=math.dist(self.own['position'][:2],self.known_target['position'][:2]),report_age=now-self.known_target['sim_time'])
         return {'tool':tool,'observation':obs}

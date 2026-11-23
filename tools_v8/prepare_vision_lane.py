@@ -5,11 +5,58 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
+
+from closed_loop_v8.cooperation_adapter import direct_segment_supported
 from closed_loop_v8.maintenance_site import factory_site
 from closed_loop_v8.scene_automation import SurfaceMap
 
 
-def prepare(source, output, clear_lane=False):
+def configure_paired_patrol(scene, nav, scout, station):
+    exploration = scene['cooperation']['exploration']
+    pairs = []
+    starts = scene['starts']
+    for ground in (actor for actor in sorted(starts) if actor.startswith('G')):
+        suffix = ground[1:]
+        air = 'U'+suffix
+        start = np.asarray(starts[ground][:2])
+        yaw = scene.get('robot_start_yaws', {}).get(ground, 0.)
+        if ground == scout:
+            yaw = -math.pi/2
+        lengths = (2.25, 1.85) if ground == scout else (9., 7.5, 6., 4.5, 3.)
+        point = None
+        for distance in lengths:
+            for turn in (0., .25, -.25, .5, -.5, .8, -.8, 1.2, -1.2, 1.57, -1.57, 2.2, -2.2, math.pi):
+                heading = yaw+turn
+                candidate = start + distance*np.array([math.cos(heading),math.sin(heading)])
+                if ground==scout and candidate[1] > start[1]+.5:
+                    continue
+                if direct_segment_supported(nav,start,candidate,maximum=distance+.01):
+                    point = candidate
+                    break
+            if point is not None:
+                break
+        if point is None:
+            raise ValueError(f'{ground} has no supported paired patrol route')
+        if ground == scout:
+            nav.plan(point, station, kind='ground')
+        # The drone scans the same XY point, at its existing calibrated cruise altitude.
+        air_start = start - 15.*np.array([math.cos(heading),math.sin(heading)])
+        starts[air][:2] = air_start.tolist()
+        pair = dict(id='P'+suffix,ground=ground,air=air,ground_sector='G-P'+suffix,air_sector='U-P'+suffix)
+        pairs.append(pair)
+        for kind, key in (('ground','ground_sector'),('aerial','air_sector')):
+            exploration['sectors'].append(dict(id=pair[key],kind=kind,position=point.tolist(),patrol_pair=pair['id']))
+    exploration.update(patrol_pairs=pairs,reserved_scout=scout)
+    scene['vision_maintenance']['patrol_required'] = True
+    scene['cooperation']['director'].update(overview_seconds=5.,scout_cycle_seconds=4.,
+                                            scout_actors=['G1','G2','G3','G4','G5'])
+    scene['scene_label'] = 'scene_002 · 空地联合巡检与视觉清障'
+    scene['mission'] = ('五组无人机和地面车联合巡检。无人机先到本组区域并向地面车回报，地面车确认后回传。'
+                        '五组完成后由 G4 复查通道。若视觉模型识别到异常，由 H1 到场测距，Franka 搬移同一物体，再复拍。')
+
+
+def prepare(source, output, clear_lane=False, paired_patrol=False):
     source = Path(source)
     index = json.loads(source.read_text(encoding='utf-8'))
     original = Path(index['scene_config'])
@@ -29,6 +76,8 @@ def prepare(source, output, clear_lane=False):
                          '以测距确认位置，交 H1 到场复核、Franka 搬移同一物体，再复拍复扫确认通行。',
                  vision_maintenance={'scout':scout,'station_xy':station.tolist(),'test_obstruction':not clear_lane},
                  mission_seconds=180., wall_time_budget_seconds=720.)
+    if paired_patrol:
+        configure_paired_patrol(scene, nav, scout, station)
     output = Path(output).resolve()
     output.mkdir(parents=True,exist_ok=False)
     config = output/'scene_config.json'
@@ -47,5 +96,6 @@ if __name__ == '__main__':
     parser.add_argument('--source', required=True)
     parser.add_argument('--output', required=True)
     parser.add_argument('--clear-lane', action='store_true')
+    parser.add_argument('--paired-patrol', action='store_true')
     args = parser.parse_args()
-    print(prepare(args.source,args.output,args.clear_lane))
+    print(prepare(args.source,args.output,args.clear_lane,args.paired_patrol))

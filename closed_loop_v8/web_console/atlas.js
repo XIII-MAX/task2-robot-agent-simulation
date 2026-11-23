@@ -83,11 +83,11 @@ function visibleMessages(age = 12, includeHandoff = false) {
   for (const message of state.communications || []) {
     if (message.sim_time > time) continue;
     const maintenance = message.id?.startsWith('maintenance:');
-    if (!maintenance && time - message.sim_time > age) continue;
+    if (!maintenance && !(includeHandoff && message.patrol_pair) && time - message.sim_time > age) continue;
     for (const destination of message.recipients || [message.destination]) {
       if (message.source === destination) continue;
       const edge = {...message, destination};
-      if (maintenance && includeHandoff) handoffs.set(`${message.source}:${destination}`, edge);
+      if ((maintenance || message.patrol_pair) && includeHandoff) handoffs.set(`${message.source}:${destination}`, edge);
       if (time - message.sim_time <= age) edges.set(`${message.source}:${destination}`, edge);
     }
   }
@@ -203,7 +203,7 @@ function drawGraph() {
   }
   for (const m of visibleMessages(12, true)) {
     if (!graphPoints[m.source] || !graphPoints[m.destination]) continue;
-    context.globalAlpha = m.id?.startsWith('maintenance:') || m.source === selected || m.destination === selected ? .9 : .36;
+    context.globalAlpha = m.patrol_pair || m.id?.startsWith('maintenance:') || m.source === selected || m.destination === selected ? .9 : .36;
     drawArc(context,graphPoints[m.source],graphPoints[m.destination],linkColor(m),.12);
   }
   context.globalAlpha = 1;

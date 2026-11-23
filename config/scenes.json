@@ -38,9 +38,9 @@
     },
     {
       "id": "scene002_lane_vision",
-      "label": "scene_002 · 视觉巡检与同物体清障",
-      "index": "/home/dataset-assist-0/datasets/derived/scene002_lane_vision_20261123/scene_index.json",
-      "description": "巡检车提交原生相机画面，DeepSeek 识别占道，测距确认后由 H1 和 Franka 协同处置同一物体，再复拍验收。"
+      "label": "scene_002 · 空地联合巡检与视觉清障",
+      "index": "/home/dataset-assist-0/datasets/derived/scene002_paired_vision_20261123_r2/scene_index.json",
+      "description": "五组无人机先到区回报，地面机器人到点复核并回传。G4 随后提交原生相机画面，由 DeepSeek 识别占道，再联合 H1 和 Franka 处置并复验。"
     },
     {
       "id": "scene002_factory_search",

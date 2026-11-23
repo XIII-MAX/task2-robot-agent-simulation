@@ -55,6 +55,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     vision = None
     visual_finish_at = None
     visual_config = cfg.get('vision_maintenance')
+    patrol_pairs = settings.get('exploration',{}).get('patrol_pairs',[])
+    patrol_progress = None
     try:
         if session is not None and session.get('adapter') is not None and isinstance(session['adapter'],CooperationAdapter):
             adapter=session['adapter'];adapter.output_dir=out;adapter.reset_episode();warm=True
@@ -134,7 +136,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                         command = {'skill': 'hold', 'reason': 'waiting_for_h1_passage_report'}
                 else:
                     command = actor.advance(now, states[a], visible)
-                if vision and not vision.passed:
+                if vision and not vision.passed and vision.phase!='patrolling':
                     if a == vision.scout:
                         command = vision.command(actor)
                     elif fleet[a] == 'ground' and vision.report:
@@ -154,12 +156,13 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                     adapter.stop(a);last_motion.pop(a,None);motion_retry_at.pop(a,None)
                 router.publish(a,actor.drain_outbox(),states,now)
                 request=actor.model_request(now)
-                if vision and a == vision.scout and actor.started and not vision.passed:
+                if vision and a == vision.scout and actor.started and not vision.passed and vision.phase!='patrolling':
                     request = None
                 if request and a not in pending:
                     if vision and a == vision.scout and not actor.started:
                         request['observation']['assigned_lane_inspection'] = {
-                            'station_xy': vision.station.tolist(), 'task': '走到指定通道观察位并提交原生相机画面核对是否占道。'}
+                            'station_xy': vision.station.tolist(),
+                            'task': ('空地配对巡检完成后，' if patrol_pairs else '')+'走到通道观察位并提交原生相机画面核对是否占道。'}
                     if maintenance and maintenance.complete and a in maintenance.receivers:
                         request['observation']['maintenance_notice'] = maintenance.messages[-1]
                     if sum(d.decisions for d in drivers.values())>=settings.get('max_model_decisions',80):raise RuntimeError('joint-task model decision budget exhausted')
@@ -181,6 +184,12 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 maintenance.advance(timestamp, frame)
             states={a:adapter.state(a) for a in fleet}
             if vision:
+                if patrol_pairs:
+                    from .exploration import patrol_pair_progress
+                    patrol_progress=patrol_pair_progress(patrol_pairs,actors)
+                    if vision.phase=='patrolling' and patrol_progress['confirmed']==patrol_progress['total']:
+                        vision.phase='approaching'
+                        log.write(event='paired_patrol_completed',sim_time=timestamp,**patrol_progress)
                 vision.advance(timestamp,frame,actors[vision.scout],states)
             target=adapter.target_state()
             if target:
@@ -210,13 +219,24 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 lane = public['frame']['cooperation_mission']
                 lane.update(vision=vision.snapshot(), target=vision.report,
                             source='native robot RGB, live vision model, calibrated PhysX range and same-object actions')
+                if patrol_progress:
+                    lane['paired_patrol']=patrol_progress
                 if vision.report:
                     public['frame']['objects'][vision.report['id']] = vision.report
+                if patrol_pairs:
+                    for pair in patrol_progress['pairs']:
+                        for actor, instruction in (
+                            (pair['air'],'在本组巡检点采集空中观测并向配对地面车回报。'),
+                            (pair['ground'],'收到本组无人机回报后前往同一区域，从地面确认并回传。'),
+                        ):
+                            task=dict(task_id=pair['id'],mission='空地联合巡检',instruction=instruction)
+                            public['actors'][actor]['task']=public['tasks'][actor]=task
                 row = public['actors'][vision.scout]
-                row['task'] = dict(task_id='C1', mission='通道视觉巡检',
-                                   instruction='到观察位提交原生相机画面；融合测距确认异常，清障后复拍。',
-                                   waypoint=vision.station.tolist())
-                public['tasks'][vision.scout] = row['task']
+                if vision.phase!='patrolling':
+                    row['task'] = dict(task_id='C1', mission='通道视觉巡检',
+                                       instruction='到观察位提交原生相机画面；融合测距确认异常，清障后复拍。',
+                                       waypoint=vision.station.tolist())
+                    public['tasks'][vision.scout] = row['task']
                 if vision.last:
                     row['decision'] = dict(explanation=vision.last['reason'], sim_time=timestamp,
                                            model_receipt=vision.last['receipt'])
@@ -274,6 +294,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
         if maintenance:result['maintenance']=maintenance.snapshot()
         if vision:
             result['vision'] = vision.snapshot()
+            if patrol_progress:result['paired_patrol']=patrol_progress
             result['limitations'] = ['validated for a controlled graspable lane item in scene_002',
                                      'absolute scene scale remains unverified']
             result['model_live_verified'] = model_verified and vision.passed

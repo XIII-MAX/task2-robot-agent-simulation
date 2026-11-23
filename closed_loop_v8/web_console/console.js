@@ -124,6 +124,13 @@ function renderCooperation(){
  $('cooperationDescription').textContent=mission?.proposal?'合同 '+mission.proposal.id+' · 临时协调 '+mission.proposal.leader+' · 成员分别接受、到位并确认':'由发现目标的机器人发起协商，每台机器人由独立 Agent 决策。';
  const root=$('cooperationRoles'),members=mission?.roles||{},searching=!!state.scene.cooperation.exploration&&!mission?.proposal;
  const ids=Object.entries(roleNames),fleet=Object.entries(state.frame?.agents||{}),moving=state.phase==='ready'?[]:fleet.filter(([a,s])=>Math.hypot(...(s.velocity||[0,0,0]))>.05),searchCards=[['空中搜索',moving.filter(([a,s])=>s.kind==='aerial').length+' / '+fleet.filter(([a,s])=>s.kind==='aerial').length,'正在移动的无人机'],['地面搜索',moving.filter(([a,s])=>s.kind==='ground').length+' / '+fleet.filter(([a,s])=>s.kind==='ground').length,'正在移动的小车'],['首次发现',search?.discovery?.observer||'未知',search?.discovery?search.discovery.sim_time.toFixed(1)+' s':'目标尚未进入已知状态'],['连续锁定',search?.lock?.observer||'等待',search?.lock?'原生观测已确认':'等待无人机确认']];
+ const patrol=mission?.paired_patrol;
+ root.classList.toggle('paired-patrol',!!patrol);
+ if(patrol) searchCards.splice(0,searchCards.length,...patrol.pairs.map(pair=>[
+  pair.id+' · '+pair.air+' 与 '+pair.ground,
+  pair.ground_report?'空地已确认':pair.ground_arrival?'地面已到点':pair.air_report?'地面车赴点':'无人机巡检',
+  pair.ground_report?pair.ground+' → '+pair.air+' · 到点回执':pair.air_report?pair.air+' → '+pair.ground+' · 空中回报':'等待空中回报',
+ ]));
  const key=JSON.stringify(searching?searchCards:ids.map(([r])=>[r,members[r],jointRoleDetail(members[r],r)]));
  if(root.dataset.key!==key){root.dataset.key=key;root.replaceChildren(...(searching?searchCards.map(([label,value,detail])=>{const e=document.createElement('div');e.className='joint-role';for(const [tag,text] of [['strong',value],['span',label],['small',detail]]){const t=document.createElement(tag);t.textContent=text;e.append(t)}return e}):ids.map(([r,label])=>{const e=document.createElement('div');e.className='joint-role'+(r==='tracker'?' air':'');const actor=members[r],v=state.actors[actor]?.cooperation;e.dataset.ready=String(!!v?.ready);for(const [tag,text] of [['strong',actor||'—'],['span',label],['small',jointRoleDetail(actor,r)]]){const t=document.createElement(tag);t.textContent=text;e.append(t)}return e})))}
  const m=mission?.metrics||{},limit=state.scene.cooperation.hold_seconds||10,hold=m.hold_seconds||0;$('cooperationHold').textContent=hold.toFixed(1)+' / '+limit+' s';$('cooperationProgress').max=limit;$('cooperationProgress').value=hold;
@@ -139,12 +146,14 @@ function renderCooperation(){
  }
  if(visual){
   const inspection=mission?.vision;
-  const labels={approaching:'巡检车前往观察位',inspecting:'视觉判定 · 通道是否占道',responding:'同物体处置',
+  const labels={patrolling:'空地联合巡检',approaching:'巡检车前往观察位',inspecting:'视觉判定 · 通道是否占道',responding:'同物体处置',
                 verifying:'复拍验收',verified:'异常已处置 · 放行',clear_lane:'通道畅通',failed:'视觉判定未完成'};
   $('cooperationPhase').textContent=labels[inspection?.phase]||'等待启动视觉巡检';
   $('cooperationDescription').textContent=inspection?.incident
    ? inspection.incident.id+' · '+inspection.incident.observer+' 视觉识别 · '+inspection.incident.range_hits+' 条测距命中同一物体'
-   : '原生相机识别占道，测距绑定实物后再请求增援。';
+   : inspection?.phase==='patrolling'
+     ? '无人机回报 → 地面到点 → 回传确认 · '+patrol.confirmed+' / '+patrol.total+' 组完成'
+     : '原生相机识别占道，测距绑定实物后再请求增援。';
  }
 }
 function renderMaintenance(maintenance) {
@@ -156,7 +165,7 @@ function renderMaintenance(maintenance) {
   starting:'增援已加入当前场景',approach:'H1 步行复核障碍',pick_pending:'H1 已报告堵塞',
   relocating:'Franka 正在夹取并移出障碍',verify:'H1 复扫通道',traversing:'H1 步行验收通道',
   released:'H1 已放行 · 地面车继续围控',failed:'增援处置未完成'};
- const visualPhases={approaching:'巡检车前往通道观察位',inspecting:'DeepSeek 正在判定通道是否占道',
+ const visualPhases={patrolling:'空地巡检进行中 · H1 与 Franka 待命',approaching:'巡检车前往通道观察位',inspecting:'DeepSeek 正在判定通道是否占道',
   verifying:'实物已搬离 · 正在复拍验证',verified:'视觉复验通过 · 地面车放行',
   clear_lane:'两帧确认通道畅通',failed:'视觉判定未通过'};
  $('maintenancePhase').textContent = vision&&vision.phase!=='responding'
@@ -165,7 +174,8 @@ function renderMaintenance(maintenance) {
  $('maintenanceEvidence').textContent = maintenance?.error || vision?.error || (observer
   ? observer+' 发现 '+maintenance.report.id+' · '+(maintenance.active_actors.length ? '12 台在线' : '正在增援')+
     (maintenance.lift_m>.02 ? ' · 障碍抬升 '+maintenance.lift_m.toFixed(2)+' m' : '')
-  : vision ? vision.scout+' · 原生相机取证 · '+vision.observations+' 帧' : '5 架无人机与 5 台地面车出发，发现异常后增援');
+  : vision?.phase==='patrolling' ? '五组完成双向确认后交接给 G4'
+    : vision ? vision.scout+' · 原生相机取证 · '+vision.observations+' 帧' : '5 架无人机与 5 台地面车出发，发现异常后增援');
 }
 function renderIncident(){
  const enabled=!!state?.scene?.incident;document.body.classList.toggle('has-incident-mission',enabled);$('incidentMission').hidden=!enabled;

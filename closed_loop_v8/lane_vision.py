@@ -79,7 +79,7 @@ class LaneVision:
         self.client = AgentModel(self.scout, log, profile)
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.future = None
-        self.phase = 'approaching'
+        self.phase = 'patrolling' if config.get('patrol_required') else 'approaching'
         self.error = None
         self.report = None
         self.last = None
@@ -290,6 +290,8 @@ class LaneVision:
         self.phase = 'responding'
 
     def advance(self, now, tick, actor, states):
+        if self.phase == 'patrolling':
+            return
         if self.phase in ('clear_lane','verified','failed') or not actor.started:
             return
         if self.fixture is not None and not self.fixture_initialized:
