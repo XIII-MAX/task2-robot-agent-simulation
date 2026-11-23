@@ -141,9 +141,13 @@ class MaintenanceCell:
         self.phase = phase
         self.publish()
 
-    def say(self, phase, action, observation):
+    def say(self, phase, action, observation, skill=None):
         self.set_phase(phase)
-        self.recent.append(self.agents.decide(action, observation, self.frame))
+        message = self.agents.decide(action, observation, self.frame)
+        self.recent.append(message)
+        if skill:
+            self.agents.log.write(event='maintenance_skill_authorized', skill=skill, actor=message['sender'],
+                                  tick=self.frame, action=action, receipt=message['receipt'])
         self.publish()
 
     def heading_command(self, waypoint):
@@ -162,9 +166,9 @@ class MaintenanceCell:
                                  'phase': self.phase, 'measurements': state})
         self.latest_image = f'frames/{self.frame:06d}.jpg'
 
-    def step(self, waypoint, moving_arm=False):
+    def step(self, waypoint, pick_target=None):
         self.humanoid.forward(DT, self.heading_command(waypoint))
-        if moving_arm and self.frame % 3 == 0 and not self.arm_controller.is_done():
+        if pick_target is not None and self.frame % 3 == 0 and not self.arm_controller.is_done():
             event = self.arm_controller.get_current_event()
             if event != self.arm_event:
                 self.arm_event = event
@@ -174,7 +178,7 @@ class MaintenanceCell:
                                       fingers_m=self.arm.gripper.get_joint_positions().tolist(),
                                       obstruction_m=self.body.get_world_pose()[0].tolist())
             self.arm.apply_action(self.arm_controller.forward(
-                picking_position=np.array(PICKUP), placing_position=np.array(DROP),
+                picking_position=pick_target, placing_position=np.array(DROP),
                 end_effector_offset=np.array([0., 0., .016]),
                 current_joint_positions=self.arm.get_joint_positions(),
             ))
@@ -211,6 +215,15 @@ class MaintenanceCell:
 
     def run(self):
         wait_at = (CHECKPOINT_X, LANE_Y)
+        initial = self.state()
+        if initial['h1_upright'] < .68:
+            raise RuntimeError('H1 cannot start from an unsupported posture')
+        self.record_frame(initial)
+        self.say('patrol_pending', 'begin_patrol', {
+            'position_m': initial['h1_position_m'], 'upright': initial['h1_upright'],
+            'upright_threshold': .68, 'start_zone_clear': True, 'wait_position_m': wait_at,
+            'wait_line_loaded': True,
+        }, skill='walk_to_checkpoint')
         self.set_phase('approach')
         blocked_hits = []
         for _ in range(1800):
@@ -228,20 +241,24 @@ class MaintenanceCell:
             'own_lane_obstruction_hits': blocked_hits, 'range_threshold_m': 2.0,
             'position_m': state['h1_position_m'], 'waiting_at_checkpoint': True,
         })
+        target = np.array(state['obstruction_m'])
+        opening = float(sum(self.arm.gripper.get_joint_positions()))
+        if opening < .06 or math.dist(target, DROP) <= .085:
+            raise RuntimeError('Franka pick-and-place preconditions were not met')
         self.say('clearance_pending', 'remove_obstruction', {
-            'gripper_opening_m': float(sum(self.arm.gripper.get_joint_positions())),
+            'gripper_opening_m': opening,
             'gripper_available': True, 'drop_zone_available': True,
-            'target_m': state['obstruction_m'], 'drop_zone_m': DROP,
-        })
+            'target_m': target.tolist(), 'drop_zone_m': DROP,
+        }, skill='pick_and_place')
         self.set_phase('relocating')
         stable_ticks = 0
         for _ in range(4800):
-            state = self.step(wait_at, moving_arm=True)
+            state = self.step(wait_at, pick_target=target)
             _, tool_y, tool_z = state['arm_tool_m']
             clear = (self.arm_controller.is_done() and tool_y > LANE_Y + .29 and tool_z > .19
                      and sum(self.arm.gripper.get_joint_positions()) >= .06)
             if clear and placement_verified(state['obstruction_m'], state['obstruction_speed_mps'],
-                                            self.highest_z):
+                                            self.highest_z, target[2]):
                 stable_ticks += 1
                 if stable_ticks >= 100:
                     self.settled_position = state['obstruction_m']
@@ -250,16 +267,18 @@ class MaintenanceCell:
                 stable_ticks = 0
         if self.settled_position is None:
             raise RuntimeError('Franka did not physically lift and stably release the obstruction')
+        lift = self.highest_z - target[2]
         self.say('release_report', 'report_release', {
-            'initial_m': PICKUP, 'released_m': self.settled_position,
-            'lift_m': self.highest_z - PICKUP[2], 'settled_s': stable_ticks * DT,
+            'initial_m': target.tolist(), 'released_m': self.settled_position,
+            'lift_m': lift, 'settled_s': stable_ticks * DT,
             'reached_drop_zone': True, 'gripper_out_of_lane': True,
             'tool_height_m': state['arm_tool_m'][2],
         })
         clear_hits = self.scan()
         if clear_hits:
             raise RuntimeError('H1 still measures an obstruction in the lane: ' + clear_hits[0]['collider'])
-        self.say('passage_pending', 'verify_lane', {'range_hits': clear_hits, 'ray_count': 5})
+        self.say('passage_pending', 'verify_lane', {'range_hits': clear_hits, 'ray_count': 5},
+                 skill='walk_through_cleared_lane')
         self.passage_allowed = True
         self.set_phase('traversing')
         for _ in range(1800):
@@ -282,8 +301,8 @@ class MaintenanceCell:
         return {
             'passed': True, 'mode': self.agents.mode, 'backend': 'Isaac Sim 5.1 / PhysX',
             'blocked_hits': blocked_hits, 'after_removal_hits': clear_hits,
-            'obstruction_initial_m': PICKUP, 'obstruction_settled_m': self.settled_position,
-            'lift_m': self.highest_z - PICKUP[2], 'h1_start_m': H1_START,
+            'obstruction_initial_m': target.tolist(), 'obstruction_settled_m': self.settled_position,
+            'lift_m': lift, 'h1_start_m': H1_START,
             'h1_exit_m': state['h1_position_m'], 'h1_exit_upright': state['h1_upright'],
             'h1_joint_count': self.humanoid.robot.num_dof, 'm1_joint_count': self.arm.num_dof,
             'model_receipts': [event['receipt'] for event in self.recent],

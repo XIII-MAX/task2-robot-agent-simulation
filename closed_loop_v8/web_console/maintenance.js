@@ -2,14 +2,14 @@ const find = id => document.getElementById(id);
 const steps = [...document.querySelectorAll('.stages li')];
 const statusLabels = {
   idle: '待启动', starting: '启动 Isaac Sim', initializing: '初始化物理场景',
-  approach: 'H1 巡检接近', obstruction_report: 'H1 报告堵塞',
+  patrol_pending: '等待 H1 巡检授权', approach: 'H1 巡检接近', obstruction_report: 'H1 报告堵塞',
   clearance_pending: 'Franka 接收清障请求', relocating: 'Franka 抓移中',
   release_report: 'Franka 回报移出', passage_pending: 'H1 测距复核',
   traversing: 'H1 步行验证', passage_report: 'H1 回报通过',
   complete: '通行已验证', failed: '仿真未完成', stopped: '已停止'
 };
 const stageByPhase = {
-  approach: 0, obstruction_report: 1, clearance_pending: 1, relocating: 2,
+  patrol_pending: 0, approach: 0, obstruction_report: 1, clearance_pending: 1, relocating: 2,
   release_report: 2, passage_pending: 3, traversing: 3, passage_report: 3, complete: 4
 };
 const hStatus = ['巡检接近', '报告阻塞并等待', '等待机械臂回报', '测距并步行复核', '已通过原阻塞点'];
@@ -174,6 +174,6 @@ find('play').addEventListener('click', () => {
 
 async function poll() {
   await refresh();
-  setTimeout(poll, 1250);
+  setTimeout(poll, document.hidden ? 3000 : current?.running ? 300 : 1250);
 }
 poll();

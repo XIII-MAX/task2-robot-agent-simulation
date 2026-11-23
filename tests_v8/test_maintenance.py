@@ -2,10 +2,11 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from closed_loop_v8.maintenance import DROP, MaintenanceAgents, placement_verified
 from closed_loop_v8.maintenance_console import MaintenanceConsole
+from tools_v8.run_maintenance_live import MaintenanceCell
 
 
 class Log:
@@ -17,6 +18,23 @@ class Log:
 
 
 class TestMaintenance(unittest.TestCase):
+    def test_h1_does_not_take_a_physics_step_when_its_agent_declines_the_patrol(self):
+        cell = MaintenanceCell.__new__(MaintenanceCell)
+        cell.state = Mock(return_value={'h1_upright': .99, 'h1_position_m': [-1.65, -.34, 1.05]})
+        cell.record_frame = Mock()
+        cell.set_phase = Mock()
+        cell.frame = 0
+        cell.recent = []
+        cell.step = Mock()
+        cell.agents = MaintenanceAgents('preflight', None, Log())
+        cell.agents.mode = 'live'
+        cell.agents.clients['H1'] = Mock(last_receipt={'response_id': 'test-wait-1'})
+        cell.agents.clients['H1'].decide.return_value = {'action': 'wait', 'message': '等待'}
+        with self.assertRaisesRegex(ValueError, 'H1 did not authorize begin_patrol'):
+            cell.run()
+        cell.step.assert_not_called()
+        self.assertEqual(cell.agents.log.events, [])
+
     def test_only_lifted_settled_debris_in_drop_zone_qualifies(self):
         self.assertTrue(placement_verified(DROP, 0., .24))
         self.assertFalse(placement_verified(DROP, 0., .07))

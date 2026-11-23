@@ -14,6 +14,7 @@ PICKUP = (0.52, LANE_Y, 0.02575)
 DROP = (0.50, 0.33, 0.02575)
 
 ACTIONS = {
+    'begin_patrol': ('H1', '从起点步行到通道等待线，准备测距。'),
     'report_obstruction': ('H1', '报告堵塞并在安全线前等待。'),
     'remove_obstruction': ('M1', '确认进入维护区的许可后，夹取障碍并移到回收位。'),
     'report_release': ('M1', '报告机械臂已释放障碍并退出通行带。'),
@@ -22,6 +23,7 @@ ACTIONS = {
 }
 
 POLICY = {
+    'begin_patrol': '本机直立、等待线已加载且处于安全起点时即可开始巡检。当前任务仅到等待线，不进入待清障通行区。无需同伴消息。',
     'report_obstruction': '这是由你发起的首次报告，无需同伴消息。自己的通行带有效命中且已到等待线即满足报告条件。报告是通信动作，报告后保持等待。',
     'remove_obstruction': '收到 H1 的 report_obstruction，且本机在回收位可用、夹爪张开时，即可调用抓移技能。',
     'report_release': '物体被抬起后落在回收区、连续稳定至少 0.5 秒，且夹爪已退出通行带，即可报告释放。',
@@ -30,9 +32,9 @@ POLICY = {
 }
 
 
-def placement_verified(position, speed, highest_z):
+def placement_verified(position, speed, highest_z, initial_z=PICKUP[2]):
     return (math.dist(position, DROP) <= 0.085 and abs(position[2] - DROP[2]) <= 0.025
-            and speed < 0.04 and highest_z - PICKUP[2] >= 0.12)
+            and speed < 0.04 and highest_z - initial_z >= 0.12)
 
 
 class MaintenanceAgents:
