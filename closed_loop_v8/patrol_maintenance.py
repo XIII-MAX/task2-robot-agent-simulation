@@ -1,0 +1,326 @@
+"""Deploy two additional physical Agents after a sighting in the patrol world."""
+
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import math
+import os
+
+import numpy as np
+
+from .geometry import quaternion_matrix, yaw_from_quaternion
+from .maintenance import CHECKPOINT_X, DROP, EXIT_X, LANE_Y, PICKUP, POLICY, MaintenanceAgents, placement_verified
+from .maintenance_site import factory_site
+
+
+ACTORS = {'H1': '人形机器人', 'M1': 'Franka 机械臂'}
+DEBRIS_PATH = '/World/PatrolMaintenance/Obstruction'
+ROOT = '/World/PatrolMaintenance'
+ASSET_SETTING = '/persistent/isaac/asset_root/default'
+START = (-1.65, LANE_Y, 1.05)
+WAIT = (CHECKPOINT_X, LANE_Y)
+
+
+def enabled(config):
+    return config.get('scene_id') == 'scene_002' and bool(config.get('long_road_navigation'))
+
+
+class PatrolMaintenance:
+    def __init__(self, adapter, mode, profiles, log):
+        self.adapter = adapter
+        self.log = log
+        self.mode = mode
+        self.profiles = profiles
+        self.phase = 'standby'
+        self.deployed_at = None
+        self.origin = None
+        self.error = None
+        self.report = None
+        self.messages = []
+        self.rows = {}
+        self.pool = None
+        self.future = None
+        self.action = None
+        self.action_started = 0.
+        self.ready = False
+        self.waypoint = START[:2]
+        self.pick = None
+        self.pick_ticks = 0
+        self.settled_since = None
+        self.highest_z = PICKUP[2]
+        self.receivers = []
+
+    @property
+    def complete(self):
+        return self.phase == 'released'
+
+    def deploy(self, observation, start_receipt, states, now, tick):
+        if self.phase != 'standby':
+            return
+        observer = observation['observer']
+        if start_receipt.get('owner') != observer or observation.get('id') != 'T1' or not observation.get('ray_hit_path'):
+            raise ValueError('maintenance deployment requires a patrol Agent and native sighting')
+        self.phase = 'deploying'
+        self.deployed_at = now
+        self.report = dict(observation)
+        self.origin, _ = factory_site(self.adapter.scenario)
+        self.receivers = sorted(a for a, s in states.items() if s['kind'] == 'ground')
+        recipients = tuple(dict.fromkeys(('M1', observer, *self.receivers)))
+        policies = dict(POLICY, begin_patrol='收到本轮巡检 T1 报告，且本机直立、等待线已加载时，走到本地等待线复核。')
+        self.agents = MaintenanceAgents(self.mode, self.profiles, self.log, policies=policies,
+                                        destinations={'report_passage': recipients})
+        self.agents.outbox[observer] = [{
+            'sender': observer, 'recipients': list(ACTORS), 'action': 'native_patrol_sighting',
+            'message': '巡检发现 T1 异常，请复核相邻通道并清除阻塞。',
+            'evidence': self.report, 'tick': tick, 'receipt': start_receipt,
+        }]
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.log.write(event='patrol_maintenance_dispatched', source=observer, recipients=list(ACTORS),
+                       sim_time=now, observation=self.report, search_authorization=start_receipt,
+                       worksite_world=self.origin.tolist())
+        self.messages.append(dict(id='maintenance:dispatch', source=observer, destination='H1、M1', sim_time=now,
+                                  text='发现 T1 异常 · 请求人形机器人复核、Franka 清障'))
+        try:
+            self._mount()
+        except Exception as error:
+            self._fail(now, error)
+            return
+        self.log.write(event='patrol_maintenance_spawned', sim_time=now, actors=list(ACTORS),
+                       stage=self.adapter.stage.GetRootLayer().identifier, prims=[ROOT + '/' + a for a in ACTORS])
+
+    def _mount(self):
+        import carb
+        import torch
+        from isaacsim.core.utils.extensions import enable_extension
+        from isaacsim.core.api.objects import DynamicCuboid
+        from omni.physx import get_physx_scene_query_interface
+
+        for extension in ('isaacsim.robot.policy.examples', 'isaacsim.robot.manipulators.examples'):
+            enable_extension(extension)
+        from isaacsim.robot.manipulators.examples.franka import Franka
+        from isaacsim.robot.policy.examples.robots.h1 import H1FlatTerrainPolicy
+
+        torch.set_num_threads(1)
+        asset_root_name = os.environ.get('TASK2_MAINTENANCE_ASSETS')
+        asset_root = Path(asset_root_name) if asset_root_name else None
+        if asset_root and not (asset_root / '.prepared').is_file():
+            raise RuntimeError('H1 / Franka asset cache is incomplete')
+        self.query = get_physx_scene_query_interface()
+        for xy in ((-1.65, LANE_Y), (0., 0.), PICKUP[:2], DROP[:2], (EXIT_X, LANE_Y)):
+            point = self.origin + [*xy, .15]
+            hit = self.query.raycast_closest(tuple(point), (0., 0., -1.), .3)
+            if not hit.get('hit') or abs(hit['distance'] - .15) > .03:
+                raise RuntimeError(f'native surface not supported at maintenance position {xy}')
+        settings = carb.settings.get_settings()
+        default_root = settings.get(ASSET_SETTING)
+        try:
+            if asset_root:
+                settings.set(ASSET_SETTING, str(asset_root.resolve()))
+            self.arm = Franka(ROOT + '/M1', name='patrol_franka', position=self.origin.copy())
+            self.humanoid = H1FlatTerrainPolicy(ROOT + '/H1', name='patrol_h1', position=self.origin + START)
+        finally:
+            if asset_root:
+                settings.set(ASSET_SETTING, default_root)
+        self.body = DynamicCuboid(DEBRIS_PATH, name='patrol_obstruction', position=self.origin + PICKUP,
+                                  size=.0515, color=np.array([1., .21, .07]), mass=.065)
+
+    def _initialize(self):
+        from isaacsim.robot.manipulators.examples.franka.controllers.pick_place_controller import PickPlaceController
+
+        self.arm.initialize()
+        self.body.initialize()
+        self.arm.gripper.open()
+        self.humanoid.initialize()
+        self.humanoid.robot.set_joints_default_state(positions=self.humanoid.default_pos)
+        self.humanoid.robot.set_joint_positions(self.humanoid.default_pos)
+        self.controller = PickPlaceController(name='patrol_pick_place', gripper=self.arm.gripper,
+                                              robot_articulation=self.arm,
+                                              end_effector_initial_height=float(self.origin[2] + .3),
+                                              events_dt=[.008, .0035, .02, .02, .022, .022, .004, .025, .008, .08])
+        self.ready = True
+
+    def _state(self):
+        position, orientation = self.humanoid.robot.get_world_pose()
+        local = position - self.origin
+        debris = self.body.get_world_pose()[0] - self.origin
+        tool = self.arm.end_effector.get_world_pose()[0] - self.origin
+        self.highest_z = max(self.highest_z, float(debris[2]))
+        return local, float(quaternion_matrix(orientation)[2, 2]), debris, tool
+
+    def _scan(self):
+        position, orientation = self.humanoid.robot.get_world_pose()
+        yaw = yaw_from_quaternion(orientation)
+        co, si = math.cos(yaw), math.sin(yaw)
+        start = (float(position[0]) + .35*co + .18*si, float(position[1]) + .35*si - .18*co,
+                 float(self.origin[2]) + .027)
+        target = self.origin + PICKUP
+        hits = []
+        for offset in (-.18, -.09, 0., .09, .18):
+            angle = math.atan2(target[1] + offset - start[1], target[0] - start[0])
+            hit = self.query.raycast_closest(start, (math.cos(angle), math.sin(angle), 0.), 2.)
+            if hit.get('hit'):
+                hits.append({'collider': str(hit['collision']), 'range_m': float(hit['distance'])})
+        return hits
+
+    def _request(self, action, observation, now, tick, skill=None):
+        self.action, self.action_started = action, now
+        self.skill = skill
+        self.future = self.pool.submit(self.agents.decide, action, observation, tick)
+
+    def _receive(self, now, tick):
+        if not self.future.done():
+            return
+        event = self.future.result()
+        self.future = None
+        self.rows[event['sender']] = event
+        self.messages.append(dict(id='maintenance:' + event['action'], source=event['sender'],
+                                  destination=event['recipient'], sim_time=now, text=event['message'],
+                                  model_receipt=event['receipt']))
+        if self.skill:
+            self.log.write(event='maintenance_skill_authorized', skill=self.skill, actor=event['sender'],
+                           tick=tick, sim_time=now, action=self.action, receipt=event['receipt'])
+        if self.action == 'begin_patrol':
+            self.waypoint, self.phase = WAIT, 'approach'
+        elif self.action == 'report_obstruction':
+            self.phase = 'pick_pending'
+        elif self.action == 'remove_obstruction':
+            self.phase = 'relocating'
+        elif self.action == 'report_release':
+            self.phase = 'verify'
+        elif self.action == 'verify_lane':
+            self.waypoint, self.phase = (EXIT_X + .12, LANE_Y), 'traversing'
+        elif self.action == 'report_passage':
+            self.phase = 'released'
+            self.log.write(event='patrol_maintenance_released', sim_time=now, source='H1',
+                           recipients=self.receivers, receipt=event['receipt'], evidence=event['evidence'])
+        self.action_started = now
+
+    def advance(self, now, tick):
+        if self.phase in ('standby', 'released', 'failed'):
+            return
+        try:
+            self._advance(now, tick)
+        except Exception as error:
+            self._fail(now, error)
+
+    def _fail(self, now, error):
+        self.phase = 'failed'
+        self.error = f'{type(error).__name__}: {error}'
+        self.log.write(event='patrol_maintenance_failed', sim_time=now, error=self.error)
+
+    def _advance(self, now, tick):
+        if not self.ready:
+            self._initialize()
+            self.phase = 'starting'
+            self.action_started = now
+            return
+        if self.future is not None:
+            self._receive(now, tick)
+            return
+        local, upright, debris, tool = self._state()
+        if now - self.action_started > 30.:
+            raise RuntimeError('maintenance physical evidence deadline: ' + self.phase)
+        if local[2] < .70 or upright < .68:
+            raise RuntimeError('H1 lost upright road support')
+        if self.phase in ('starting', 'approach', 'pick_pending', 'relocating', 'verify') and local[0] > CHECKPOINT_X + .32:
+            raise RuntimeError('H1 crossed the hold line before clearance')
+        if self.phase == 'starting':
+            self._request('begin_patrol', {'position_m': local.tolist(), 'upright': upright, 'wait_position_m': WAIT,
+                          'wait_line_loaded': True, 'start_zone_clear': True}, now, tick, 'walk_to_checkpoint')
+        elif self.phase == 'approach' and math.dist(local[:2], WAIT) < .12:
+            hits = [hit for hit in self._scan() if hit['collider'].startswith(DEBRIS_PATH)]
+            if hits:
+                self._request('report_obstruction', {'own_lane_obstruction_hits': hits, 'range_m': min(h['range_m'] for h in hits),
+                              'waiting_at_checkpoint': True, 'position_m': local.tolist()}, now, tick)
+        elif self.phase == 'pick_pending':
+            opening = float(sum(self.arm.gripper.get_joint_positions()))
+            if opening < .06 or math.dist(debris, DROP) <= .085:
+                raise RuntimeError('Franka pick preconditions failed')
+            self.pick = debris.copy()
+            self._request('remove_obstruction', {'gripper_opening_m': opening, 'gripper_available': True,
+                          'drop_zone_available': True, 'target_m': self.pick.tolist(), 'drop_zone_m': DROP},
+                          now, tick, 'pick_and_place')
+        elif self.phase == 'relocating':
+            clear = (self.controller.is_done() and tool[1] > LANE_Y + .29 and tool[2] > .19
+                     and sum(self.arm.gripper.get_joint_positions()) >= .06)
+            if clear and placement_verified(debris, np.linalg.norm(self.body.get_linear_velocity()), self.highest_z, self.pick[2]):
+                if self.settled_since is None:
+                    self.settled_since = now
+                if now - self.settled_since >= .5:
+                    self._request('report_release', {'initial_m': self.pick.tolist(), 'released_m': debris.tolist(),
+                                  'lift_m': float(self.highest_z - self.pick[2]), 'settled_s': now-self.settled_since,
+                                  'reached_drop_zone': True, 'gripper_out_of_lane': True}, now, tick)
+            else:
+                self.settled_since = None
+        elif self.phase == 'verify':
+            hits = self._scan()
+            self.log.write(event='patrol_maintenance_rescan', sim_time=now, hits=hits)
+            if hits:
+                raise RuntimeError('H1 still measures obstruction after the mechanical clearance')
+            self._request('verify_lane', {'range_hits': hits, 'ray_count': 5}, now, tick, 'walk_through_cleared_lane')
+        elif self.phase == 'traversing' and local[0] >= EXIT_X:
+            self.waypoint = local[:2].copy()
+            self._request('report_passage', {'position_m': local.tolist(), 'upright': upright,
+                          'upright_threshold': .68, 'exit_line_x_m': EXIT_X}, now, tick)
+
+    def control(self, dt):
+        if not self.ready:
+            return
+        position, orientation = self.humanoid.robot.get_world_pose()
+        yaw = yaw_from_quaternion(orientation)
+        delta = np.asarray(self.waypoint) + self.origin[:2] - position[:2]
+        vx, vy = np.clip(1.5 * delta, (-.30, -.43), (.68, .43))
+        heading = float(np.clip(1.6 * delta[1], -.38, .38)) if delta[0] > .19 else 0.
+        co, si = math.cos(yaw), math.sin(yaw)
+        self.humanoid.forward(dt, np.array([co*vx+si*vy, -si*vx+co*vy, np.clip(2.2*(heading-yaw), -.65, .65)]))
+        if self.phase == 'relocating' and not self.controller.is_done():
+            self.pick_ticks += 1
+            if self.pick_ticks % 2 == 0:
+                self.arm.apply_action(self.controller.forward(
+                    picking_position=self.origin + self.pick, placing_position=self.origin + DROP,
+                    end_effector_offset=np.array([0., 0., .016]), current_joint_positions=self.arm.get_joint_positions(),
+                ))
+
+    def physical_states(self):
+        if not self.ready:
+            return {}
+        result = {}
+        for actor, kind, robot in (('H1', 'humanoid', self.humanoid.robot), ('M1', 'manipulator', self.arm)):
+            position, orientation = robot.get_world_pose()
+            result[actor] = dict(id=actor, kind=kind, position=position.tolist(), orientation=orientation.tolist(),
+                                 yaw=yaw_from_quaternion(orientation), velocity=robot.get_linear_velocity().tolist())
+        return result
+
+    def enrich(self, public, now):
+        public['frame']['cooperation_mission']['maintenance'] = self.snapshot()
+        if not self.ready:
+            return
+        public['frame']['agents'].update(self.physical_states())
+        public['communications'] = sorted([*public['communications'], *self.messages], key=lambda row: row['sim_time'])[-60:]
+        public['decision_count'] += len(self.messages) - 1
+        for actor, label in ACTORS.items():
+            event = self.rows.get(actor)
+            waiting = self.future is not None and self.agents.actions[self.action][0] == actor
+            task = {'task_id': 'C1', 'incident_id': 'T1', 'mission': 'T1 附近通道复核与清障',
+                    'instruction': '步行到等待线、扫描并复核通行。' if actor == 'H1' else '按 H1 障碍报告执行抓取与搬离。',
+                    'waypoint': self.origin.tolist()}
+            decision = {'explanation': event['message'], 'sim_time': event['tick']/30,
+                        'model_receipt': event['receipt']} if event else None
+            action = {'skill': event['action'] if event else 'deployment',
+                      'status': 'failed' if self.error else 'succeeded' if self.complete else 'running',
+                      'args': {'object_id': 'T1'}, 'reason': label}
+            public['actors'][actor] = dict(task=task, received=True, received_at=self.deployed_at, pending=waiting,
+                                           decision=decision, action=action)
+            public['tasks'][actor] = task
+            public['frame']['actions'][actor] = action
+
+    def snapshot(self):
+        return dict(phase=self.phase, report=self.report, deployed_at=self.deployed_at,
+                    worksite=self.origin.tolist() if self.origin is not None else None,
+                    lift_m=max(0., self.highest_z - float(self.pick[2])) if self.pick is not None else 0.,
+                    active_actors=list(ACTORS) if self.ready else [], error=self.error)
+
+    def close(self):
+        if self.pool is not None:
+            self.pool.shutdown(wait=True, cancel_futures=True)
+        if self.adapter.stage.GetPrimAtPath(ROOT):
+            self.adapter.stage.RemovePrim(ROOT)

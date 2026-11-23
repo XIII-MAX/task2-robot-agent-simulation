@@ -247,7 +247,7 @@ class CooperativeActor:
         self.event('cooperation_model_action',name=name,args=copy.deepcopy(args),model_receipt=copy.deepcopy(model_receipt),status='succeeded')
         return {'status':'succeeded','skill':name,'phase':self.phase}
 
-    def advance(self,now,own_state,visible_target):
+    def advance(self,now,own_state,visible_target,*,maintenance_pending=False):
         self.now=now;self.own=copy.deepcopy(own_state)
         if self.initial is None:self.initial=copy.deepcopy(own_state['position'])
         if self.search:self.search.advance(now,own_state)
@@ -274,12 +274,14 @@ class CooperativeActor:
             if role=='tracker' and self.own_seen and now-self.own_seen['sim_time']<=.3 and self.due('obs',.2):
                 self.observations[p['id']]=copy.deepcopy(self.own_seen);self.emit('OBS',{'proposal_id':p['id'],'members':list(p['members'].values()),'target':self.own_seen,'summary':'主跟踪者持续发送原生目标观测'})
             target=self.current_target()
+            waiting_for_release = bool(maintenance_pending and target and role != 'tracker' and
+                                       math.dist(own_state['position'][:2], target['position'][:2]) < 8.)
             if target is None and self.phase in ('running','synchronizing'):
                 self._abort('stale_tracker_data');return {'skill':'hold','reason':'stale_tracker_data'}
             ready=False;error=None
             if target:
                 error=0. if role=='tracker' else math.dist(own_state['position'][:2],formation_goal(target['position'],role,self.cfg.get('radius',1.8)))
-                ready=error<=self.cfg.get('ready_tolerance',.32)
+                ready=error<=self.cfg.get('ready_tolerance',.32) and not waiting_for_release
             if self.due('ready',.25):
                 body={'proposal_id':p['id'],'ready':ready,'position_error':error,'summary':self.id+('已到位' if ready else '正在就位')}
                 self.readies[self.id]=dict(body,received_at=now);self.emit('READY',body)
@@ -292,6 +294,7 @@ class CooperativeActor:
             if self.phase=='running' and any(a not in self.readies or now-self.readies[a]['received_at']>2. for a in p['members'].values()):
                 self._abort('required_member_heartbeat_expired');return {'skill':'hold','reason':'required_member_heartbeat_expired'}
             if not target:return {'skill':'hold','reason':'waiting_for_tracker'}
+            if waiting_for_release:return {'skill':'hold','reason':'waiting_for_h1_passage_report'}
             if role=='tracker':goal=target['position'][:2]+[own_state['position'][2]]
             else:goal=formation_goal(target['position'],role,self.cfg.get('radius',1.8))
             return {'skill':'move','target':goal,'origin':copy.deepcopy(self.accept_receipt),'proposal_id':p['id'],'role':role}
@@ -324,7 +327,7 @@ class CooperativeActor:
 class ContainmentJudge:
     def __init__(self,settings):
         self.cfg=settings;self.hold_seconds=0.;self.hold_start=None;self.hold_position=None;self.last_time=None;self.complete=False
-    def update(self,now,states,target,views):
+    def update(self,now,states,target,views,*,allow_hold=True):
         reason='no_consistent_joint_contract';proposal=next((v.get('proposal') for v in views.values() if v.get('phase')=='running' and v.get('proposal')),None)
         valid=bool(proposal);error=None;inside=False;displacement=0.
         if proposal:
@@ -337,6 +340,9 @@ class ContainmentJudge:
                 inside=area>.1 and (all(v>=0 for v in cross) or all(v<=0 for v in cross))
                 error=max(math.dist(states[ids[r]]['position'][:2],formation_goal(target,r,self.cfg.get('radius',1.8))) for r in ROLES[1:])
                 valid=inside and error<=self.cfg.get('position_tolerance',.35);reason='tracking_formation' if valid else 'physical_formation_not_ready'
+        valid = valid and allow_hold
+        if not allow_hold:
+            reason = 'waiting_for_h1_passage_report'
         if valid:
             if self.hold_start is None:self.hold_start=now;self.hold_position=list(target)
             self.hold_seconds=now-self.hold_start;displacement=math.dist(target[:2],self.hold_position[:2])

@@ -39,6 +39,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     from .run_demo import EventLog
     from .cooperation_adapter import CooperationAdapter
     from .isaac_environment import IsaacEnvironment
+    from .patrol_maintenance import ACTORS as MAINTENANCE_ACTORS, PatrolMaintenance, enabled as maintenance_enabled
     from .skills import SkillGateway
     config=Path(config);cfg=json.loads(config.read_text());validate_mission_assets(cfg);cfg['require_nurec']=True
     if gpu is not None:cfg['active_gpu']=int(gpu)
@@ -50,6 +51,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
               'scene_config_sha256':hashlib.sha256(config.read_bytes()).hexdigest(),'source_sha256':{n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in ('cooperation.py','cooperation_adapter.py','cooperation_models.py','cooperation_run.py',*(['exploration.py','controllers.py'] if settings.get('exploration') else []),*(['clear_core.py'] if settings.get('exploration',{}).get('clear_core') else []),*(['factory_roads.py','road_navigation.py','scene_automation.py','isaac_adapter.py'] if cfg.get('long_road_navigation') else []))},'model_profiles':{a:{'provider':d.client.profile.provider,'model':d.client.model} if d.client else {'provider':'MOCK_ONLY','model':'SCRIPTED_PREFLIGHT'} for a,d in drivers.items()}}
     atomic_json(out/'manifest.json',manifest);adapter=None;environment=None;pool=ThreadPoolExecutor(max_workers=len(fleet));pending={};commands={};last_motion={};motion_retry_at={};decisions=0;errors=0;started=time.monotonic()
     faults=None;first_joint=None;initial_tracker=None;pause_observed=False;tracker_changed=False;completed=False;last_metrics={};evidence=[];last_frame=-1;last_views={};search_audit=None;discovery_evidence=None;director_mission=None
+    maintenance = None
     try:
         if session is not None and session.get('adapter') is not None and isinstance(session['adapter'],CooperationAdapter):
             adapter=session['adapter'];adapter.output_dir=out;adapter.reset_episode();warm=True
@@ -57,6 +59,10 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
         else:
             adapter=(adapter_factory or CooperationAdapter)(cfg,out);warm=False
             if session is not None:session['adapter']=adapter
+        if maintenance_enabled(cfg):
+            maintenance = PatrolMaintenance(adapter, mode, profiles, log)
+            adapter.patrol_maintenance = maintenance
+            manifest['source_sha256']['patrol_maintenance.py'] = hashlib.sha256(Path(__file__).with_name('patrol_maintenance.py').read_bytes()).hexdigest()
         manifest['native_physics']=bool(adapter.native_physics);atomic_json(out/'manifest.json',manifest)
         atomic_json(out/'startup.json',{'ready':True,'warm':warm,'ready_seconds':time.monotonic()-started,'phase':'联合围控场景已就绪'})
         actor_settings={k:copy.deepcopy(v) for k,v in settings.items() if k not in ('arena','activate_at','target_id','director','fault_after_joint_seconds','observation_fault_duration')}
@@ -103,14 +109,20 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                     if errors>3:raise RuntimeError('joint-task model errors exceeded budget') from error
             for a,actor in actors.items():
                 visible=adapter.observe_target(a,now) if frame%3==0 else None
-                if visible:
+                if visible and (not maintenance or actor.started):
                     log.write(event='native_target_observation',agent_id=a,sim_time=now,observation=copy.deepcopy(visible))
                     if search_audit and search_audit.discovery is None:
                         search_audit.discovery={'observer':a,'sim_time':now,'observation':copy.deepcopy(visible),'search_before_detection':{id:x.search.snapshot() for id,x in actors.items()}}
                         adapter.observer_actor=a;log.write(event='wide_search_target_discovered',**search_audit.discovery)
                     if search_audit and fleet[a]=='aerial' and actors[a].snapshot().get('lock_valid') and search_audit.lock is None:
                         search_audit.lock={'observer':a,'sim_time':now};log.write(event='wide_search_air_lock',sim_time=now,agent_id=a)
-                command=actor.advance(now,states[a],visible);commands[a]=command
+                    if maintenance and maintenance.phase == 'standby':
+                        maintenance.deploy(visible, actor.start_receipt, states, now, frame)
+                if maintenance:
+                    command = actor.advance(now, states[a], visible, maintenance_pending=not maintenance.complete)
+                else:
+                    command = actor.advance(now, states[a], visible)
+                commands[a] = command
                 if command['skill']=='move':
                     target=command['target'];previous=last_motion.get(a)
                     if now>=motion_retry_at.get(a,0.) and (previous is None or len(previous)!=len(target) or math.dist(previous,target)>.025):
@@ -126,6 +138,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 router.publish(a,actor.drain_outbox(),states,now)
                 request=actor.model_request(now)
                 if request and a not in pending:
+                    if maintenance and maintenance.complete and a in maintenance.receivers:
+                        request['observation']['maintenance_notice'] = maintenance.messages[-1]
                     if sum(d.decisions for d in drivers.values())>=settings.get('max_model_decisions',80):raise RuntimeError('joint-task model decision budget exhausted')
                     if search_audit:log.write(event='wide_search_model_observation',agent_id=a,sim_time=now,observation=copy.deepcopy(request['observation']))
                     pending[a]=pool.submit(drivers[a].decide,copy.deepcopy(request),frame)
@@ -138,9 +152,14 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 adapter.direct_view(director_mission)
             record=frame%cfg.get('record_stride',6)==0
             adapter.tick(render=record);timestamp=now+1/30;adapter.sensor_time=timestamp
+            if maintenance:
+                maintenance.advance(timestamp, frame)
             states={a:adapter.state(a) for a in fleet};target=adapter.target_state();target['sim_time']=timestamp
             for actor in actors.values():actor.now=timestamp
-            views={a:x.snapshot() for a,x in actors.items()};metrics=judge.update(timestamp,states,target['position'],views);last_metrics=metrics;last_views=views
+            views={a:x.snapshot() for a,x in actors.items()}
+            metrics = judge.update(timestamp, states, target['position'], views,
+                                   allow_hold=maintenance is None or maintenance.complete)
+            last_metrics=metrics;last_views=views
             if metrics['enclosed'] and first_joint is None:
                 first_joint=timestamp;initial_tracker=metrics['proposal']['members']['tracker'];log.write(event='cooperation_first_joint_hold',sim_time=timestamp,proposal=metrics['proposal'])
             if first_joint is not None and faults is None and timestamp-first_joint>=settings.get('fault_after_joint_seconds',3.):
@@ -150,6 +169,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             if metrics.get('proposal') and initial_tracker:tracker_changed=tracker_changed or metrics['proposal']['members']['tracker']!=initial_tracker
             completed=bool(metrics['complete'] and faults and pause_observed and tracker_changed)
             public=public_snapshot(cfg,actors,drivers,pending,commands,states,target,metrics,router,timestamp,decisions,faults,completed)
+            if maintenance:
+                maintenance.enrich(public, timestamp)
             if search_audit:
                 search_audit.update(timestamp,states,actors);public['frame']['search_mission']=search_audit.snapshot()
                 public['frame']['cooperation_mission']['search']=search_audit.snapshot()
@@ -157,7 +178,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             public['frame']['camera']=adapter.camera_metadata()
             if completed and not record:adapter.world.render() if hasattr(adapter,'world') else None;record=True
             if record:
-                metadata={'frame':frame,'sim_time':timestamp,'agents':states,'actions':public['frame']['actions'],'objects':public['frame']['objects'],
+                metadata={'frame':frame,'sim_time':timestamp,'agents':public['frame']['agents'],'actions':public['frame']['actions'],'objects':public['frame']['objects'],
                           'camera':adapter.camera_metadata(),'cooperation_mission':public['frame']['cooperation_mission'],'search_mission':public['frame'].get('search_mission'),'public_state':copy.deepcopy(public)}
                 recorder.write(adapter.rgb(),metadata,{adapter.observer_actor:adapter.observer_rgb()})
                 public['recorded_image']=f'frames/{frame:06d}.jpg';public['recorded_cameras']={adapter.observer_actor:f'frames/{adapter.observer_actor}_{frame:06d}.jpg'};atomic_json(out/'public_snapshot.json',public)
@@ -175,6 +196,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             if frame%300==0:print('JOINT_PROGRESS',json.dumps({'sim_time':timestamp,'phase':public['frame']['cooperation_mission']['phase'],'decisions':decisions,'hold':metrics['hold_seconds'],'error':metrics.get('formation_error_max'),'fault':faults,'tracker_changed':tracker_changed,'searched':search_audit.snapshot()['visited_count'] if search_audit else None}),flush=True)
             if completed:
                 log.write(event='cooperation_mission_completed',sim_time=timestamp,metrics=metrics);break
+            if maintenance and maintenance.error:
+                break
             if time.monotonic()-started>cfg.get('wall_time_budget_seconds',2400.):raise TimeoutError('joint-task wall time exhausted')
             if mode=='mock' and frame%30==0:time.sleep(0)
         for a in fleet:adapter.stop(a)
@@ -183,7 +206,13 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             try:future.result(timeout=120);drivers[a].feedback({'status':'canceled','reason':'simulation ended'})
             except Exception:pass
         pending.clear();receipts=[{'actor':a,'receipt':r} for a,x in actors.items() for r in x.receipts]
-        model_verified=mode=='live' and all(any(r['actor']==a and r['receipt'].get('mode')=='live' for r in receipts) for a in fleet)
+        expected = list(fleet)
+        if maintenance:
+            expected.extend(MAINTENANCE_ACTORS)
+            if maintenance.ready:
+                receipts.extend({'actor': msg['sender'], 'receipt': msg['receipt']}
+                                for actor in MAINTENANCE_ACTORS for msg in maintenance.agents.outbox[actor])
+        model_verified=mode=='live' and all(any(r['actor']==a and r['receipt'].get('mode')=='live' for r in receipts) for a in expected)
         result={'completed':completed,'stopped_by_user':bool(environment.stop_requested),'mode':mode,'native_physics':bool(adapter.native_physics),'model_live_verified':model_verified,'inference_drained':True,
                 'sim_time':(last_frame+1)/30,'wall_time':time.monotonic()-started,'agent_decision_failures':errors,
                 'cooperation':{'metrics':last_metrics,'fault':faults,'pause_observed':bool(pause_observed),'tracker_changed':bool(tracker_changed),'actors':last_views,'evidence':evidence},
@@ -192,6 +221,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 'communication':{'maximum_fanout':router.maximum_fanout,'deliveries':router.deliveries,'drops':router.drops,'mode':'simulated bounded XY neighbors'},
                 'limitations':['simulated semantic detection, not VLM','geometric dynamic containment, not grasping or a sealed fence','absolute scene scale remains unverified']}
         if search_audit:result['search_mission']=dict(search_audit.snapshot(),discovery_evidence=discovery_evidence)
+        if maintenance:result['maintenance']=maintenance.snapshot()
         atomic_json(out/'summary.json',result);print('JOINT_SUMMARY',json.dumps({k:result[k] for k in ('completed','mode','native_physics','model_live_verified','sim_time','wall_time')}),flush=True)
         if keep_viewer and not environment.stop_requested:
             environment.ready_to_restart=True
@@ -203,5 +233,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     finally:
         pool.shutdown(wait=True,cancel_futures=True)
         if environment:environment.close()
+        if maintenance:
+            maintenance.close()
+            adapter.patrol_maintenance = None
         recorder.close();log.close()
         if adapter and not keep_viewer:adapter.close()

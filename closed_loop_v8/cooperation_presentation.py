@@ -20,4 +20,4 @@ def cooperation_state(controller,base,parent,root,manifest,summary,process,stopp
                 actors=snapshot.get('actors',{}),frame=frame,images=images,scene=manifest.get('scene',{}),tasks=snapshot.get('tasks',manifest.get('tasks',{})),
                 duration=duration,replay=at is not None,events=[],communications=snapshot.get('communications',[]),startup=read_json(root/'startup.json',{}),patrol={},
                 decision_count=snapshot.get('decision_count',0),providers=sorted({p['provider'] for p in manifest.get('model_profiles',{}).values() if p}),
-                verified=bool(summary.get('completed') and summary.get('model_live_verified')),summary={k:summary[k] for k in ['completed','sim_time','model_live_verified','surface_guard','cooperation'] if k in summary})
+                verified=bool(summary.get('completed') and summary.get('model_live_verified')),summary={k:summary[k] for k in ['completed','sim_time','model_live_verified','surface_guard','cooperation','maintenance'] if k in summary})

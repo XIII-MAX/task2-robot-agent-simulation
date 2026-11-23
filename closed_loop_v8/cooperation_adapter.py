@@ -86,6 +86,9 @@ class CooperationAdapter(IsaacAdapter):
         return {'id':'T1','position':np.asarray(p[0]).tolist(),'orientation':np.asarray(q[0]).tolist(),'velocity':np.asarray(v[0]).tolist(),'sim_time':self.cooperation_time,'source':'native_physx_dynamic_body'}
     def _control(self):
         super()._control()
+        maintenance = getattr(self, 'patrol_maintenance', None)
+        if maintenance:
+            maintenance.control(self.dt)
         if not self._target_ready:return
         from pxr import UsdGeom
         active=self.cooperation_time>=self.scenario['cooperation'].get('activate_at',4.)
@@ -166,6 +169,12 @@ class CooperationAdapter(IsaacAdapter):
 
     def direct_view(self,mission):
         if not self.scenario['cooperation'].get('director'):return
+        maintenance = getattr(self, 'patrol_maintenance', None)
+        if maintenance and maintenance.origin is not None and not maintenance.complete:
+            self.scenario['camera_eye'] = (maintenance.origin + [3.1, -5.1, 3.3]).tolist()
+            self.scenario['camera_target'] = (maintenance.origin + [-.10, -.12, .58]).tolist()
+            self.camera_mode = self.director_focus = 'maintenance'
+            return
         phase=mission['phase'];known=mission.get('target');self.camera_mode='lock' if mission.get('proposal') else 'search'
         if known and mission.get('ground_max_distance',0.)<=12. and (mission.get('proposal') or phase in ('holding','completed','paused','reforming')):
             p=np.array(known['position']);desired_eye=p+[9.,-12.,16.];desired_target=p;self.director_focus='joint_team'
@@ -180,6 +189,17 @@ class CooperationAdapter(IsaacAdapter):
 
     def camera_metadata(self):
         result=super().camera_metadata();result['director_focus']=getattr(self,'director_focus',None);return result
+
+    def inspect_view(self, command=None):
+        command = dict(command or {})
+        maintenance = getattr(self, 'patrol_maintenance', None)
+        additions = maintenance.physical_states() if maintenance else {}
+        if command.get('actor') in additions:
+            state = additions[command.pop('actor')]
+            command.update(reset=True, focus=state['position'], distance=4., orbit=[-.6, -.65])
+        result = super().inspect_view(command)
+        result['agents'].update(additions)
+        return result
 
     def move_exact(self,actor,target):
         target=list(target);old=self._move_requests.get(actor)
