@@ -96,6 +96,7 @@ button:hover:enabled, button[aria-pressed=true] { background: #20394a; }
 .dossier-evidence p { overflow-wrap:anywhere; font-size:13px; }
 .sensor-controls, .sensor-switch { padding:5px 9px 0; }
 .sensor-view { margin:6px 9px 0; background:#0a1520; border-color:#2c4558; max-height:190px; }
+#laneDetectionBox { position:absolute; pointer-events:none; border:2px solid #ffc47c; outline:1px solid #0b1a28; }
 .sensor-source { background:#0e1c29; color:#d0e6f1; border-color:#3d5868; }
 .sensor-readings { padding:5px 9px; }
 .sensor-readings p, .sensor-controls button, .sensor-switch button, .sensor-controls select { font-size:12px; }

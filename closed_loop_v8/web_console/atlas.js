@@ -329,7 +329,7 @@ window.atlasRefresh = () => {
   const caption = $('directorCaption');
   caption.hidden = !direction || !frame || !atlasLabels[phase];
   const focus = frame?.camera?.director_focus;
-  caption.textContent = focus==='maintenance' ? 'T1 处置现场 · H1 与 Franka' :
+  caption.textContent = focus==='maintenance' ? (frame?.cooperation_mission?.vision?'A1 处置现场 · H1 与 Franka':'T1 处置现场 · H1 与 Franka') :
       `${atlasLabels[phase] || ''}${focus && focus!=='joint_team' ? ' · '+focus+' 所在分区' : ''}`;
   for (const rail of $('timeTracks').querySelectorAll('.track-rail')) rail.style.setProperty('--cursor',`${100*(frame?.sim_time||0)/Math.max(1,state.duration||0)}%`);
   renderDossier();drawGraph();renderCameraWall();renderTaskBoard();loadTimeline();

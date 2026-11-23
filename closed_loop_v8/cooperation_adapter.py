@@ -56,6 +56,19 @@ class CooperationAdapter(IsaacAdapter):
         self.target_audit={'runtime_pose_writes':0,'force_steps':0,'distance_m':0.,'maximum_speed_mps':0.,'support_violations':0}
         self._previous_target=None;self._heading=.3;self._move_requests={};self._long_approach_anchors={};self._visibility_state=False;self.camera_mode='search';self.camera_estimates={};self.tracker_id=None;self.search_focal= float(scenario.get('cooperation',{}).get('exploration',{}).get('search_focal_mm',scenario.get('aerial_camera_focal_mm',600.)))
         super().__init__(scenario,output)
+        from isaacsim.sensors.camera import Camera
+        self.target_body = None
+        self.target_path = None
+        self.visual_inspection = bool(scenario.get('vision_maintenance'))
+        if not self.visual_inspection:
+            self._initialize_mobile_target()
+        self.observer_camera=Camera('/World/Cameras/CooperationObserver',resolution=(960,540));self.observer_camera.initialize()
+        self.observer_camera.set_focal_length(float(scenario.get('aerial_camera_focal_mm',600.))/10);self.observer_camera.set_clipping_range(.02,5000.)
+        self.observer_actor=next(a for a in self.robots if a.startswith('U'))
+        self._update_cameras()
+        for _ in range(8):self.world.render()
+
+    def _initialize_mobile_target(self):
         from pxr import UsdPhysics,UsdShade,PhysxSchema,UsdGeom
         self.target_body=self.dynamic_objects['T1'];self.target_path='/World/Dynamic/T1'
         material=UsdShade.Material.Define(self.stage,'/World/PhysicsMaterials/CooperativeLoad')
@@ -73,15 +86,12 @@ class CooperationAdapter(IsaacAdapter):
                 damping=np.zeros(robot.num_dof);damping[self.wheels[actor]]=120.
                 robot.get_articulation_controller().set_gains(kps=np.zeros(robot.num_dof),kds=damping)
         self._audit_ground_actuators()
-        from isaacsim.sensors.camera import Camera
-        self.observer_camera=Camera('/World/Cameras/CooperationObserver',resolution=(960,540));self.observer_camera.initialize()
-        self.observer_camera.set_focal_length(float(scenario.get('aerial_camera_focal_mm',600.))/10);self.observer_camera.set_clipping_range(.02,5000.)
-        self.observer_actor=next(a for a in self.robots if a.startswith('U'));self._target_ready=True
+        self._target_ready=True
         UsdGeom.Imageable(self.stage.GetPrimAtPath(self.target_path)).MakeInvisible()
-        self._update_cameras()
-        for _ in range(8):self.world.render()
 
     def target_state(self):
+        if self.target_body is None:
+            return None
         p,q=self.target_body.get_world_poses();v=self.target_body.get_linear_velocities()
         return {'id':'T1','position':np.asarray(p[0]).tolist(),'orientation':np.asarray(q[0]).tolist(),'velocity':np.asarray(v[0]).tolist(),'sim_time':self.cooperation_time,'source':'native_physx_dynamic_body'}
     def _control(self):
@@ -125,6 +135,7 @@ class CooperationAdapter(IsaacAdapter):
             self.target_audit['support_violations']+=1;raise RuntimeError('dynamic target escaped supported experiment patch')
 
     def observe_target(self,actor,now):
+        if not self._target_ready:return None
         if now<self.scenario['cooperation'].get('activate_at',4.):return None
         if self.kinds[actor]!='aerial' and not self.scenario['cooperation'].get('exploration'):return None
         from omni.physx import get_physx_scene_query_interface
@@ -170,7 +181,7 @@ class CooperationAdapter(IsaacAdapter):
     def direct_view(self,mission):
         if not self.scenario['cooperation'].get('director'):return
         maintenance = getattr(self, 'patrol_maintenance', None)
-        if maintenance and maintenance.origin is not None and not maintenance.complete:
+        if maintenance and maintenance.dispatched_at is not None and not maintenance.complete:
             self.scenario['camera_eye'], self.scenario['camera_target'] = maintenance.camera_pose(self.cooperation_time)
             self.camera_mode = self.director_focus = 'maintenance'
             return
@@ -245,6 +256,6 @@ class CooperationAdapter(IsaacAdapter):
         if rgba.ndim!=3:raise RuntimeError('native tracker image unavailable')
         return rgba[:,:,:3].astype(np.uint8)
     def reset_episode(self):
-        self.cooperation_time=-1.;self.camera_mode='search';self._target_ready=False;super().reset_episode();self._target_ready=True
+        self.cooperation_time=-1.;self.camera_mode='search';self._target_ready=False;super().reset_episode();self._target_ready=not self.visual_inspection
         self._previous_target=None;self._move_requests={};self._long_approach_anchors={};self._heading=.3
         self.target_audit.update(runtime_pose_writes=0,force_steps=0,distance_m=0.,maximum_speed_mps=0.,support_violations=0)

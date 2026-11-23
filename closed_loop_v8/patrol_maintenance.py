@@ -37,6 +37,9 @@ class PatrolMaintenance:
         self.origin = None
         self.error = None
         self.report = None
+        self.incident_id = 'T1'
+        self.collider = DEBRIS_PATH
+        self.tracked_object = False
         self.messages = []
         self.rows = {}
         self.pool = None
@@ -60,8 +63,17 @@ class PatrolMaintenance:
         if self.phase != 'standby':
             return
         observer = observation['observer']
-        if start_receipt.get('owner') != observer or observation.get('id') != 'T1' or not observation.get('ray_hit_path'):
+        self.tracked_object = observation.get('source') == 'vision_and_calibrated_range'
+        vision_receipt = observation.get('vision_receipt') or {}
+        verified = (vision_receipt.get('owner') == observer and vision_receipt.get('mode') == 'live'
+                    and vision_receipt.get('response_id') and observation.get('collider')
+                    and observation.get('range_hits', 0) >= 2) if self.tracked_object else (
+                    observation.get('id') == 'T1' and observation.get('ray_hit_path'))
+        if start_receipt.get('owner') != observer or not verified:
             raise ValueError('maintenance deployment requires a patrol Agent and native sighting')
+        self.incident_id = observation['id']
+        if self.tracked_object:
+            self.collider = observation['collider']
         self.phase = 'dispatching'
         self.dispatched_at = now
         self.report = dict(observation)
@@ -71,12 +83,12 @@ class PatrolMaintenance:
                                                                  ('camera_target', (0., 0., 0.))))
         self.receivers = sorted(a for a, s in states.items() if s['kind'] == 'ground')
         recipients = tuple(dict.fromkeys(('M1', observer, *self.receivers)))
-        policies = dict(POLICY, begin_patrol='收到本轮巡检 T1 报告，且本机直立、等待线已加载时，走到本地等待线复核。')
+        policies = dict(POLICY, begin_patrol=f'收到本轮巡检 {self.incident_id} 报告，且本机直立、等待线已加载时，走到本地等待线复核。')
         self.agents = MaintenanceAgents(self.mode, self.profiles, self.log, policies=policies,
                                         destinations={'report_passage': recipients})
         self.agents.outbox[observer] = [{
             'sender': observer, 'recipients': list(ACTORS), 'action': 'native_patrol_sighting',
-            'message': '巡检发现 T1 异常，请复核相邻通道并清除阻塞。',
+            'message': f'巡检发现 {self.incident_id} 异常，请复核指定通道并清除同一阻塞物。',
             'evidence': self.report, 'tick': tick, 'receipt': start_receipt,
         }]
         self.pool = ThreadPoolExecutor(max_workers=1)
@@ -85,7 +97,12 @@ class PatrolMaintenance:
                        worksite_world=self.origin.tolist())
         self.messages.append(dict(id='maintenance:dispatch', source=observer, destination='H1、M1',
                                   recipients=list(ACTORS), sim_time=now,
-                                  text='发现 T1 · H1 从入口步行复核，Franka 在固定工位待命'))
+                                  text=f'发现 {self.incident_id} · H1 从入口步行复核，Franka 在固定工位待命'))
+
+    def prepare_worksite(self, origin):
+        self.origin = np.asarray(origin, dtype=float)
+        self._mount_markings()
+        self.markings_ready = True
 
     def camera_pose(self, now):
         showcase = self.adapter.scenario.get('maintenance_showcase', {})
@@ -146,8 +163,14 @@ class PatrolMaintenance:
         finally:
             if asset_root:
                 settings.set(ASSET_SETTING, default_root)
-        self.body = DynamicCuboid(DEBRIS_PATH, name='patrol_obstruction', position=self.origin + PICKUP,
-                                  size=.0515, color=np.array([1., .21, .07]), mass=.065)
+        if self.tracked_object:
+            from isaacsim.core.prims import SingleRigidPrim
+            if not self.adapter.stage.GetPrimAtPath(self.collider):
+                raise RuntimeError('associated physical object is missing')
+            self.body = SingleRigidPrim(self.collider, name='visually_associated_obstruction')
+        else:
+            self.body = DynamicCuboid(DEBRIS_PATH, name='patrol_obstruction', position=self.origin + PICKUP,
+                                      size=.0515, color=np.array([1., .21, .07]), mass=.065)
 
     def _initialize(self):
         from isaacsim.robot.manipulators.examples.franka.controllers.pick_place_controller import PickPlaceController
@@ -178,16 +201,18 @@ class PatrolMaintenance:
         co, si = math.cos(yaw), math.sin(yaw)
         start = (float(position[0]) + .35*co + .18*si, float(position[1]) + .35*si - .18*co,
                  float(self.origin[2]) + .027)
-        target = self.origin + PICKUP
+        target = (np.asarray(self.report['position']) if self.tracked_object else self.origin + PICKUP)
         hits = []
         for offset in (-.18, -.09, 0., .09, .18):
             angle = math.atan2(target[1] + offset - start[1], target[0] - start[0])
             hit = self.query.raycast_closest(start, (math.cos(angle), math.sin(angle), 0.), 2.)
             if hit.get('hit'):
-                hits.append({'collider': str(hit['collision']), 'range_m': float(hit['distance'])})
+                hits.append({'collider': str(hit.get('rigidBody') or hit['collision']), 'range_m': float(hit['distance'])})
         return hits
 
     def _request(self, action, observation, now, tick, skill=None):
+        if self.tracked_object:
+            observation = dict(observation, incident_id=self.incident_id, collider=self.collider)
         self.action, self.action_started = action, now
         self.skill = skill
         self.future = self.pool.submit(self.agents.decide, action, observation, tick)
@@ -218,7 +243,8 @@ class PatrolMaintenance:
         elif self.action == 'report_passage':
             self.phase = 'released'
             self.log.write(event='patrol_maintenance_released', sim_time=now, source='H1',
-                           recipients=self.receivers, receipt=event['receipt'], evidence=event['evidence'])
+                           recipients=self.receivers, receipt=event['receipt'], evidence=event['evidence'],
+                           incident_id=self.incident_id, collider=self.collider)
         self.action_started = now
 
     def advance(self, now, tick):
@@ -267,9 +293,11 @@ class PatrolMaintenance:
             self._request('begin_patrol', {'position_m': local.tolist(), 'upright': upright, 'wait_position_m': WAIT,
                           'wait_line_loaded': True, 'start_zone_clear': True}, now, tick, 'walk_to_checkpoint')
         elif self.phase == 'approach' and math.dist(local[:2], WAIT) < .12:
-            hits = [hit for hit in self._scan() if hit['collider'].startswith(DEBRIS_PATH)]
+            hits = [hit for hit in self._scan() if hit['collider'] == self.collider or
+                    hit['collider'].startswith(self.collider+'/')]
             if hits:
                 self._request('report_obstruction', {'own_lane_obstruction_hits': hits, 'range_m': min(h['range_m'] for h in hits),
+                              'incident_id': self.incident_id,
                               'waiting_at_checkpoint': True, 'position_m': local.tolist()}, now, tick)
         elif self.phase == 'pick_pending':
             opening = float(sum(self.arm.gripper.get_joint_positions()))
@@ -277,6 +305,7 @@ class PatrolMaintenance:
                 raise RuntimeError('Franka pick preconditions failed')
             self.pick = debris.copy()
             self._request('remove_obstruction', {'gripper_opening_m': opening, 'gripper_available': True,
+                          'incident_id': self.incident_id, 'confirmed_collider': self.collider,
                           'drop_zone_available': True, 'target_m': self.pick.tolist(), 'drop_zone_m': DROP},
                           now, tick, 'pick_and_place')
         elif self.phase == 'relocating':
@@ -342,14 +371,14 @@ class PatrolMaintenance:
         for actor, label in ACTORS.items():
             event = self.rows.get(actor)
             waiting = self.future is not None and self.agents.actions[self.action][0] == actor
-            task = {'task_id': 'C1', 'incident_id': 'T1', 'mission': 'T1 附近通道复核与清障',
+            task = {'task_id': 'C1', 'incident_id': self.incident_id, 'mission': self.incident_id+' 通道复核与清障',
                     'instruction': '步行到等待线、扫描并复核通行。' if actor == 'H1' else '按 H1 障碍报告执行抓取与搬离。',
                     'waypoint': self.origin.tolist()}
             decision = {'explanation': event['message'], 'sim_time': event['tick']/30,
                         'model_receipt': event['receipt']} if event else None
             action = {'skill': event['action'] if event else 'deployment',
                       'status': 'failed' if self.error else 'succeeded' if self.complete else 'running',
-                      'args': {'object_id': 'T1'}, 'reason': label}
+                      'args': {'object_id': self.incident_id}, 'reason': label}
             public['actors'][actor] = dict(task=task, received=True, received_at=self.dispatched_at, pending=waiting,
                                            decision=decision, action=action)
             public['tasks'][actor] = task

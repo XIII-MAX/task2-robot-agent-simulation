@@ -16,8 +16,15 @@ def cooperation_state(controller,base,parent,root,manifest,summary,process,stopp
     def url(name):return '/image?run='+quote(parent.name)+'&name='+quote('recording/'+name)
     images={'overview':url(snapshot['recorded_image'])} if snapshot.get('recorded_image') else {}
     images.update({a:url(p) for a,p in snapshot.get('recorded_cameras',{}).items()})
+    vision = (frame or {}).get('cooperation_mission', {}).get('vision', {})
+    lane_observation = vision.get('last') or {}
+    if lane_observation.get('image'):
+        images['lane_evidence'] = url(lane_observation['image'])
+    lane_incident = vision.get('incident') or {}
+    if lane_incident.get('image'):
+        images['lane_incident_evidence'] = url(lane_incident['image'])
     return dict(base,phase=phase,viewer_available=alive and bool(frame),worker_alive=alive,run_id=parent.name,mission=manifest.get('mission','联合围控'),
                 actors=snapshot.get('actors',{}),frame=frame,images=images,scene=manifest.get('scene',{}),tasks=snapshot.get('tasks',manifest.get('tasks',{})),
                 duration=duration,replay=at is not None,events=[],communications=snapshot.get('communications',[]),startup=read_json(root/'startup.json',{}),patrol={},
                 decision_count=snapshot.get('decision_count',0),providers=sorted({p['provider'] for p in manifest.get('model_profiles',{}).values() if p}),
-                verified=bool(summary.get('completed') and summary.get('model_live_verified')),summary={k:summary[k] for k in ['completed','sim_time','model_live_verified','surface_guard','cooperation','maintenance'] if k in summary})
+                verified=bool(summary.get('completed') and summary.get('model_live_verified')),summary={k:summary[k] for k in ['completed','sim_time','model_live_verified','surface_guard','cooperation','maintenance','vision'] if k in summary})

@@ -37,6 +37,12 @@
       "description": "无人机分散搜索整个清晰核心区，邻近成员复核锁定、多车联合围控；地面按可靠支持面行动，绝对尺度未实测。"
     },
     {
+      "id": "scene002_lane_vision",
+      "label": "scene_002 · 视觉巡检与同物体清障",
+      "index": "/home/dataset-assist-0/datasets/derived/scene002_lane_vision_20261123/scene_index.json",
+      "description": "巡检车提交原生相机画面，DeepSeek 识别占道，测距确认后由 H1 和 Franka 协同处置同一物体，再复拍验收。"
+    },
+    {
       "id": "scene002_factory_search",
       "label": "scene_002 · 厂区空地巡检与现场增援",
       "index": "/home/dataset-assist-0/datasets/derived/scene002_factory_showcase_20261123/visual_clean/scene_index.json",

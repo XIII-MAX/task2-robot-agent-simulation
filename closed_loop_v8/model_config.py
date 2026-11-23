@@ -6,8 +6,9 @@ from .models import AgentModel,ModelProfile
 
 
 class ModelConfig:
-    def __init__(self,profiles,agents,default=None):
+    def __init__(self,profiles,agents,default=None,vision=None):
         self.profiles,self.agents,self.default=profiles,agents,default
+        self.vision = vision
 
     @classmethod
     def load(cls,path):
@@ -15,7 +16,7 @@ class ModelConfig:
         except (OSError,ValueError):raise ValueError('Cannot read LLM config JSON') from None
         if not isinstance(data,dict):raise ValueError('LLM config must be an object')
         if 'profiles' in data:
-            if set(data)-{'version','default_profile','profiles','agents','note'}:raise ValueError('unknown LLM config fields')
+            if set(data)-{'version','default_profile','profiles','agents','note','vision_profile'}:raise ValueError('unknown LLM config fields')
             if type(data.get('version')) is not int or data['version']!=1:raise ValueError('LLM config version must be 1')
             raw,default=data['profiles'],data.get('default_profile')
         else:
@@ -29,13 +30,22 @@ class ModelConfig:
             except (TypeError,ValueError):raise ValueError(f'invalid model profile {name}; check fields and request budget') from None
         if default is not None and (not isinstance(default,str) or default not in profiles):raise ValueError('unknown default profile')
         if any(not isinstance(name,str) or name not in profiles for name in agents.values()):raise ValueError('unknown agent profile')
-        return cls(profiles,agents,default)
+        vision = data.get('vision_profile') if 'profiles' in data else None
+        if vision is not None and (not isinstance(vision, str) or vision not in profiles):
+            raise ValueError('unknown vision profile')
+        return cls(profiles,agents,default,vision)
 
     def for_agent(self,agent,mode):
         name=self.agents.get(agent,self.default)
         if name not in self.profiles:raise ValueError(f'no model profile for {agent}')
         profile=self.profiles[name]
         if profile.mode!=mode:raise ValueError('profile and requested run modes differ')
+        return profile
+
+    def for_vision(self, agent, mode):
+        profile = self.profiles[self.vision] if self.vision else self.for_agent(agent, mode)
+        if profile.mode != mode:
+            raise ValueError('vision profile and requested run modes differ')
         return profile
 
 
