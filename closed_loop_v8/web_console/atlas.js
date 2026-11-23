@@ -7,7 +7,6 @@ const atlasLabels = {
   holding:'联合围控', paused:'观测中断 · 联合暂停', reforming:'重新协商 · 更换跟踪者', completed:'联合任务完成',
 };
 let timelineKey = '';
-let atlasInitialized = false;
 let graphPoints = {};
 let graphRosterKey = '';
 
@@ -26,6 +25,14 @@ function openArchive() {
   if (!state?.accepted_recording) return;
   archiveView = true;
   seekAtlas(0);
+}
+
+function updateArchiveButton() {
+  const replaying = archiveView || replayAt !== null || state.replay;
+  const button = $('archive');
+  button.disabled = !replaying && !state.accepted_recording;
+  button.textContent = replaying ? '返回实时控制台' : '查看已验收实录';
+  button.classList.toggle('primary', replaying);
 }
 
 function focusDossier(tab) {
@@ -263,7 +270,7 @@ function renderTaskBoard() {
 
 window.atlasRefresh = () => {
   if (!state) return;
-  $('archive').disabled = !state.accepted_recording || archiveView;
+  updateArchiveButton();
   $('atlasMode').textContent = state.replay || archiveView ? 'SIM / 实录回放' : state.phase==='running' ? 'SIM / 在线任务' : state.phase==='completed' ? 'SIM / 已完成' : 'SIM / 待命';
   $('playRate').hidden = replayAt === null;
   $('live').textContent = archiveView ? '返回控制台' : '返回最新';
@@ -282,15 +289,12 @@ window.atlasRefresh = () => {
   caption.textContent = `${atlasLabels[phase] || ''}${focus && focus!=='joint_team' ? ' · '+focus+' 所在分区' : ''}`;
   for (const rail of $('timeTracks').querySelectorAll('.track-rail')) rail.style.setProperty('--cursor',`${100*(frame?.sim_time||0)/Math.max(1,state.duration||0)}%`);
   renderDossier();drawGraph();renderCameraWall();renderTaskBoard();loadTimeline();
-  if (!atlasInitialized) {
-    atlasInitialized = true;
-    if (state.accepted_recording && !['running','starting','stopping'].includes(state.phase)) {
-      setTimeout(openArchive,0);
-    }
-  }
 };
 
-$('archive').onclick = openArchive;
+$('archive').onclick = () => {
+  if (archiveView || replayAt !== null || state?.replay) $('live').click();
+  else openArchive();
+};
 $('fleetSearch').oninput = renderActors;
 $('dossierSense').onclick = () => focusDossier('sense');
 $('dossierTrace').onclick = () => focusDossier('trace');
