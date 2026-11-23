@@ -164,11 +164,18 @@ class RunController:
         except OSError as exc:raise ValueError('传感器初始化中，请稍候') from exc
         finally:self.view_lock.release()
 
-    def state(self,at=None):
+    def state(self,at=None,recorded=False):
+        from .atlas_recording import accepted_recording
         with self.lock:
             parent=self.current;process=self.process;stopping=self.stop_requested
+        archive=accepted_recording(self.project)
+        if recorded:
+            if archive is None:raise ValueError('已验收实录不可用')
+            parent,process,stopping=archive,None,False
+            if at is None:at=0
         base={'phase':'idle','mode':'live','mission':DEFAULT_MISSION,'actors':{},'images':{},'frame':None,'run_id':None,'tasks':{},
-              'scenes':public_catalog(self.catalog,self.index),'communications':[],'startup':{}}
+              'scenes':public_catalog(self.catalog,self.index),'communications':[],'startup':{},
+              'accepted_recording':archive.name if archive else None,'recorded_view':recorded}
         if parent is None:return base
         root=parent/'recording';manifest=read_json(root/'manifest.json',{});summary=read_json(root/'summary.json',{})
         if manifest.get('scene',{}).get('cooperation'):
@@ -213,10 +220,18 @@ def serve(project,index,profiles,port=31880,prewarm=False):
             parsed=urlparse(self.path);query=parse_qs(parsed.query)
             try:
                 if parsed.path=='/':return self.respond(200,(static/'index.html').read_bytes(),'text/html; charset=utf-8')
-                if parsed.path in ('/console.js','/console.css'):
+                if parsed.path in ('/console.js','/console.css','/atlas.js','/atlas.css'):
                     return self.respond(200,(static/parsed.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if parsed.path.endswith('.js') else 'text/css; charset=utf-8')
                 if parsed.path=='/health':return self.respond(200,{'ok':True,'service':'robot-console'})
-                if parsed.path=='/api/state':return self.respond(200,controller.state(query.get('at',[None])[0]))
+                if parsed.path=='/api/state':return self.respond(200,controller.state(query.get('at',[None])[0],query.get('recorded',['0'])[0]=='1'))
+                if parsed.path=='/api/timeline':
+                    from .atlas_recording import accepted_recording, timeline
+                    archived=query.get('recorded',['0'])[0]=='1'
+                    parent=accepted_recording(project) if archived else controller.current
+                    root=parent/'recording' if parent else None
+                    if not root or not read_json(root/'summary.json',{}).get('completed'):return self.respond(200,{'run_id':parent.name if parent else None,'markers':[]})
+                    path=root/'events.jsonl';stat=path.stat()
+                    return self.respond(200,{'run_id':parent.name,'markers':timeline(path,stat.st_mtime_ns,stat.st_size)})
                 if parsed.path=='/image':
                     run=query.get('run',[''])[0];name=query.get('name',[''])[0]
                     if not re.fullmatch(r'platform_[A-Za-z0-9_-]+',run) or not name.startswith('recording/'):raise ValueError('invalid image route')
