@@ -6,6 +6,7 @@ import numpy as np
 
 from closed_loop_v8.cooperation import ContainmentJudge, formation_goal
 from closed_loop_v8.patrol_maintenance import PatrolMaintenance
+from closed_loop_v8.road_navigation import supported_cruise_speed
 
 
 class PatrolMaintenanceTest(unittest.TestCase):
@@ -41,3 +42,9 @@ class PatrolMaintenanceTest(unittest.TestCase):
             self.assertFalse(judge.update(now, poses, target, views, allow_hold=False)['enclosed'])
         self.assertEqual(judge.update(25., poses, target, views)['hold_seconds'], 0.)
         self.assertTrue(judge.update(35., poses, target, views)['complete'])
+
+    def test_road_speed_preserves_flat_cruise_and_brakes_before_support_limit(self):
+        slope = SimpleNamespace(z=lambda xy, reference: -.08 * xy[1])
+        self.assertEqual(supported_cruise_speed(slope, (0., 0., .25), (3., 0.), .25, 1.1), 1.1)
+        self.assertEqual(supported_cruise_speed(slope, (0., 0., .25), (0., 3.), .25, 1.1), .52)
+        self.assertEqual(supported_cruise_speed(slope, (0., 0., .33), (0., 3.), .25, 1.1), .18)

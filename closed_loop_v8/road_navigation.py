@@ -7,6 +7,26 @@ from scipy.sparse.csgraph import dijkstra
 from .scene_automation import NavigationError
 
 
+def supported_cruise_speed(nav, position, waypoint, bottom_offset, cruise):
+    """Slow wheel motion before a road drop or reduced support margin."""
+    dx = float(waypoint[0] - position[0])
+    dy = float(waypoint[1] - position[1])
+    distance = math.hypot(dx, dy)
+    if distance < .04:
+        return cruise
+    here = nav.z(position[:2], reference=True)
+    clearance = position[2] - bottom_offset - here
+    if clearance > .065 or clearance < -.045:
+        return min(cruise, .18)
+    lookahead = min(distance, .85)
+    ahead = (position[0] + dx * lookahead / distance, position[1] + dy * lookahead / distance)
+    try:
+        drop = here - nav.z(ahead, reference=True)
+    except ValueError:
+        return min(cruise, .25)
+    return min(cruise, .52) if drop > .05 * lookahead else cruise
+
+
 def tracking_safe_mask(mask,step,margin=1.2):
  """Reserve lateral tracking error inside the already supported road cells."""
  from scipy.ndimage import distance_transform_edt

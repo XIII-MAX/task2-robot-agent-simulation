@@ -11,6 +11,7 @@ import json
 import numpy as np
 from .geometry import camera_quaternion, yaw_from_quaternion, quaternion_matrix
 from .controllers import DifferentialController, FlightController, WheelRateLimiter
+from .road_navigation import supported_cruise_speed
 from .scene_automation import SurfaceMap
 
 
@@ -367,6 +368,10 @@ class IsaacAdapter:
                 self.targets[a]=self.paths[a].pop(0)
             if self.kinds[a]=='ground':
                 self.controllers[a].speed=float(self.scenario.get('ground_cruise_speed',.35 if self.surface_map else .65))
+                if self.scenario.get('long_road_navigation') and self.surface_map and self.scenario.get('require_surface_guard'):
+                    self.controllers[a].speed = supported_cruise_speed(
+                        self.surface_map, s['position'], self.targets[a],
+                        self.import_audit['robots'][a]['ground_contact_offset_m'], self.controllers[a].speed)
                 if self.scenario.get('long_road_navigation') and not self.paths.get(a) and np.linalg.norm(self.targets[a][:2]-np.array(s['position'][:2]))<=3.:
                     self.controllers[a].speed=min(self.controllers[a].speed,.35)
                 if self.paths.get(a):
@@ -420,7 +425,8 @@ class IsaacAdapter:
                 self.surface_audit['checked_frames']+=1
                 if not valid:
                     self.surface_audit['violations']+=1
-                    raise RuntimeError(f'visible surface penetration/support guard failed for {actor}')
+                    raise RuntimeError(f'visible surface penetration/support guard failed for {actor}: '
+                                       f'clearance={clearance:.3f}, position={position}')
             for kind,prefix in [('ground','ground'),('aerial','aerial')]:
                 peers=[self.state(a)['position'] for a in self.robots if self.kinds[a]==kind]
                 for i,a in enumerate(peers):

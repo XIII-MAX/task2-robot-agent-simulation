@@ -120,6 +120,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                         maintenance.deploy(visible, actor.start_receipt, states, now, frame)
                 if maintenance:
                     command = actor.advance(now, states[a], visible, maintenance_pending=not maintenance.complete)
+                    if fleet[a] == 'ground' and maintenance.phase != 'standby' and not maintenance.complete:
+                        command = {'skill': 'hold', 'reason': 'waiting_for_h1_passage_report'}
                 else:
                     command = actor.advance(now, states[a], visible)
                 commands[a] = command
