@@ -40,10 +40,13 @@ def placement_verified(position, speed, highest_z, initial_z=PICKUP[2]):
 class MaintenanceAgents:
     """Each robot owns its model session and receives snapshots of its own inbox."""
 
-    def __init__(self, mode, settings, log):
+    def __init__(self, mode, settings, log, *, actions=None, policies=None, destinations=None):
         self.mode = mode
         self.log = log
-        self.outbox = {'H1': [], 'M1': []}
+        self.actions = actions or ACTIONS
+        self.policies = policies or POLICY
+        self.destinations = destinations or {}
+        self.outbox = {actor: [] for actor, _ in self.actions.values()}
         self.clients = {}
         if mode == 'live':
             config = load_settings(settings)
@@ -52,13 +55,15 @@ class MaintenanceAgents:
                 self.clients[actor] = AgentModel(actor, log, profile)
 
     def decide(self, action, observation, tick):
-        actor, duty = ACTIONS[action]
-        peer = 'M1' if actor == 'H1' else 'H1'
-        inbox = [event for event in self.outbox[peer] if event['recipient'] == actor]
+        actor, duty = self.actions[action]
+        destinations = self.destinations.get(action, ('M1' if actor == 'H1' else 'H1',))
+        inbox = [event for sender, sent in self.outbox.items() if sender != actor
+                 for event in sent if actor in event['recipients']]
+        inbox.sort(key=lambda event: event['tick'])
         if self.mode == 'live':
             decision = self.clients[actor].decide(
                 'maintenance',
-                f'你是机器人 {actor}。当前职责：{duty} {POLICY[action]} 只使用传入观测和收到的消息。'
+                f'你是机器人 {actor}。当前职责：{duty} {self.policies[action]} 只使用传入观测和收到的消息。'
                 f'如果可以执行，返回 {{"action":"{action}","message":"简短中文说明"}}。'
                 '如果收到的证据不足，返回 {"action":"wait","message":"原因"}。'
                 '不要编造数值，也不要调用其他机器人的控制器。',
@@ -73,7 +78,8 @@ class MaintenanceAgents:
         message = decision.get('message')
         if decision.get('action') != action or not isinstance(message, str) or not message.strip():
             raise ValueError(f'{actor} did not authorize {action}')
-        event = dict(event='maintenance_message', sender=actor, recipient=peer, action=action,
+        event = dict(event='maintenance_message', sender=actor, recipient='、'.join(destinations),
+                     recipients=list(destinations), action=action,
                      message=message.strip()[:180], evidence=observation, tick=tick, receipt=receipt)
         self.outbox[actor].append(event)
         self.log.write(**event)

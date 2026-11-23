@@ -12,7 +12,7 @@ from .telemetry import JsonlCache
 
 
 RUN_ID = re.compile(r'maintenance_\d{8}T\d{6}Z_[0-9a-f]{8}')
-IMAGE_NAME = re.compile(r'frames/\d{6}\.jpg')
+IMAGE_NAME = re.compile(r'frames/(?:U1_)?\d{6}\.jpg')
 
 
 def read_json(path):
@@ -34,7 +34,11 @@ class MaintenanceConsole:
         self.frames = JsonlCache()
         self.stop_requested = False
 
-    def start(self):
+    def start(self, task='clearance'):
+        if task not in ('clearance', 'joint'):
+            raise ValueError('未知厂区任务')
+        if task == 'joint' and self.scene_index is None:
+            raise ValueError('联合任务需要 scene_002 场景配置')
         with self.lock:
             if self.process is not None and self.process.poll() is None:
                 raise ValueError('已有通道清障仿真正在运行')
@@ -45,6 +49,8 @@ class MaintenanceConsole:
                        '--gpu', '1', '--llm-config', str(self.profile_path), '--output', str(self.root / run)]
             if self.scene_index:
                 command.extend(['--factory-scene-index', str(self.scene_index)])
+            if task == 'joint':
+                command.append('--joint-factory')
             with (self.root / (run + '.log')).open('wb') as log:
                 self.process = subprocess.Popen(
                     command,
@@ -52,7 +58,7 @@ class MaintenanceConsole:
                     start_new_session=True,
                 )
             pending = self.pointer.with_suffix('.tmp')
-            pending.write_text(json.dumps({'run': run}), encoding='utf-8')
+            pending.write_text(json.dumps({'run': run, 'task': task}), encoding='utf-8')
             pending.replace(self.pointer)
             self.frames.retain([])
             self.stop_requested = False
@@ -74,7 +80,8 @@ class MaintenanceConsole:
 
     def state(self):
         with self.lock:
-            run = read_json(self.pointer).get('run', '')
+            pointer = read_json(self.pointer)
+            run = pointer.get('run', '')
             if not RUN_ID.fullmatch(run):
                 return {'phase': 'idle', 'running': False}
             root = self.root / run
@@ -84,7 +91,8 @@ class MaintenanceConsole:
             phase = current.get('phase', 'starting')
             if not running:
                 phase = 'complete' if summary.get('passed') else 'stopped' if self.stop_requested else 'failed'
-            return dict(current, phase=phase, run_id=run, running=running, summary=summary)
+            return dict(current, phase=phase, run_id=run, running=running, summary=summary,
+                        task=pointer.get('task', 'clearance'))
 
     def recording(self, run):
         root = self.run_path(run)

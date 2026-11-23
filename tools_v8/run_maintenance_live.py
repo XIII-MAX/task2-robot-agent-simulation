@@ -104,9 +104,11 @@ class MaintenanceCell:
             if asset_root:
                 settings.set(ASSET_SETTING, default_root)
         self.left_finger = self.world.scene.add(SingleRigidPrim('/World/M1/panda_leftfinger', name='left_finger'))
+        self.mount_additions(stage)
         self.query = get_physx_scene_query_interface()
         self.view = Camera('/World/Overview', resolution=(960, 540))
         self.world.reset()
+        self.initialize_additions()
         if factory is not None:
             self.scene['native_road_checks'] = self.verify_road_support()
         self.arm.gripper.open()
@@ -129,8 +131,24 @@ class MaintenanceCell:
         self.settled_position = None
         self.recent = deque(maxlen=8)
         self.latest_image = None
+        self.latest_cameras = {}
         for _ in range(10):
             self.world.render()
+
+    def mount_additions(self, stage):
+        pass
+
+    def initialize_additions(self):
+        pass
+
+    def before_patrol(self):
+        pass
+
+    def after_passage(self):
+        pass
+
+    def camera_frames(self):
+        return {}
 
     def update_camera(self):
         eye = np.array([2.60, -4.20, 2.64])
@@ -171,6 +189,7 @@ class MaintenanceCell:
             'phase': self.phase, 'sim_time': round(self.frame * DT, 3), 'mode': self.agents.mode,
             'measurements': state or self.state(), 'image': self.latest_image,
             'messages': list(self.recent), 'updated_at_frame': self.frame, 'scene': self.scene,
+            'cameras': self.latest_cameras,
         })
 
     def set_phase(self, phase):
@@ -199,9 +218,11 @@ class MaintenanceCell:
         self.update_camera()
         self.world.render()
         rgb = np.asarray(self.view.get_rgba())[:, :, :3].astype(np.uint8)
+        cameras = self.camera_frames()
         self.recorder.write(rgb, {'frame': self.frame, 'sim_time': self.frame * DT,
-                                 'phase': self.phase, 'measurements': state})
+                                 'phase': self.phase, 'measurements': state}, cameras)
         self.latest_image = f'frames/{self.frame:06d}.jpg'
+        self.latest_cameras = {actor: f'frames/{actor}_{self.frame:06d}.jpg' for actor in cameras}
 
     def step(self, waypoint, pick_target=None):
         self.humanoid.forward(DT, self.heading_command(waypoint))
@@ -256,6 +277,8 @@ class MaintenanceCell:
         if initial['h1_upright'] < .68:
             raise RuntimeError('H1 cannot start from an unsupported posture')
         self.record_frame(initial)
+        self.before_patrol()
+        initial = self.state()
         self.say('patrol_pending', 'begin_patrol', {
             'position_m': initial['h1_position_m'], 'upright': initial['h1_upright'],
             'upright_threshold': .68, 'start_zone_clear': True, 'wait_position_m': wait_at,
@@ -331,6 +354,8 @@ class MaintenanceCell:
             'position_m': state['h1_position_m'], 'upright': state['h1_upright'],
             'upright_threshold': .68, 'exit_line_x_m': EXIT_X,
         })
+        self.after_passage()
+        state = self.state()
         self.phase = 'complete'
         if self.frame > self.recorder.last_frame:
             self.record_frame(state)
@@ -357,6 +382,7 @@ def main():
     parser.add_argument('--asset-root', type=Path,
                         default=os.environ.get('TASK2_MAINTENANCE_ASSETS'))
     parser.add_argument('--factory-scene-index', type=Path)
+    parser.add_argument('--joint-factory', action='store_true')
     args = parser.parse_args()
     output = args.output
     output.mkdir(parents=True, exist_ok=False)
@@ -372,7 +398,15 @@ def main():
         asset_root = args.asset_root
         if asset_root and not (asset_root / '.prepared').is_file():
             raise ValueError('机器人资源未缓存，请运行 prepare_maintenance_assets')
-        agents = MaintenanceAgents(args.mode, args.llm_config, log)
+        if args.joint_factory:
+            from tools_v8.run_joint_factory import JointFactoryCell, joint_agents
+            if not factory:
+                raise ValueError('the joint factory mission requires scene_002')
+            cell_type = JointFactoryCell
+            agents = joint_agents(args.mode, args.llm_config, log)
+        else:
+            cell_type = MaintenanceCell
+            agents = MaintenanceAgents(args.mode, args.llm_config, log)
         os.environ.setdefault('ACCEPT_EULA', 'Y')
         os.environ.setdefault('OMNI_KIT_ACCEPT_EULA', 'YES')
         from isaacsim import SimulationApp
@@ -383,7 +417,7 @@ def main():
             enable_extension(extension)
         app.update()
         recorder = Recorder(output, 'live' if args.mode == 'live' else 'prepared')
-        cell = MaintenanceCell(output, recorder, agents, asset_root, factory)
+        cell = cell_type(output, recorder, agents, asset_root, factory)
         atomic_json(output / 'summary.json', cell.run())
     except Exception as exc:
         details = {'passed': False, 'error_type': type(exc).__name__, 'error': str(exc),

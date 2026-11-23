@@ -259,7 +259,7 @@ def serve(project,index,profiles,port=31880,prewarm=False):
                 elif self.path=='/api/stop':result=controller.stop()
                 elif self.path=='/api/view':result=controller.view(body)
                 elif self.path=='/api/sensor':result=controller.sensor(body)
-                elif self.path=='/api/maintenance/start':result=maintenance.start()
+                elif self.path=='/api/maintenance/start':result=maintenance.start(body.get('task','clearance'))
                 elif self.path=='/api/maintenance/stop':result=maintenance.stop()
                 else:return self.respond(404,{'error':'操作不存在'})
                 self.respond(200,result)

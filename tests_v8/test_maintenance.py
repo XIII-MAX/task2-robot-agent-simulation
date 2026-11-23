@@ -10,6 +10,7 @@ from closed_loop_v8.maintenance import DROP, MaintenanceAgents, placement_verifi
 from closed_loop_v8.maintenance_console import MaintenanceConsole
 from closed_loop_v8.maintenance_site import select_site
 from closed_loop_v8.scene_automation import SurfaceMap
+from tools_v8.run_joint_factory import joint_agents, lead_route_clearance
 from tools_v8.run_maintenance_live import MaintenanceCell
 
 
@@ -22,6 +23,24 @@ class Log:
 
 
 class TestMaintenance(unittest.TestCase):
+    def test_joint_mission_keeps_separate_owners_and_delivers_passage_evidence(self):
+        agents = joint_agents('preflight', None, Log())
+        self.assertEqual(len(agents.outbox), 12)
+        passage = agents.decide('report_passage', {'exit_line_x_m': 1.38}, 150)
+        agents.mode = 'live'
+        client = Mock(last_receipt={'response_id': 'test-ground'})
+        client.decide.return_value = {'action': 'join_northeast_team', 'message': '接受'}
+        agents.clients['G2'] = client
+        response = agents.decide('join_northeast_team', {'goal': [2.5, -1.5]}, 150)
+        self.assertEqual(client.decide.call_args.args[2]['received'], [passage])
+        self.assertEqual(response['sender'], 'G2')
+        self.assertEqual(passage['recipients'], ['G1', 'G2', 'G3'])
+        self.assertNotIn('U2', passage['recipients'])
+
+    def test_h1_release_uses_the_complete_driving_path(self):
+        self.assertLess(lead_route_clearance((.10, -.62, .9)), .1)
+        self.assertGreater(lead_route_clearance((1.83, -.23, .9)), .74)
+
     def test_factory_site_avoids_unverified_and_sloping_road(self):
         height = np.zeros((60, 60))
         allowed = np.ones_like(height, dtype=bool)
