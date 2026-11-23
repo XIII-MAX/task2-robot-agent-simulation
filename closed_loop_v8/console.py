@@ -213,7 +213,7 @@ def serve(project,index,profiles,port=31880,prewarm=False):
     def terminate(signum,frame):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,terminate)
     controller=RunController(project,index,profiles);static=Path(__file__).resolve().parent/'web_console'
-    maintenance=MaintenanceConsole(controller.project,controller.profiles)
+    maintenance=MaintenanceConsole(controller.project,controller.profiles,controller.index)
     class Handler(BaseHTTPRequestHandler):
         def respond(self,status,data,content_type='application/json; charset=utf-8'):
             if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode('utf-8')

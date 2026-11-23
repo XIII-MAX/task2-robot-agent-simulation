@@ -23,9 +23,10 @@ def read_json(path):
 
 
 class MaintenanceConsole:
-    def __init__(self, project, profiles):
+    def __init__(self, project, profiles, scene_index=None):
         self.project = project
         self.profile_path = profiles
+        self.scene_index = scene_index
         self.root = project / 'runs' / 'maintenance'
         self.pointer = self.root / 'current.json'
         self.process = None
@@ -40,10 +41,13 @@ class MaintenanceConsole:
             self.root.mkdir(parents=True, exist_ok=True)
             started = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
             run = f'maintenance_{started}_{uuid4().hex[:8]}'
+            command = [sys.executable, '-u', '-m', 'tools_v8.run_maintenance_live', '--mode', 'live',
+                       '--gpu', '1', '--llm-config', str(self.profile_path), '--output', str(self.root / run)]
+            if self.scene_index:
+                command.extend(['--factory-scene-index', str(self.scene_index)])
             with (self.root / (run + '.log')).open('wb') as log:
                 self.process = subprocess.Popen(
-                    [sys.executable, '-u', '-m', 'tools_v8.run_maintenance_live', '--mode', 'live',
-                     '--gpu', '1', '--llm-config', str(self.profile_path), '--output', str(self.root / run)],
+                    command,
                     cwd=self.project, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                     start_new_session=True,
                 )

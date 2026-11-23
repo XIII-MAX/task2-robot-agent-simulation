@@ -29,7 +29,7 @@ def atomic_json(path, data):
 
 
 class MaintenanceCell:
-    def __init__(self, output, recorder, agents, asset_root):
+    def __init__(self, output, recorder, agents, asset_root, factory=None):
         import carb
         import omni.usd
         import torch
@@ -42,7 +42,7 @@ class MaintenanceCell:
         from isaacsim.robot.policy.examples.robots.h1 import H1FlatTerrainPolicy
         from isaacsim.sensors.camera import Camera
         from omni.physx import get_physx_scene_query_interface
-        from pxr import Gf, UsdGeom, UsdLux
+        from pxr import Gf, UsdGeom, UsdLux, UsdShade
 
         torch.set_num_threads(1)
         self.output, self.recorder, self.agents = output, recorder, agents
@@ -52,11 +52,26 @@ class MaintenanceCell:
         UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
         floor_material = PhysicsMaterial('/World/FloorMaterial', static_friction=.65,
                                          dynamic_friction=.55, restitution=0.)
-        self.world.scene.add(FixedCuboid(
-            '/World/Floor', position=np.array([0., 0., -.05]), size=1.,
-            scale=np.array([11., 8., .10]), color=np.array([.27, .34, .40]),
-            physics_material=floor_material,
-        ))
+        self.scene = {'id': 'maintenance_lab', 'label': '清障验证工位'}
+        if factory is None:
+            self.world.scene.add(FixedCuboid(
+                '/World/Floor', position=np.array([0., 0., -.05]), size=1.,
+                scale=np.array([11., 8., .10]), color=np.array([.27, .34, .40]),
+                physics_material=floor_material,
+            ))
+        else:
+            from closed_loop_v8.maintenance_site import factory_site
+            from closed_loop_v8.stage_geometry import mount_stage_geometry
+
+            origin, self.scene = factory_site(factory)
+            road_material = UsdShade.Material.Get(stage, '/World/FloorMaterial')
+
+            def bind_road(prim):
+                UsdShade.MaterialBindingAPI.Apply(prim).Bind(road_material, materialPurpose='physics')
+
+            self.scene['nurec_volumes'] = mount_stage_geometry(stage, factory, bind_road, origin_world=origin)
+            if self.scene['nurec_volumes'] < 1:
+                raise RuntimeError('scene_002 reconstruction did not mount in the maintenance stage')
         dome = UsdLux.DomeLight.Define(stage, '/World/Fill')
         dome.CreateIntensityAttr(460)
         light = UsdLux.DistantLight.Define(stage, '/World/Key')
@@ -65,7 +80,8 @@ class MaintenanceCell:
         UsdGeom.Xformable(light).AddRotateXYZOp().Set(Gf.Vec3f(31, -26, -20))
 
         def paint(name, xyz, dimensions, color):
-            VisualCuboid('/World/Marks/' + name, position=np.array(xyz), size=1.,
+            position = np.array(xyz) + (np.array([0., 0., .014]) if factory is not None else 0.)
+            VisualCuboid('/World/Marks/' + name, position=position, size=1.,
                          scale=np.array(dimensions), color=np.array(color))
 
         for idx, y in enumerate((LANE_Y - .29, LANE_Y + .29)):
@@ -91,6 +107,8 @@ class MaintenanceCell:
         self.query = get_physx_scene_query_interface()
         self.view = Camera('/World/Overview', resolution=(960, 540))
         self.world.reset()
+        if factory is not None:
+            self.scene['native_road_checks'] = self.verify_road_support()
         self.arm.gripper.open()
         self.humanoid.initialize()
         self.humanoid.robot.set_joints_default_state(positions=self.humanoid.default_pos)
@@ -102,11 +120,9 @@ class MaintenanceCell:
         self.arm_event = None
         self.view.initialize()
         self.view.set_focal_length(1.38)
-        eye, look = (2.60, -4.20, 2.64), (-.10, -.18, .62)
-        self.view.set_world_pose(position=np.array(eye), orientation=camera_quaternion(eye, look),
-                                 camera_axes='usd')
-        self.view.set_clipping_range(.025, 80.)
+        self.view.set_clipping_range(.025, 1200. if factory is not None else 80.)
         self.frame = 0
+        self.update_camera()
         self.phase = 'initializing'
         self.highest_z = PICKUP[2]
         self.passage_allowed = False
@@ -115,6 +131,26 @@ class MaintenanceCell:
         self.latest_image = None
         for _ in range(10):
             self.world.render()
+
+    def update_camera(self):
+        eye = np.array([2.60, -4.20, 2.64])
+        look = (-.10, -.18, .62)
+        if self.scene['id'] == 'scene_002':
+            progress = np.clip((self.frame * DT - .25) / 1.35, 0., 1.)
+            eased = progress * progress * (3 - 2 * progress)
+            eye = eased * eye + (1. - eased) * np.array([11., -15., 8.])
+        self.view.set_world_pose(position=eye, orientation=camera_quaternion(eye, look), camera_axes='usd')
+
+    def verify_road_support(self):
+        checks = []
+        for x, y in ((-1.85, -.73), (-1., -.73), (-.3, -.73), (.4, -.73),
+                     (1.4, -.73), (1.4, -.02), (.86, .33)):
+            hit = self.query.raycast_closest((x, y, .18), (0., 0., -1.), .36)
+            if (not hit.get('hit') or str(hit['collision']) != '/World/Collision/Terrain'
+                    or abs(.18 - float(hit['distance'])) > .02):
+                raise RuntimeError(f'scene_002 road support not verified near {(x, y)}')
+            checks.append([x, y, .18 - float(hit['distance'])])
+        return checks
 
     def state(self):
         h_pos, h_quat = self.humanoid.robot.get_world_pose()
@@ -134,7 +170,7 @@ class MaintenanceCell:
         atomic_json(self.output / 'state.json', {
             'phase': self.phase, 'sim_time': round(self.frame * DT, 3), 'mode': self.agents.mode,
             'measurements': state or self.state(), 'image': self.latest_image,
-            'messages': list(self.recent), 'updated_at_frame': self.frame,
+            'messages': list(self.recent), 'updated_at_frame': self.frame, 'scene': self.scene,
         })
 
     def set_phase(self, phase):
@@ -160,6 +196,7 @@ class MaintenanceCell:
         return np.array([co * vx + si * vy, -si * vx + co * vy, np.clip(2.2 * (heading-yaw), -.65, .65)])
 
     def record_frame(self, state):
+        self.update_camera()
         self.world.render()
         rgb = np.asarray(self.view.get_rgba())[:, :, :3].astype(np.uint8)
         self.recorder.write(rgb, {'frame': self.frame, 'sim_time': self.frame * DT,
@@ -300,6 +337,7 @@ class MaintenanceCell:
         self.set_phase('complete')
         return {
             'passed': True, 'mode': self.agents.mode, 'backend': 'Isaac Sim 5.1 / PhysX',
+            'scene': self.scene,
             'blocked_hits': blocked_hits, 'after_removal_hits': clear_hits,
             'obstruction_initial_m': target.tolist(), 'obstruction_settled_m': self.settled_position,
             'lift_m': lift, 'h1_start_m': H1_START,
@@ -318,6 +356,7 @@ def main():
     parser.add_argument('--gpu', type=int, default=1)
     parser.add_argument('--asset-root', type=Path,
                         default=os.environ.get('TASK2_MAINTENANCE_ASSETS'))
+    parser.add_argument('--factory-scene-index', type=Path)
     args = parser.parse_args()
     output = args.output
     output.mkdir(parents=True, exist_ok=False)
@@ -325,6 +364,11 @@ def main():
     log = EventLog(output / 'events.jsonl')
     recorder, app, cell = None, None, None
     try:
+        factory = None
+        if args.factory_scene_index:
+            from tools_v8.launch_demo import resolve_scene_index
+            config_path = Path(resolve_scene_index(args.factory_scene_index))
+            factory = json.loads(config_path.read_text(encoding='utf-8'))
         asset_root = args.asset_root
         if asset_root and not (asset_root / '.prepared').is_file():
             raise ValueError('机器人资源未缓存，请运行 prepare_maintenance_assets')
@@ -339,7 +383,7 @@ def main():
             enable_extension(extension)
         app.update()
         recorder = Recorder(output, 'live' if args.mode == 'live' else 'prepared')
-        cell = MaintenanceCell(output, recorder, agents, asset_root)
+        cell = MaintenanceCell(output, recorder, agents, asset_root, factory)
         atomic_json(output / 'summary.json', cell.run())
     except Exception as exc:
         details = {'passed': False, 'error_type': type(exc).__name__, 'error': str(exc),

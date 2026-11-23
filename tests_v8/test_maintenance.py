@@ -4,8 +4,12 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import numpy as np
+
 from closed_loop_v8.maintenance import DROP, MaintenanceAgents, placement_verified
 from closed_loop_v8.maintenance_console import MaintenanceConsole
+from closed_loop_v8.maintenance_site import select_site
+from closed_loop_v8.scene_automation import SurfaceMap
 from tools_v8.run_maintenance_live import MaintenanceCell
 
 
@@ -18,6 +22,17 @@ class Log:
 
 
 class TestMaintenance(unittest.TestCase):
+    def test_factory_site_avoids_unverified_and_sloping_road(self):
+        height = np.zeros((60, 60))
+        allowed = np.ones_like(height, dtype=bool)
+        clear = allowed.copy()
+        clear[32:34, :] = False
+        height[48:, :] = np.arange(12)[:, None] * .02
+        surface = SurfaceMap(height, allowed, [0, 0], 1., body_clear_safe=clear)
+        anchor, relief = select_site(surface, [21., 25.])
+        self.assertEqual(anchor.tolist(), [37., 25., 0.])
+        self.assertAlmostEqual(relief, 0.)
+
     def test_h1_does_not_take_a_physics_step_when_its_agent_declines_the_patrol(self):
         cell = MaintenanceCell.__new__(MaintenanceCell)
         cell.state = Mock(return_value={'h1_upright': .99, 'h1_position_m': [-1.65, -.34, 1.05]})

@@ -111,6 +111,7 @@ async function refresh() {
       find('player').hidden = true;
     }
     current = state;
+    find('sceneName').textContent = state.scene?.label || '现场总览';
     find('start').disabled = busy || current.running;
     find('stop').disabled = busy || !current.running;
     if (replayPosition === null) render(current, current.messages);
