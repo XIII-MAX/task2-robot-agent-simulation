@@ -7,7 +7,7 @@ function element(id){if(!controls.has(id))controls.set(id,{value:'onboard',textC
 const context=vm.createContext({console,performance:{now:()=>0},Promise,setTimeout,clearTimeout,setInterval(){},requestAnimationFrame(){},window:{addEventListener(){}},document:{hidden:false,getElementById:element,addEventListener(){}},fetch:(route,options)=>{
  if(route.startsWith('/api/state'))return new Promise(()=>{});
  active++;peak=Math.max(peak,active);let resolve;
- const promise=new Promise(r=>resolve=r);calls.push({route,body:JSON.parse(options.body),finish(ok=true){active--;resolve({ok,json:async()=>ok?{actor:'G1',sim_time:1,camera:{eye:[0,0,10],target:[0,0,0]},image:'test'}:{error:'render failed'}})}});return promise;
+ const promise=new Promise(r=>resolve=r);calls.push({route,body:JSON.parse(options.body),finish(ok=true){active--;resolve({ok:ok===true,json:async()=>ok===true?{actor:'G1',sim_time:1,camera:{eye:[0,0,10],target:[0,0,0]},image:'test'}:{error:typeof ok==='string'?ok:'render failed'}})}});return promise;
 }});
 vm.runInContext(source,context);
 vm.runInContext("renderSensor=()=>{};draw=()=>{};setImage=()=>{};state={viewer_available:true};selected='G1'",context);
@@ -25,5 +25,14 @@ const tick=()=>new Promise(r=>setImmediate(r));
  calls[2].finish();await tick();await tick();
  assert.equal(peak,1,'sensor and view requests must never overlap');
  assert.equal(element('error').textContent,'');assert.equal(vm.runInContext('cameraBusy',context),false);
- console.log('PASS: active sensor + rapid camera gestures + render failure recovery; peak concurrent render requests = 1');
+ const contended=vm.runInContext('camera({zoom:.8})',context);await tick();
+ assert.equal(calls[3].body.zoom,.8);
+ calls[3].finish('相机正在渲染，请稍候');
+ for(let i=0;i<10&&calls.length<5;i++)await new Promise(resolve=>setTimeout(resolve,50));
+ assert.equal(calls.length,5,'an explicitly rejected busy view should be retried');
+ assert.equal(calls[4].body.zoom,.8,'the retry uses the original relative gesture once');
+ calls[4].finish();await contended;await tick();
+ assert.equal(calls.length,5);
+ assert.equal(peak,1);assert.equal(element('error').textContent,'');
+ console.log('PASS: one in-flight render, merged gestures, failure recovery and bounded busy-view retry');
 })().catch(error=>{console.error(error);process.exitCode=1});

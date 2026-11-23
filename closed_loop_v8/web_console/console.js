@@ -116,7 +116,22 @@ function renderState(data){const changed=lastRun!==data.run_id;if(changed){if(da
 function update(data){const payload=JSON.stringify(data);if(payload===lastStatePayload&&lastExploring===exploring)return;renderState(data);lastStatePayload=payload;lastExploring=exploring}
 async function refresh(){if(busy)return;busy=true;try{const query=new URLSearchParams();if(replayAt!==null)query.set('at',replayAt);if(archiveView)query.set('recorded','1');const response=await fetch('/api/state?'+query);if(!response.ok)throw Error('状态读取失败');update(await response.json())}catch(e){lastStatePayload=null;$('phase').textContent='连接重试中'}finally{busy=false}}
 // Isaac serializes sensor and overview rendering; preserve request order without blocking UI input.
-function renderRequest(route,body){const pending=renderTail.then(()=>post(route,body));renderTail=pending.catch(()=>{});return pending}
+function renderRequest(route,body){
+ const pending=renderTail.then(async()=>{
+  if(route==='/api/view'){
+   for(const delay of [160,320]){
+    try{return await post(route,body)}
+    catch(error){
+     if(error.message!=='相机正在渲染，请稍候')throw error;
+     await new Promise(resolve=>setTimeout(resolve,delay));
+    }
+   }
+  }
+  return post(route,body);
+ });
+ renderTail=pending.catch(()=>{});
+ return pending;
+}
 async function post(route,body){const response=await fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||'操作失败');return data}
 $('taskForm').onsubmit=async event=>{
  event.preventDefault();
