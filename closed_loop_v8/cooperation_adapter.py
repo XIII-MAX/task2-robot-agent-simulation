@@ -171,8 +171,7 @@ class CooperationAdapter(IsaacAdapter):
         if not self.scenario['cooperation'].get('director'):return
         maintenance = getattr(self, 'patrol_maintenance', None)
         if maintenance and maintenance.origin is not None and not maintenance.complete:
-            self.scenario['camera_eye'] = (maintenance.origin + [3.1, -5.1, 3.3]).tolist()
-            self.scenario['camera_target'] = (maintenance.origin + [-.10, -.12, .58]).tolist()
+            self.scenario['camera_eye'], self.scenario['camera_target'] = maintenance.camera_pose(self.cooperation_time)
             self.camera_mode = self.director_focus = 'maintenance'
             return
         phase=mission['phase'];known=mission.get('target');self.camera_mode='lock' if mission.get('proposal') else 'search'

@@ -11,7 +11,7 @@ MAX_RELIEF = .012
 FOOTPRINT_RADIUS = 2.8
 
 
-def select_site(surface, arena_center):
+def select_site(surface, arena_center, preferred=None):
     if surface.body_clear_safe is None:
         raise ValueError('scene_002 is missing the audited clear ground mask')
     radius = int(np.ceil(FOOTPRINT_RADIUS / surface.step))
@@ -23,12 +23,16 @@ def select_site(surface, arena_center):
     cells = np.argwhere(supported & (relief <= MAX_RELIEF))
     positions = cells * surface.step + surface.origin
     distances = np.linalg.norm(positions - arena_center, axis=1)
-    near_arena = (distances >= 9.) & (distances <= 35.)
+    near_arena = ((distances >= 5.6) & (distances <= 15.)) if preferred is not None else (
+        (distances >= 9.) & (distances <= 35.))
     if not near_arena.any():
         raise ValueError('scene_002 has no verified near-level workcell beside the patrol arena')
     cells, positions = cells[near_arena], positions[near_arena]
-    preferred = np.asarray(arena_center) + np.array([12., 0.])
-    index = int(np.argmin(np.linalg.norm(positions - preferred, axis=1)))
+    wanted = np.asarray(preferred if preferred is not None else np.asarray(arena_center) + [12., 0.])
+    offsets = np.linalg.norm(positions - wanted, axis=1)
+    index = int(np.argmin(offsets))
+    if preferred is not None and offsets[index] > .01:
+        raise ValueError('reviewed maintenance staging point no longer has level road support')
     point = positions[index]
     return np.array([*point, surface.z(point, reference=True)]), float(relief[tuple(cells[index])])
 
@@ -41,7 +45,8 @@ def factory_site(scenario):
     if scenario.get('collision_boxes'):
         raise ValueError('additional box colliders have not been evaluated at the maintenance workcell')
     surface = SurfaceMap.load(scenario['navigation_map'])
-    origin, relief = select_site(surface, scenario['cooperation']['arena']['center'])
+    showcase = scenario.get('maintenance_showcase', {})
+    origin, relief = select_site(surface, scenario['cooperation']['arena']['center'], showcase.get('worksite_xy'))
     info = {
         'id': 'scene_002',
         'label': 'scene_002 · 厂区现场清障',

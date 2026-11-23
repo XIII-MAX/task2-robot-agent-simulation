@@ -38,9 +38,9 @@
     },
     {
       "id": "scene002_factory_search",
-      "label": "scene_002 · 全厂区空地联合搜索与跨区围控",
-      "index": "/home/dataset-assist-0/datasets/derived/scene002_factory_search_20261118_07/scene_index.json",
-      "description": "五车五机分散搜索，发现后空中持续锁定、三车沿道路跨区围控；道路为源图推断的仿真代理，绝对尺度未实测。"
+      "label": "scene_002 · 厂区空地巡检与现场增援",
+      "index": "/home/dataset-assist-0/datasets/derived/scene002_factory_showcase_20261123/scene_index.json",
+      "description": "五车五机分区巡检，发现异常后转入厂房旁的增援工位，H1 复核、Franka 清障、地面车放行。道路为仿真代理，绝对尺度未实测。"
     }
   ]
 }

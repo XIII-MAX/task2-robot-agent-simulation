@@ -75,18 +75,29 @@ function renderDossier() {
   }));
 }
 
-function visibleMessages(age = 12) {
+function visibleMessages(age = 12, includeHandoff = false) {
   const time = state?.frame?.sim_time;
   if (!Number.isFinite(time)) return [];
   const edges = new Map();
+  const handoffs = new Map();
   for (const message of state.communications || []) {
-    if (message.sim_time > time || time - message.sim_time > age || message.source === message.destination) continue;
-    edges.set(`${message.source}:${message.destination}`, message);
+    if (message.sim_time > time) continue;
+    const maintenance = message.id?.startsWith('maintenance:');
+    if (!maintenance && time - message.sim_time > age) continue;
+    for (const destination of message.recipients || [message.destination]) {
+      if (message.source === destination) continue;
+      const edge = {...message, destination};
+      if (maintenance && includeHandoff) handoffs.set(`${message.source}:${destination}`, edge);
+      if (time - message.sim_time <= age) edges.set(`${message.source}:${destination}`, edge);
+    }
   }
-  return [...edges.values()].sort((a,b) => a.sim_time - b.sim_time).slice(-14);
+  const selected = new Map([...edges].slice(-14));
+  for (const [key, edge] of handoffs) selected.set(key, edge);
+  return [...selected.values()].sort((a,b) => a.sim_time - b.sim_time);
 }
 
 function linkColor(message) {
+  if (message.id?.startsWith('maintenance:')) return '#ffc47c';
   if (/^(ABORT|FAULT|STOP)/.test(message.text)) return '#f0b66a';
   return message.source?.startsWith('U') ? '#7dd3fc' : '#75debf';
 }
@@ -132,17 +143,45 @@ window.atlasDrawLinks = (context, project, agents, [x,y,w,h]) => {
   context.restore();
 };
 
+window.atlasDrawDeployment = (context, project, [x,y,w,h]) => {
+  const mission = state?.frame?.cooperation_mission?.maintenance;
+  if (!['dispatching','deploying'].includes(mission?.phase)) return;
+  if (state.frame.camera?.director_focus !== 'maintenance') return;
+  context.save();
+  context.font = '600 13px sans-serif';
+  for (const [actor, position] of Object.entries(mission.deployment_anchors)) {
+    const point = project(position);
+    if (!point || point[0] < x+12 || point[0] > x+w-12 || point[1] < y+15 || point[1] > y+h-16) continue;
+    const [px, py] = point;
+    const label = actor === 'H1' ? 'H1 入场点' : 'Franka 固定工位';
+    const side = actor === 'H1' ? -1 : 1;
+    const width = context.measureText(label).width + 18;
+    const left = Math.max(x+5, Math.min(px + (side<0 ? -width-22 : 22), x+w-width-5));
+    const top = Math.max(y+5, py-38);
+    context.strokeStyle = '#ffc47c';context.lineWidth = 2;
+    context.beginPath();context.arc(px,py,7,0,2*Math.PI);context.stroke();
+    context.beginPath();context.moveTo(px,py-8);context.lineTo(left+width/2,top+22);context.stroke();
+    context.fillStyle = '#132535';context.fillRect(left,top,width,22);context.strokeRect(left,top,width,22);
+    context.fillStyle = '#ffdcac';context.fillText(label,left+9,top+15);
+  }
+  context.restore();
+};
+
 function drawGraph() {
   const canvas = $('graphCanvas');
   if ($('network').hidden || !visibleCanvas(canvas)) return;
   const w = canvas.clientWidth, h = canvas.clientHeight, context = canvasContext(canvas,w,h);
-  const ids = Object.keys(state?.actors || {}).sort();
-  const key = ids.join(',') + ':' + selected;
+  const live = Object.keys(state?.actors || {});
+  const deployment = state?.frame?.cooperation_mission?.maintenance;
+  const waiting = ['dispatching','deploying'].includes(deployment?.phase);
+  const ids = [...new Set([...live, ...(waiting ? Object.keys(deployment.deployment_anchors) : [])])].sort();
+  const key = ids.join(',') + ':' + live.length + ':' + selected;
   if (graphRosterKey !== key) {
     graphRosterKey = key;
     $('graphRoster').replaceChildren(...ids.map(actor => {
       const button = document.createElement('button');
       button.type = 'button';button.textContent = actor;
+      button.disabled = !state.actors[actor];
       button.setAttribute('aria-pressed', String(actor === selected));
       button.onclick = () => chooseActor(actor);
       return button;
@@ -162,20 +201,24 @@ function drawGraph() {
       if (actor !== tracker && graphPoints[actor]) drawArc(context,graphPoints[tracker],graphPoints[actor],'#e4af6b',0,true);
     }
   }
-  for (const m of visibleMessages()) {
+  for (const m of visibleMessages(12, true)) {
     if (!graphPoints[m.source] || !graphPoints[m.destination]) continue;
-    context.globalAlpha = m.source === selected || m.destination === selected ? .9 : .36;
+    context.globalAlpha = m.id?.startsWith('maintenance:') || m.source === selected || m.destination === selected ? .9 : .36;
     drawArc(context,graphPoints[m.source],graphPoints[m.destination],linkColor(m),.12);
   }
   context.globalAlpha = 1;
   for (const [id,[x,y]] of Object.entries(graphPoints)) {
     const air = id.startsWith('U'), r=id===selected ? 12 : 9;
     context.fillStyle = id === selected ? '#294b60' : '#102633';
-    context.strokeStyle = air ? '#7dd3fc' : '#75debf';context.lineWidth = id === selected ? 2.7 : 1.5;
+    const reinforcement = id==='H1'||id==='M1';
+    context.strokeStyle = reinforcement ? '#ffc47c' : air ? '#7dd3fc' : '#75debf';
+    context.lineWidth = id === selected ? 2.7 : 1.5;
+    context.setLineDash(live.includes(id) ? [] : [3,3]);
     context.beginPath();
     if (air) { context.moveTo(x,y-r);context.lineTo(x+r,y);context.lineTo(x,y+r);context.lineTo(x-r,y);context.closePath(); }
     else context.rect(x-r,y-r,2*r,2*r);
     context.fill();context.stroke();
+    context.setLineDash([]);
     context.fillStyle='#edf4fb';context.font='13px monospace';context.textAlign='center';context.fillText(id,x,y+r+15);
   }
 }

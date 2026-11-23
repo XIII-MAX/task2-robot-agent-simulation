@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from closed_loop_v8.cooperation import ContainmentJudge, formation_goal
-from closed_loop_v8.patrol_maintenance import PatrolMaintenance
+from closed_loop_v8.patrol_maintenance import PatrolMaintenance, STAGING_SECONDS
 from closed_loop_v8.road_navigation import supported_cruise_speed
 
 
@@ -21,11 +21,18 @@ class PatrolMaintenanceTest(unittest.TestCase):
             work.deploy(report, {'owner': 'G1'}, {}, 12., 360)
         self.assertEqual(work.phase, 'standby')
         with patch('closed_loop_v8.patrol_maintenance.factory_site', return_value=(np.zeros(3), {})), \
-             patch.object(work, '_mount') as mount:
+             patch.object(work, '_mount') as mount, patch.object(work, '_mount_markings'):
             work.deploy(report, {'owner': 'U1'}, {}, 12., 360)
             work.deploy(report, {'owner': 'U1'}, {}, 12.5, 375)
+            self.assertEqual(work.phase, 'dispatching')
+            self.assertEqual(set(work.snapshot()['deployment_anchors']), {'H1','M1'})
+            self.assertEqual(work.snapshot()['active_actors'], [])
+            work.advance(12.5, 375)
+            mount.assert_not_called()
+            work.advance(12.+STAGING_SECONDS+.01, 450)
         mount.assert_called_once()
-        self.assertEqual(work.deployed_at, 12.)
+        self.assertEqual(work.dispatched_at, 12.)
+        self.assertGreater(work.deployed_at, work.dispatched_at)
         self.assertEqual(work.agents.outbox['U1'][0]['recipients'], ['H1', 'M1'])
         self.assertFalse(work.complete)
 

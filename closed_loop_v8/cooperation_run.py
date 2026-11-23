@@ -152,7 +152,10 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 extent=max((math.dist(states[a]['position'][:2],target_now['position'][:2]) for r,a in proposal['members'].items() if r!='tracker'),default=0.) if proposal else 0.
                 director_mission={'phase':'forming' if proposal else 'searching','proposal':proposal,'target':target_now,'ground_max_distance':extent}
                 adapter.direct_view(director_mission)
-            record=frame%cfg.get('record_stride',6)==0
+            stride = cfg.get('record_stride', 6)
+            if maintenance and maintenance.phase in ('dispatching', 'deploying', 'starting', 'approach'):
+                stride = min(stride, 6)
+            record = frame % stride == 0
             adapter.tick(render=record);timestamp=now+1/30;adapter.sensor_time=timestamp
             if maintenance:
                 maintenance.advance(timestamp, frame)

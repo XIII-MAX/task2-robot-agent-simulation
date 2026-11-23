@@ -18,6 +18,7 @@ ROOT = '/World/PatrolMaintenance'
 ASSET_SETTING = '/persistent/isaac/asset_root/default'
 START = (-1.65, LANE_Y, 1.05)
 WAIT = (CHECKPOINT_X, LANE_Y)
+STAGING_SECONDS = 2.8
 
 
 def enabled(config):
@@ -32,6 +33,7 @@ class PatrolMaintenance:
         self.profiles = profiles
         self.phase = 'standby'
         self.deployed_at = None
+        self.dispatched_at = None
         self.origin = None
         self.error = None
         self.report = None
@@ -42,6 +44,7 @@ class PatrolMaintenance:
         self.action = None
         self.action_started = 0.
         self.ready = False
+        self.markings_ready = False
         self.waypoint = START[:2]
         self.pick = None
         self.pick_ticks = 0
@@ -59,10 +62,13 @@ class PatrolMaintenance:
         observer = observation['observer']
         if start_receipt.get('owner') != observer or observation.get('id') != 'T1' or not observation.get('ray_hit_path'):
             raise ValueError('maintenance deployment requires a patrol Agent and native sighting')
-        self.phase = 'deploying'
-        self.deployed_at = now
+        self.phase = 'dispatching'
+        self.dispatched_at = now
         self.report = dict(observation)
         self.origin, _ = factory_site(self.adapter.scenario)
+        self.camera_before_dispatch = tuple(np.array(self.adapter.scenario.get(key, default), dtype=float)
+                                            for key, default in (('camera_eye', (6., -8., 7.)),
+                                                                 ('camera_target', (0., 0., 0.))))
         self.receivers = sorted(a for a, s in states.items() if s['kind'] == 'ground')
         recipients = tuple(dict.fromkeys(('M1', observer, *self.receivers)))
         policies = dict(POLICY, begin_patrol='收到本轮巡检 T1 报告，且本机直立、等待线已加载时，走到本地等待线复核。')
@@ -77,15 +83,35 @@ class PatrolMaintenance:
         self.log.write(event='patrol_maintenance_dispatched', source=observer, recipients=list(ACTORS),
                        sim_time=now, observation=self.report, search_authorization=start_receipt,
                        worksite_world=self.origin.tolist())
-        self.messages.append(dict(id='maintenance:dispatch', source=observer, destination='H1、M1', sim_time=now,
-                                  text='发现 T1 异常 · 请求人形机器人复核、Franka 清障'))
-        try:
-            self._mount()
-        except Exception as error:
-            self._fail(now, error)
-            return
-        self.log.write(event='patrol_maintenance_spawned', sim_time=now, actors=list(ACTORS),
-                       stage=self.adapter.stage.GetRootLayer().identifier, prims=[ROOT + '/' + a for a in ACTORS])
+        self.messages.append(dict(id='maintenance:dispatch', source=observer, destination='H1、M1',
+                                  recipients=list(ACTORS), sim_time=now,
+                                  text='发现 T1 · H1 从入口步行复核，Franka 在固定工位待命'))
+
+    def camera_pose(self, now):
+        showcase = self.adapter.scenario.get('maintenance_showcase', {})
+        eye = self.origin + showcase.get('eye_offset', [3.1, -5.1, 3.3])
+        aim = self.origin + showcase.get('target_offset', [-.10, -.12, .58])
+        t = float(np.clip((now-self.dispatched_at) / 1.8, 0., 1.))
+        eased = t*t*(3.-2.*t)
+        old_eye, old_aim = self.camera_before_dispatch
+        return ((1.-eased)*old_eye+eased*eye).tolist(), ((1.-eased)*old_aim+eased*aim).tolist()
+
+    def _mount_markings(self):
+        from isaacsim.core.api.objects import VisualCuboid
+
+        def mark(name, xy, size, color):
+            VisualCuboid(ROOT + '/Markings/' + name, position=self.origin + [*xy, .019], size=1.,
+                         scale=np.array([*size,.003]), color=np.array(color))
+
+        yellow = [.94,.65,.18]
+        green = [.13,.60,.38]
+        for index, y in enumerate((LANE_Y-.31, LANE_Y+.31)):
+            mark('Lane' + str(index), (-.14, y), (3.85,.036), yellow)
+        mark('Hold', (CHECKPOINT_X+.24, LANE_Y), (.055,.59), yellow)
+        mark('Exit', (EXIT_X, LANE_Y), (.060,.59), green)
+        for index, direction in enumerate((-1,1)):
+            mark('DropSide' + str(index), (DROP[0],DROP[1]+direction*.12), (.24,.024), green)
+            mark('DropEnd' + str(index), (DROP[0]+direction*.12,DROP[1]), (.024,.24), green)
 
     def _mount(self):
         import carb
@@ -173,7 +199,8 @@ class PatrolMaintenance:
         self.future = None
         self.rows[event['sender']] = event
         self.messages.append(dict(id='maintenance:' + event['action'], source=event['sender'],
-                                  destination=event['recipient'], sim_time=now, text=event['message'],
+                                  destination=event['recipient'], recipients=event['recipients'],
+                                  sim_time=now, text=event['message'],
                                   model_receipt=event['receipt']))
         if self.skill:
             self.log.write(event='maintenance_skill_authorized', skill=self.skill, actor=event['sender'],
@@ -208,7 +235,20 @@ class PatrolMaintenance:
         self.log.write(event='patrol_maintenance_failed', sim_time=now, error=self.error)
 
     def _advance(self, now, tick):
-        if not self.ready:
+        if self.phase == 'dispatching':
+            if not self.markings_ready:
+                self._mount_markings()
+                self.markings_ready = True
+            if now - self.dispatched_at < STAGING_SECONDS:
+                return
+            self._mount()
+            self.phase = 'deploying'
+            self.deployed_at = now
+            self.log.write(event='patrol_maintenance_spawned', sim_time=now, actors=list(ACTORS),
+                           stage=self.adapter.stage.GetRootLayer().identifier, prims=[ROOT + '/' + a for a in ACTORS],
+                           deployment={'H1': 'road entry', 'M1': 'fixed service bay'})
+            return
+        if self.phase == 'deploying':
             self._initialize()
             self.phase = 'starting'
             self.action_started = now
@@ -292,11 +332,13 @@ class PatrolMaintenance:
 
     def enrich(self, public, now):
         public['frame']['cooperation_mission']['maintenance'] = self.snapshot()
+        if self.messages:
+            recent_patrol = public['communications'][-(60-len(self.messages)):]
+            public['communications'] = sorted([*recent_patrol, *self.messages], key=lambda row: row['sim_time'])
+            public['decision_count'] += len(self.messages) - 1
         if not self.ready:
             return
         public['frame']['agents'].update(self.physical_states())
-        public['communications'] = sorted([*public['communications'], *self.messages], key=lambda row: row['sim_time'])[-60:]
-        public['decision_count'] += len(self.messages) - 1
         for actor, label in ACTORS.items():
             event = self.rows.get(actor)
             waiting = self.future is not None and self.agents.actions[self.action][0] == actor
@@ -308,14 +350,17 @@ class PatrolMaintenance:
             action = {'skill': event['action'] if event else 'deployment',
                       'status': 'failed' if self.error else 'succeeded' if self.complete else 'running',
                       'args': {'object_id': 'T1'}, 'reason': label}
-            public['actors'][actor] = dict(task=task, received=True, received_at=self.deployed_at, pending=waiting,
+            public['actors'][actor] = dict(task=task, received=True, received_at=self.dispatched_at, pending=waiting,
                                            decision=decision, action=action)
             public['tasks'][actor] = task
             public['frame']['actions'][actor] = action
 
     def snapshot(self):
-        return dict(phase=self.phase, report=self.report, deployed_at=self.deployed_at,
+        anchors = ({'H1': (self.origin + [*START[:2], .035]).tolist(),
+                    'M1': (self.origin + [0., 0., .035]).tolist()} if self.origin is not None else {})
+        return dict(phase=self.phase, report=self.report, dispatched_at=self.dispatched_at, deployed_at=self.deployed_at,
                     worksite=self.origin.tolist() if self.origin is not None else None,
+                    deployment_anchors=anchors,
                     lift_m=max(0., self.highest_z - float(self.pick[2])) if self.pick is not None else 0.,
                     active_actors=list(ACTORS) if self.ready else [], error=self.error)
 
