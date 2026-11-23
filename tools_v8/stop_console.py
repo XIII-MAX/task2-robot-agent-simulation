@@ -8,7 +8,8 @@ import signal
 import socket
 import time
 
-MODULES={'closed_loop_v8.console':'console','closed_loop_v8.run_demo':'agent'}
+MODULES={'closed_loop_v8.console':'console','closed_loop_v8.run_demo':'agent',
+         'tools_v8.run_maintenance_live':'maintenance'}
 
 
 def process_kind(project,cwd,args):

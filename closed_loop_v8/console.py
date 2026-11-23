@@ -17,6 +17,7 @@ import uuid
 from .presentation import ControlTimeline,DEFAULT_MISSION
 from .telemetry import JsonlCache,communications
 from .scene_catalog import catalog,public_catalog
+from .maintenance_console import MaintenanceConsole
 from tools_v8.launch_demo import resolve_scene_index
 
 
@@ -212,6 +213,7 @@ def serve(project,index,profiles,port=31880,prewarm=False):
     def terminate(signum,frame):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,terminate)
     controller=RunController(project,index,profiles);static=Path(__file__).resolve().parent/'web_console'
+    maintenance=MaintenanceConsole(controller.project,controller.profiles)
     class Handler(BaseHTTPRequestHandler):
         def respond(self,status,data,content_type='application/json; charset=utf-8'):
             if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode('utf-8')
@@ -220,7 +222,12 @@ def serve(project,index,profiles,port=31880,prewarm=False):
             parsed=urlparse(self.path);query=parse_qs(parsed.query)
             try:
                 if parsed.path=='/':return self.respond(200,(static/'index.html').read_bytes(),'text/html; charset=utf-8')
-                if parsed.path in ('/console.js','/console.css','/atlas.js','/atlas.css'):
+                if parsed.path=='/maintenance':return self.respond(200,(static/'maintenance.html').read_bytes(),'text/html; charset=utf-8')
+                if parsed.path=='/api/maintenance/state':return self.respond(200,maintenance.state())
+                if parsed.path=='/api/maintenance/replay':return self.respond(200,maintenance.recording(query.get('run',[''])[0]))
+                if parsed.path=='/api/maintenance/image':
+                    return self.respond(200,maintenance.image(query.get('run',[''])[0],query.get('name',[''])[0]),'image/jpeg')
+                if parsed.path in ('/console.js','/console.css','/atlas.js','/atlas.css','/maintenance.js','/maintenance.css'):
                     return self.respond(200,(static/parsed.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if parsed.path.endswith('.js') else 'text/css; charset=utf-8')
                 if parsed.path=='/health':return self.respond(200,{'ok':True,'service':'robot-console'})
                 if parsed.path=='/api/state':return self.respond(200,controller.state(query.get('at',[None])[0],query.get('recorded',['0'])[0]=='1'))
@@ -252,6 +259,8 @@ def serve(project,index,profiles,port=31880,prewarm=False):
                 elif self.path=='/api/stop':result=controller.stop()
                 elif self.path=='/api/view':result=controller.view(body)
                 elif self.path=='/api/sensor':result=controller.sensor(body)
+                elif self.path=='/api/maintenance/start':result=maintenance.start()
+                elif self.path=='/api/maintenance/stop':result=maintenance.stop()
                 else:return self.respond(404,{'error':'操作不存在'})
                 self.respond(200,result)
             except (ValueError,RuntimeError,KeyError) as exc:self.respond(400,{'error':str(exc)})
@@ -260,7 +269,11 @@ def serve(project,index,profiles,port=31880,prewarm=False):
     if prewarm:controller.prepare()
     print('ROBOT_CONSOLE_READY',f'http://127.0.0.1:{port}',flush=True)
     try:server.serve_forever()
-    finally:controller.close();server.server_close()
+    finally:
+        try:maintenance.stop()
+        finally:
+            controller.close()
+            server.server_close()
 
 
 if __name__=='__main__':

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/maintenance.css">
+  <script src="/maintenance.js" defer></script>
+  <title>通道清障 · ATLAS</title>
+</head>
+<body>
+  <header class="top">
+    <a href="/" class="brand">◇ ATLAS</a>
+    <span class="context">Isaac Sim 5.1</span>
+    <div class="commands">
+      <button id="start" class="primary" disabled>启动真实 Agent</button>
+      <button id="stop" disabled>停止仿真</button>
+    </div>
+  </header>
+  <main>
+    <header class="mission">
+      <div><h1>通道清障</h1><p>Unitree H1 检出并复核，Franka Panda 夹取并移走障碍。</p></div>
+      <div class="mission-status" role="status"><strong id="phase">连接中</strong><time id="clock">0.0 s</time></div>
+    </header>
+    <p id="error" role="alert" hidden></p>
+    <ol class="stages" aria-label="协作阶段">
+      <li>巡检探测</li><li>报告堵塞</li><li>抓移障碍</li><li>行走复核</li>
+    </ol>
+    <div class="workspace">
+      <section class="stage" aria-label="仿真画面">
+        <div class="panel-head"><h2>现场总览</h2><span>Isaac 相机</span></div>
+        <div class="viewport">
+          <p id="empty">启动仿真后显示现场画面</p>
+          <img id="scene" alt="Isaac Sim 中的人形机器人、机械臂和通行带" hidden>
+        </div>
+        <div class="player" id="player" hidden>
+          <button id="play" type="button">播放实录</button>
+          <input id="seek" type="range" aria-label="实录时间轴" min="0" max="0" value="0">
+          <output id="replayTime"></output>
+          <button id="latest" type="button">最新结果</button>
+        </div>
+        <div class="measurements">
+          <div><span>H1 前进距离</span><strong id="distance">—</strong></div>
+          <div><span>障碍抬升高度</span><strong id="lift">—</strong></div>
+          <div><span>通行验证</span><strong id="verified">待复核</strong></div>
+        </div>
+      </section>
+      <aside>
+        <section class="robots" aria-label="机器人状态">
+          <div class="robot"><b>H1</b><div><strong>Unitree H1</strong><span id="hStatus">巡检与通行复核</span></div></div>
+          <div class="robot"><b>M1</b><div><strong>Franka Panda</strong><span id="mStatus">夹取与障碍移出</span></div></div>
+        </section>
+        <section class="messages" aria-label="Agent 通信">
+          <div class="panel-head"><h2>Agent 通信</h2><span id="receipts">0 条回执</span></div>
+          <p id="noMessages">等待机器人报告</p>
+          <ol id="messages" aria-live="polite"></ol>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

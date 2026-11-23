@@ -1,0 +1,61 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from closed_loop_v8.maintenance import DROP, MaintenanceAgents, placement_verified
+from closed_loop_v8.maintenance_console import MaintenanceConsole
+
+
+class Log:
+    def __init__(self):
+        self.events = []
+
+    def write(self, **event):
+        self.events.append(event)
+
+
+class TestMaintenance(unittest.TestCase):
+    def test_only_lifted_settled_debris_in_drop_zone_qualifies(self):
+        self.assertTrue(placement_verified(DROP, 0., .24))
+        self.assertFalse(placement_verified(DROP, 0., .07))
+        self.assertFalse(placement_verified(DROP, .2, .24))
+        self.assertFalse(placement_verified((.5, -.34, DROP[2]), 0., .24))
+        self.assertFalse(placement_verified((.5, .33, .08), 0., .24))
+
+    def test_robot_model_receives_the_peer_message_and_can_withhold_action(self):
+        agents = MaintenanceAgents('preflight', None, Log())
+        report = agents.decide('report_obstruction', {'range_m': .8}, 121)
+        agents.mode = 'live'
+        with patch('closed_loop_v8.maintenance.AgentModel') as model:
+            client = model.return_value
+            client.last_receipt = {'response_id': 'test-1'}
+            client.decide.return_value = {'action': 'wait', 'message': '等待'}
+            agents.clients = {'M1': client}
+            with self.assertRaisesRegex(ValueError, 'did not authorize'):
+                agents.decide('remove_obstruction', {'gripper_available': True}, 121)
+            self.assertEqual(client.decide.call_args.args[2]['received'], [report])
+            self.assertEqual(agents.outbox['M1'], [])
+
+    def test_console_limits_artifacts_and_closes_the_spawned_worker(self):
+        with TemporaryDirectory() as name:
+            project = Path(name)
+            console = MaintenanceConsole(project, project / 'unused.json')
+            self.assertEqual(console.state()['phase'], 'idle')
+            with patch('closed_loop_v8.maintenance_console.subprocess.Popen') as spawn:
+                worker = spawn.return_value
+                worker.poll.return_value = None
+                run = console.start()['run_id']
+                self.assertEqual(console.state()['phase'], 'starting')
+                with self.assertRaises(ValueError):
+                    console.start()
+                with self.assertRaises(ValueError):
+                    console.image(run, '../events.jsonl')
+                with self.assertRaises(ValueError):
+                    console.run_path('../../outside')
+                self.assertTrue(console.stop()['stopped'])
+                worker.terminate.assert_called_once_with()
+                worker.wait.assert_called_once()
+            console.process = SimpleNamespace(poll=lambda: 0)
+            self.assertEqual(console.state()['phase'], 'stopped')
