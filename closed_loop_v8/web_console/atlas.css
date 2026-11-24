@@ -586,6 +586,17 @@ body[data-replaying] #replay { display:none; }
 .sensor-readings #sensorStamp { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .camera-mode-option { display:grid; gap:3px; padding:4px 6px; color:var(--muted); white-space:nowrap; }
 
+/* Native dropdowns may use the desktop palette for transparent controls. */
+:is(#selectedRobot, #cameraMode) {
+  color-scheme: only dark;
+  color: var(--text);
+  background-color: var(--raised);
+}
+:is(#selectedRobot, #cameraMode) option {
+  color: var(--text);
+  background-color: var(--raised);
+}
+
 /* Calm state feedback and cleaner boundaries in the measuring workspace. */
 :root { --workbench-edge:#282f36; --hud-text:#b8c3cd; }
 #overviewSection .view { border-inline-color:var(--workbench-edge); }
