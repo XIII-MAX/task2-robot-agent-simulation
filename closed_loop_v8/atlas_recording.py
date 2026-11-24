@@ -29,6 +29,11 @@ MILESTONES = {
     'cooperation_observation_fault_injected': ('alert', '观测断链注入'),
     'cooperation_paused': ('alert', '成员暂停协作'),
     'cooperation_mission_completed': ('task', '联合任务完成'),
+    'lane_incident_verified_clear': ('task', '异常复验放行'),
+    'fleet_patrol_resumed': ('task', '机队继续巡检'),
+    'h1_patrol_resumed': ('task', 'H1 加入巡检'),
+    'h1_patrol_checkpoint': ('action', 'H1 到达通道巡检点'),
+    'h1_patrol_stopped': ('alert', 'H1 巡检保护停步'),
     'incident_detected': ('alert', '发现异常'),
     'incident_verified': ('task', '完成现场复核'),
     'incident_mission_completed': ('task', '任务完成'),
@@ -47,7 +52,7 @@ def timeline(path, modified_ns, file_size):
                     continue
             except (ValueError, KeyError, TypeError):
                 continue
-            actor = row.get('agent_id') or row.get('observer') or row.get('source') or ''
+            actor = row.get('agent_id') or row.get('observer') or row.get('source') or row.get('actor') or row.get('scout') or ''
             if event in MILESTONES:
                 lane, label = MILESTONES[event]
                 key = event

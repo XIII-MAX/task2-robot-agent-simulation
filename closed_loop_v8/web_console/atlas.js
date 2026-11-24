@@ -305,7 +305,7 @@ function timelineEntries(frame) {
     const action = state.actors?.[actor]?.action;
     if (action?.status==='succeeded') add('action',names[action.skill]||action.skill,actor,action.sim_time ?? action.finished_at);
   }
-  if (vision?.phase==='verified') add('task','复验放行',vision.scout,vision.verified_at ?? frame.sim_time);
+  if (vision?.phase==='verified') add('task','复验放行',vision.scout,mission.continuous_patrol?.resumed_at ?? vision.verified_at ?? frame.sim_time);
   if (missionFailure()?.maintenance?.error) add('fault','复验或增援失败','H1',state.duration);
   if (maintenance?.h1_confirmed) add('action','H1 复检','H1',maintenance.h1_confirmation?.sim_time);
 }
@@ -350,7 +350,7 @@ async function loadTimeline() {
   timelineEntries(state.frame);
   renderTimeline();
   const key = JSON.stringify([run,state.phase,archiveView]);
-  if (key===timelineKey || !run || state.phase!=='completed') return;
+  if (key===timelineKey || !run || !['completed','stopped'].includes(state.phase)) return;
   timelineKey=key;
   try {
     const response=await fetch('/api/timeline'+(archiveView?'?recorded=1':''));
@@ -439,9 +439,14 @@ function drawOpsStatus(frame) {
   $('timelineClock').textContent=formatTime(frame?.sim_time||0);
   const patrol=frame?.cooperation_mission?.paired_patrol;
   const configured=state.scene?.cooperation?.exploration?.patrol_pairs?.length||0;
-  $('opsTaskPhase').textContent=configured?'空地联合巡检':(!$('cooperationMission').hidden&&$('cooperationPhase').textContent)||phases[state.phase]||'等待场景';
+  const patrolIsBack=frame?.cooperation_mission?.continuous_patrol?.resumed_at!=null;
+  const h1=frame?.cooperation_mission?.maintenance?.continuing_patrol;
+  const running=state.phase==='running'||state.replay;
+  $('opsTaskPhase').toggleAttribute('data-continuing',patrolIsBack&&running);
+  $('opsTaskPhase').textContent=patrolIsBack?(running?'机队持续巡检':'巡检已停止'):configured?'空地联合巡检':(!$('cooperationMission').hidden&&$('cooperationPhase').textContent)||phases[state.phase]||'等待场景';
   $('pairSummary').textContent=configured?'每组三步：回报 → 到点 → 确认 · '+(patrol?.confirmed||0)+' / '+configured+' 组完成':'';
-  $('opsReserve').textContent=!$('maintenanceStatus').hidden&&$('maintenancePhase').textContent || '待命 H1 人形 · Franka 机械臂';
+  const h1State={patrolling:'H1 通道巡检',yielding:'H1 正在让行',awaiting_agent:'H1 等待巡检授权',failed:'H1 安全停步'}[h1?.phase];
+  $('opsReserve').textContent=patrolIsBack&&running?(h1State?h1State+' · Franka 已收工':'通道已复验 · 机队继续巡检'):!$('maintenanceStatus').hidden&&$('maintenancePhase').textContent || '待命 H1 人形 · Franka 机械臂';
   $('opsReserve').hidden=!state.scene?.vision_maintenance && $('maintenanceStatus').hidden;
   renderPairStrip(frame);
   const alert=$('fleetAlert');
@@ -614,8 +619,9 @@ window.atlasRefresh = () => {
   renderMissionStages(frame);drawOpsStatus(frame);
   const search = frame?.search_mission;
   const phase = frame?.cooperation_mission?.phase;
+  const resumed = frame?.cooperation_mission?.continuous_patrol?.resumed_at != null;
   $('stagePulse').hidden = !frame;
-  $('pulsePhase').textContent = search?.total?'分区搜索':atlasLabels[phase]||phases[state.phase]||'场景态势';
+  $('pulsePhase').textContent = search?.total?(resumed?'巡检覆盖':'分区搜索'):atlasLabels[phase]||phases[state.phase]||'场景态势';
   $('pulseCoverage').textContent = search?.total ? search.visited_count+' / '+search.total : '';
   $('pulsePercent').textContent = search?.total ? Math.round(search.visited_count/search.total*100)+'%' : '';
   $('pulseProgress').hidden=!search?.total;
@@ -630,7 +636,8 @@ window.atlasRefresh = () => {
   caption.hidden = !direction || !frame || !atlasLabels[phase];
   const focus = frame?.camera?.director_focus;
   const pair = frame?.camera?.director_pair;
-  caption.textContent = focus==='maintenance' ? (frame?.cooperation_mission?.vision?'A1 处置现场 · H1 与 Franka':'T1 处置现场 · H1 与 Franka') :
+  const h1Patrol=frame?.cooperation_mission?.maintenance?.continuing_patrol;
+  caption.textContent = focus==='maintenance' && ['patrolling','yielding'].includes(h1Patrol?.phase) ? 'H1 已清通道巡检 · 实际检查点 '+h1Patrol.visits : focus==='maintenance' ? (frame?.cooperation_mission?.vision?'A1 处置现场 · H1 与 Franka':'T1 处置现场 · H1 与 Franka') :
       pair ? `${pair.id} 空地巡检 · ${pair.air} / ${pair.ground} · ◇ 无人机地面投影` :
       `${atlasLabels[phase] || ''}${focus && focus!=='joint_team' ? ' · '+focus+' 所在分区' : ''}`;
   loadTimeline();renderActorMetrics(frame);renderDossier();drawGraph();renderCameraWall();renderTaskBoard();
@@ -882,9 +889,9 @@ window.atlasDrawSceneLayers=(context,project,[x,y,w,h],cameraMeta)=>{
       const [sx,sy]=sector.position;
       if(!polygon(corners(sx-half,sx+half,sy-half,sy+half)))continue;
       if(!search?.visited?.[sector.id]){
-        context.fillStyle='rgb(10 13 16 / .68)';context.fill();
+        context.fillStyle='rgb(13 19 23 / .28)';context.fill();
       }else{
-        context.strokeStyle='#f1f3f4';context.lineWidth=1.5;context.stroke();
+        context.strokeStyle='rgb(241 243 244 / .70)';context.lineWidth=1;context.stroke();
       }
     }
   }

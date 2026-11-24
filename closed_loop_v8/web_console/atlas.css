@@ -585,3 +585,23 @@ body[data-replaying] #replay { display:none; }
 #play[data-playing]::before { content:"Ⅱ"; }
 .sensor-readings #sensorStamp { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .camera-mode-option { display:grid; gap:3px; padding:4px 6px; color:var(--muted); white-space:nowrap; }
+
+/* Calm state feedback and cleaner boundaries in the measuring workspace. */
+:root { --workbench-edge:#282f36; --hud-text:#b8c3cd; }
+#overviewSection .view { border-inline-color:var(--workbench-edge); }
+.camera-tools { align-items:flex-start; }
+.view-tools { gap:3px; }
+.view-tools button, .view-tools summary { border-color:#2c343b; background:#1b2127; }
+.layer-tools button[aria-pressed=true] { color:#e4ecf3; background:#242d35; }
+.layer-tools button:not([aria-pressed=true]) { background:#141a1f; }
+.view-modes button[aria-pressed=true] { border-color:#bfcbd3; color:#10161b; background:#e0e8ee; }
+.map-ruler { color:#a2afba; background:#20272e; letter-spacing:.06em; }
+#overviewSection .stage-pulse { border-color:#333c45; border-radius:2px; }
+#pulseCoverage { letter-spacing:-.015em; }
+#pulseFleet, .map-legend { color:var(--hud-text); }
+.robot-list .robot-card, .robot-list[data-filter=all] .robot-card { border-bottom-color:#292f35; }
+.robot-list .robot-card[aria-pressed=true] { background:#273039; border-left-color:#dfeaf1; }
+.robot-list .robot-card .robot-id { letter-spacing:.015em; }
+.agent-identification, .actor-metrics, .autonomy-block { border-color:var(--workbench-edge); }
+.agent-state { border-color:#343c45; background:#202830; }
+#opsTaskPhase[data-continuing] { color:#c5e1da; }

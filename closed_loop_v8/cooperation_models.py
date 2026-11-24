@@ -12,11 +12,12 @@ def tool_schema(name,fleet,observation=None):
     return {'type':'function','function':{'name':name,'description':descriptions[name],'parameters':{'type':'object','properties':properties,'required':list(properties),'additionalProperties':False}}}
 
 class CooperativeModel:
-    def __init__(self,actor,fleet,profile,log,mode):
+    def __init__(self,actor,fleet,profile,log,mode,*,history_turns=None):
         if mode not in ('live','mock'):raise ValueError('joint task requires explicit live or mock mode')
         self.actor=actor;self.fleet=fleet;self.mode=mode;self.log=log;self.client=AgentModel(actor,log,profile) if mode=='live' else None
         self.messages=[{'role':'system','content':f'你是机器人{actor}唯一的自主Agent。只依据提供的自身观测和收到的邻域消息决策，不可读取环境真值。选择本轮唯一提供的工具，不能用聊天代替动作。公开说明用简短中文，不输出私有推理。联合任务须由成员分别接受、物理就位并确认；跟踪失效必须暂停并换跟踪者。提出团队时按收到的真实可达成本选不同机器人，不选被隔离的跟踪者；禁止捏造未报价的成员。搜索目标位置未知，搜索阶段只能从给定search_candidates选择区域，优先低路径成本并避免收到的其他成员租约；真正到达才算访问。收到目标报告后，只有本机收到的报价使本机进入邻近候选时才提供approach_report，先前往复核，不能把报告等同实际锁定；未参与的无人机继续私有分区搜索。'}]
         self.last_call_id=None;self.last_explanation='';self.decisions=0
+        self.history_turns=history_turns
     def decide(self,request,tick):
         self.decisions+=1;name=request['tool'];obs=request['observation']
         if self.mode=='mock':
@@ -69,4 +70,10 @@ class CooperativeModel:
         self.last_explanation=(explanation or {'approach_report':'接受邻域报告，前往原生复核；连续实际观测后才报价跟踪','select_search_sector':'选择未访问且未被占用的可达区域进行搜索','begin_search':'接受任务，开始搜索','offer_support':'提交能力和可达成本','propose_team':'选择互补成员并提出角色合同','accept_team':'接受角色，按真实观测就位','commit_team':'全部就位，提交联合执行'}[name])[:160]
         return {'name':name,'args':args,'receipt':copy.deepcopy(self.client.last_receipt),'explanation':self.last_explanation}
     def feedback(self,result):
-        if self.mode=='live' and self.last_call_id:self.messages.append({'role':'tool','tool_call_id':self.last_call_id,'content':json.dumps(result,ensure_ascii=False)})
+        if self.mode=='live' and self.last_call_id:
+            self.messages.append({'role':'tool','tool_call_id':self.last_call_id,'content':json.dumps(result,ensure_ascii=False)})
+            if self.history_turns is not None:
+                # Each accepted exchange consists of an observation, a call, and its result.
+                excess=len(self.messages)-1-self.history_turns*3
+                if excess>0:
+                    del self.messages[1:1+excess]

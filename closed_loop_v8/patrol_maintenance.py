@@ -8,7 +8,7 @@ import os
 import numpy as np
 
 from .geometry import quaternion_matrix, yaw_from_quaternion
-from .maintenance import CHECKPOINT_X, DROP, EXIT_X, LANE_Y, PICKUP, POLICY, MaintenanceAgents, placement_verified
+from .maintenance import ACTIONS, CHECKPOINT_X, DROP, EXIT_X, LANE_Y, PICKUP, POLICY, MaintenanceAgents, placement_verified
 from .maintenance_site import factory_site, plan_incident_site
 
 
@@ -19,6 +19,8 @@ ASSET_SETTING = '/persistent/isaac/asset_root/default'
 START = (-1.65, LANE_Y, 1.05)
 WAIT = (CHECKPOINT_X, LANE_Y)
 STAGING_SECONDS = 2.8
+CONTINUE_PATROL = 'continue_lane_patrol'
+PATROL_CHECKPOINTS = (WAIT, (EXIT_X + .12, LANE_Y))
 
 
 def enabled(config):
@@ -59,6 +61,12 @@ class PatrolMaintenance:
         self.settled_since = None
         self.highest_z = PICKUP[2]
         self.receivers = []
+        self.patrol_phase = 'standby'
+        self.patrol_error = None
+        self.patrol_index = 0
+        self.patrol_visits = 0
+        self.patrol_best_distance = math.inf
+        self.patrol_progress_at = None
 
     @property
     def complete(self):
@@ -106,8 +114,12 @@ class PatrolMaintenance:
                 '固定底座必须位于已核验的抓取工位，回收位在机械臂可达范围内。'
                 '本机已到工位、夹爪张开、回收位可用，且 H1 回执明确授予本次同一物体的抓移许可时，可以执行。'
             )
-        self.agents = MaintenanceAgents(self.mode, self.profiles, self.log, policies=policies,
-                                        destinations={'report_passage': recipients})
+        policies[CONTINUE_PATROL] = ('只有通道已复验放行、两处巡检点均在已验证支撑面、'
+                                      '本机直立，才可授权在两点之间反复巡检，遇邻车先让行。')
+        actions = dict(ACTIONS)
+        actions[CONTINUE_PATROL] = ('H1', '接续已验证通道的循环巡检，保持与其他机器人安全间距。')
+        self.agents = MaintenanceAgents(self.mode, self.profiles, self.log, actions=actions, policies=policies,
+                                        destinations={'report_passage': recipients, CONTINUE_PATROL: recipients})
         self.agents.outbox[observer] = [{
             'sender': observer, 'recipients': list(ACTORS), 'action': 'native_patrol_sighting',
             'message': f'巡检发现 {self.incident_id} 异常，请复核指定通道并清除同一阻塞物。',
@@ -319,7 +331,73 @@ class PatrolMaintenance:
             self.log.write(event='patrol_maintenance_released', sim_time=now, source='H1',
                            recipients=self.receivers, receipt=event['receipt'], evidence=event['evidence'],
                            incident_id=self.incident_id, collider=self.collider)
+        elif self.action == CONTINUE_PATROL:
+            self.patrol_phase = 'patrolling'
+            self.patrol_progress_at = now
+            self.waypoint = PATROL_CHECKPOINTS[self.patrol_index]
+            self.log.write(event='h1_patrol_resumed', sim_time=now, actor='H1', receipt=event['receipt'],
+                           checkpoints=[(self.origin[:2]+point).tolist() for point in PATROL_CHECKPOINTS])
         self.action_started = now
+
+    def advance_patrol(self, now, tick, states):
+        """Keep the humanoid on the corridor it already walked and verified."""
+        if not self.complete or self.patrol_phase == 'failed':
+            return
+        try:
+            self._advance_patrol(now, tick, states)
+        except Exception as error:
+            if self.future is not None:
+                self.future.cancel()
+                self.future = None
+            self.patrol_phase = 'failed'
+            self.patrol_error = f'{type(error).__name__}: {error}'
+            self.log.write(event='h1_patrol_stopped', sim_time=now, actor='H1', reason=self.patrol_error)
+
+    def _advance_patrol(self, now, tick, states):
+        local, upright, _, _ = self._state()
+        if local[2] < .70 or upright < .68:
+            raise RuntimeError('H1 lost upright support during continued patrol')
+        if self.patrol_phase == 'standby':
+            self.patrol_phase = 'awaiting_agent'
+            self._request(CONTINUE_PATROL, {
+                'position_m': local.tolist(), 'upright': upright, 'lane_cleared': True,
+                'supported_checkpoints_m': PATROL_CHECKPOINTS,
+            }, now, tick, 'repeat_cleared_lane_patrol')
+            return
+        if self.future is not None:
+            self._receive(now, tick)
+            return
+        position = self.origin[:2]+local[:2]
+        goal = self.origin[:2]+self.waypoint
+        direction = goal-position
+        distance = float(np.linalg.norm(direction))
+        if distance < .13:
+            self.patrol_visits += 1
+            self.log.write(event='h1_patrol_checkpoint', sim_time=now, actor='H1',
+                           checkpoint=self.patrol_index+1, visits=self.patrol_visits, position=position.tolist())
+            self.patrol_index = 1-self.patrol_index
+            self.waypoint = PATROL_CHECKPOINTS[self.patrol_index]
+            self.patrol_best_distance = math.inf
+            self.patrol_progress_at = now
+            self.patrol_phase = 'patrolling'
+            return
+        ahead = position+direction*min(1.,1.2/distance)
+        self.patrol_phase = 'yielding' if any(
+            s['kind']=='ground' and self._near_segment(s['position'][:2],position,ahead,.72)
+            for s in states.values()
+        ) else 'patrolling'
+        if self.patrol_phase=='yielding' or distance < self.patrol_best_distance-.08:
+            self.patrol_best_distance=distance
+            self.patrol_progress_at=now
+        elif self.patrol_progress_at is not None and now-self.patrol_progress_at>35.:
+            raise RuntimeError('H1 cannot approach the supported patrol checkpoint')
+
+    @staticmethod
+    def _near_segment(point, start, end, clearance):
+        offset=np.asarray(point)-start
+        segment=end-start
+        fraction=np.clip(float(offset@segment)/float(segment@segment),0.,1.)
+        return np.linalg.norm(offset-fraction*segment)<clearance
 
     def advance(self, now, tick):
         if self.phase in ('standby', 'released', 'failed'):
@@ -429,10 +507,19 @@ class PatrolMaintenance:
         position, orientation = self.humanoid.robot.get_world_pose()
         yaw = yaw_from_quaternion(orientation)
         delta = np.asarray(self.waypoint) + self.origin[:2] - position[:2]
-        vx, vy = np.clip(1.5 * delta, (-.30, -.43), (.68, .43))
-        heading = float(np.clip(1.6 * delta[1], -.38, .38)) if delta[0] > .19 else 0.
-        co, si = math.cos(yaw), math.sin(yaw)
-        self.humanoid.forward(dt, np.array([co*vx+si*vy, -si*vx+co*vy, np.clip(2.2*(heading-yaw), -.65, .65)]))
+        if self.patrol_phase == 'patrolling':
+            heading=math.atan2(delta[1],delta[0])
+            heading_error=math.atan2(math.sin(heading-yaw),math.cos(heading-yaw))
+            speed=min(.38,.9*float(np.linalg.norm(delta))) if abs(heading_error)<.28 else 0.
+            command=np.array([speed,0.,np.clip(1.7*heading_error,-.58,.58)])
+        elif self.patrol_phase in ('yielding','failed'):
+            command=np.zeros(3)
+        else:
+            vx, vy = np.clip(1.5 * delta, (-.30, -.43), (.68, .43))
+            heading = float(np.clip(1.6 * delta[1], -.38, .38)) if delta[0] > .19 else 0.
+            co, si = math.cos(yaw), math.sin(yaw)
+            command=np.array([co*vx+si*vy, -si*vx+co*vy, np.clip(2.2*(heading-yaw), -.65, .65)])
+        self.humanoid.forward(dt,command)
         if self.phase == 'relocating' and not self.controller.is_done():
             self.pick_ticks += 1
             if self.pick_ticks % 2 == 0:
@@ -454,8 +541,9 @@ class PatrolMaintenance:
     def enrich(self, public, now):
         public['frame']['cooperation_mission']['maintenance'] = self.snapshot()
         if self.messages:
-            recent_patrol = public['communications'][-(60-len(self.messages)):]
-            public['communications'] = sorted([*recent_patrol, *self.messages], key=lambda row: row['sim_time'])
+            maintenance_msgs=self.messages[-24:]
+            recent_patrol=public['communications'][-(60-len(maintenance_msgs)):]
+            public['communications'] = sorted([*recent_patrol, *maintenance_msgs], key=lambda row: row['sim_time'])
             public['decision_count'] += len(self.messages) - 1
         if not self.ready:
             return
@@ -471,6 +559,12 @@ class PatrolMaintenance:
             action = {'skill': event['action'] if event else 'deployment',
                       'status': 'failed' if self.error else 'succeeded' if self.complete else 'running',
                       'args': {'object_id': self.incident_id}, 'reason': label}
+            if actor=='H1' and self.patrol_phase!='standby':
+                target=(self.origin[:2]+self.waypoint).tolist()
+                task={'task_id':'H1-R','mission':'清障后通道巡检','instruction':'在已验证的两个巡检点之间循环，遇邻车让行。','waypoint':target}
+                action={'skill':CONTINUE_PATROL,'args':{'target':target},
+                        'status':'failed' if self.patrol_error else 'running',
+                        'reason':self.patrol_error or self.patrol_phase}
             public['actors'][actor] = dict(task=task, received=True, received_at=self.dispatched_at, pending=waiting,
                                            decision=decision, action=action)
             public['tasks'][actor] = task
@@ -485,7 +579,9 @@ class PatrolMaintenance:
                     drop_world=(self.origin+self.drop).tolist() if anchors else None,
                     h1_confirmed=self.h1_confirmed, grasp_verified=self.grasp_verified,
                     lift_m=max(0., self.highest_z - float(self.pick[2])) if self.pick is not None else 0.,
-                    active_actors=list(ACTORS) if self.ready else [], error=self.error)
+                    active_actors=list(ACTORS) if self.ready else [], error=self.error,
+                    continuing_patrol=dict(phase=self.patrol_phase, visits=self.patrol_visits,
+                                           checkpoint=self.patrol_index+1, error=self.patrol_error))
 
     def close(self):
         if self.pool is not None:

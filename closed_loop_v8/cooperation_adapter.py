@@ -181,8 +181,10 @@ class CooperationAdapter(IsaacAdapter):
     def direct_view(self,mission):
         if not self.scenario['cooperation'].get('director'):return
         maintenance = getattr(self, 'patrol_maintenance', None)
+        resumed = mission.get('patrol_resumed_at')
+        show_worksite = resumed is None or (self.cooperation_time-resumed)%26. < 10.
         if (maintenance and maintenance.dispatched_at is not None
-                and (not maintenance.complete or self.visual_inspection)):
+                and (not maintenance.complete or (self.visual_inspection and show_worksite))):
             self.scenario['camera_eye'], self.scenario['camera_target'] = maintenance.camera_pose(self.cooperation_time)
             self.camera_mode = self.director_focus = 'maintenance'
             self.director_pair = None

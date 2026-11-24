@@ -69,10 +69,12 @@ class RunController:
             if entry is None:raise ValueError('未知场景，请先在配置中注册')
             selected=Path(entry['index'])
         config=resolve_scene_index(selected)
+        scenario=read_json(config,{})
+        continuous=duration is None and bool(scenario.get('vision_maintenance'))
         from .incident import mission_duration_allowed
-        if duration is not None and not mission_duration_allowed(duration,read_json(config,{})):raise ValueError('任务时长需在5秒与场景配置上限之间')
+        if duration is not None and not mission_duration_allowed(duration,scenario):raise ValueError('任务时长需在5秒与场景配置上限之间')
         config_hash=hashlib.sha256(Path(config).read_bytes()).hexdigest()
-        seconds=duration if duration is not None else read_json(config,{}).get('mission_seconds',120)
+        seconds=duration if duration is not None else scenario.get('mission_seconds',120)
         drained=read_json(self.current/'recording'/'summary.json',{}).get('inference_drained',True) if self.current else True
         warm=previous_alive and previous_complete and drained and self.active_config==config and self.active_config_hash==config_hash
         if previous_alive and previous_complete and not warm:
@@ -85,7 +87,7 @@ class RunController:
             mission_file=out/'mission.json';mission_file.write_text(json.dumps({'mission':mission.strip()},ensure_ascii=False),encoding='utf-8')
             worker=out/'recording'
             if warm:
-                request=Request(self.worker_url+'/mission',data=json.dumps({'mission':mission.strip(),'output':str(worker),'seconds':seconds}).encode(),headers={'Content-Type':'application/json'})
+                request=Request(self.worker_url+'/mission',data=json.dumps({'mission':mission.strip(),'output':str(worker),'seconds':seconds,'continuous_patrol':continuous}).encode(),headers={'Content-Type':'application/json'})
                 with urlopen(request,timeout=12) as response:
                     if not json.load(response).get('accepted'):raise RuntimeError('热启动未被接受')
                 self.current=out;self.stop_requested=False;self.sensor_cache.clear()
@@ -95,6 +97,7 @@ class RunController:
             command=[sys.executable,'-u','-m','closed_loop_v8.run_demo','--config',config,'--output',str(worker),
                      '--mode','live','--seconds',str(seconds),'--llm-config',str(self.profiles),'--port',str(self.worker_port),
                      '--mission-file',str(mission_file),'--focus-activity','--keep-viewer','--persistent']
+            if continuous:command.append('--continuous-patrol')
             if self.log_handle:self.log_handle.close()
             self.log_handle=(out/'worker.log').open('w',encoding='utf-8')
             self.process=self.spawn(command,cwd=self.project,stdout=self.log_handle,stderr=subprocess.STDOUT)
@@ -236,7 +239,8 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
                     archived=query.get('recorded',['0'])[0]=='1'
                     parent=accepted_recording(project) if archived else controller.current
                     root=parent/'recording' if parent else None
-                    if not root or not read_json(root/'summary.json',{}).get('completed'):return self.respond(200,{'run_id':parent.name if parent else None,'markers':[]})
+                    summary=read_json(root/'summary.json',{}) if root else {}
+                    if not (summary.get('completed') or ((summary.get('continuous_patrol') or {}).get('enabled') and summary.get('stopped_by_user'))):return self.respond(200,{'run_id':parent.name if parent else None,'markers':[]})
                     path=root/'events.jsonl';stat=path.stat()
                     return self.respond(200,{'run_id':parent.name,'markers':timeline(path,stat.st_mtime_ns,stat.st_size)})
                 if parsed.path=='/image':

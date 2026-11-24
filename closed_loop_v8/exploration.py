@@ -14,6 +14,7 @@ class SearchState:
   self.sectors={s['id']:copy.deepcopy(s) for s in settings['sectors']};self.visited=set();self.leases={};self.goal=None;self.own=None;self.receipt=None;self.history=[];self.distance=0.;self._last_position=None;self.cruise_altitude=None
   self.pair=next((p for p in settings.get('patrol_pairs',[]) if actor in (p['air'],p['ground'])),None)
   self.pair_arrival=None;self.partner_report=None
+  self.repeat_patrol=False;self.last_visit={}
   if self.pair:
    self.own_sector=self.pair['air_sector' if kind=='aerial' else 'ground_sector']
    self.peer_sector=self.pair['ground_sector' if kind=='aerial' else 'air_sector']
@@ -22,10 +23,10 @@ class SearchState:
   if self.own is None:return []
   paired=self.pair and self.pair_arrival is None
   if paired and self.kind=='ground' and self.partner_report is None:return []
-  if self.pair_arrival and self.cfg.get('reserved_scout')==self.id:return []
+  if not self.repeat_patrol and self.pair_arrival and self.cfg.get('reserved_scout')==self.id:return []
   result=[]
   for sid,sector in self.sectors.items():
-   if sector['kind']!=self.kind or sid in self.visited:continue
+   if sector['kind']!=self.kind or (sid in self.visited and not self.repeat_patrol):continue
    if paired and sid!=self.own_sector:continue
    if not paired and sector.get('patrol_pair'):continue
    lease=self.leases.get(sid)
@@ -35,6 +36,11 @@ class SearchState:
    except ValueError:continue
    if cost<1.5:continue
    result.append(dict(copy.deepcopy(sector),own_path_cost=cost))
+  if self.repeat_patrol:
+   unvisited=[sector for sector in result if sector['id'] not in self.visited]
+   if not unvisited:
+    return sorted(result,key=lambda s:(self.last_visit.get(s['id'],-1.),s['own_path_cost'],s['id']))[:4]
+   result=unvisited
   return sorted(result,key=lambda s:(s['own_path_cost'],s['id']))[:4]
  def select(self,sector_id,receipt,now):
   if not receipt or receipt.get('owner')!=self.id:raise ValueError('search receipt identity denied')
@@ -56,7 +62,7 @@ class SearchState:
    sid=body.get('sector_id');position=body.get('position');lease=self.leases.get(sid)
    if sid not in self.sectors or not position or not lease or lease['owner']!=source:return
    if math.dist(position[:2],self.sectors[sid]['position'][:2])>self.cfg.get('arrival_tolerance',.8):return
-   self.visited.add(sid)
+   self.visited.add(sid);self.last_visit[sid]=now
    if (self.pair and source==self.partner and sid==self.peer_sector and
        body.get('patrol_pair')==self.pair['id'] and body.get('recipient')==self.id):
     self.partner_report=dict(source=source,sector_id=sid,position=list(position),
@@ -75,7 +81,7 @@ class SearchState:
     body.update(patrol_pair=self.pair['id'],recipient=self.partner,
                 summary=self.pair['id']+' · '+status,response_id=self.receipt['response_id'])
     self.pair_arrival=copy.deepcopy(body)
-   self.visited.add(self.goal);self.history.append(copy.deepcopy(body));self.emit('SEARCH_REPORT',body);self.goal=None
+   self.visited.add(self.goal);self.last_visit[self.goal]=now;self.history.append(copy.deepcopy(body));self.emit('SEARCH_REPORT',body);self.goal=None
   elif lease['expires_at']-now<self.cfg.get('lease_seconds',30.)/2:
    lease['expires_at']=now+self.cfg.get('lease_seconds',30.);self.emit('SEARCH_CLAIM',{'lease':copy.deepcopy(lease),'summary':self.id+'续租搜索区 '+self.goal})
  def command(self):

@@ -66,12 +66,12 @@ def prepare_session(config,output,port,session):
     finally:environment.close()
 
 
-def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=None,focus_activity=False,keep_viewer=False,session=None):
+def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=None,focus_activity=False,keep_viewer=False,session=None,*,continuous_patrol=False):
     startup_started=time.perf_counter()
     cfg=json.loads(Path(config).read_text());out=Path(output)
     if cfg.get('cooperation'):
         from .cooperation_run import run_cooperation
-        return run_cooperation(config,output,mode,seconds,profiles,port,mission,keep_viewer,session)
+        return run_cooperation(config,output,mode,seconds,profiles,port,mission,keep_viewer,session,continuous_patrol=continuous_patrol)
     record_stride=cfg.get('record_stride',2)
     if type(record_stride) is not int or not 1<=record_stride<=30:raise ValueError('record_stride must be an integer from 1 to 30')
     validate_mission_assets(cfg);cfg['require_nurec']=True
@@ -265,6 +265,7 @@ def main():
     p.add_argument('--mission-file');p.add_argument('--focus-activity',action='store_true')
     p.add_argument('--keep-viewer',action='store_true')
     p.add_argument('--persistent',action='store_true')
+    p.add_argument('--continuous-patrol',action='store_true')
     p.add_argument('--prepare-only',action='store_true')
     a=p.parse_args();mission=json.loads(Path(a.mission_file).read_text()).get('mission') if a.mission_file else None
     session={} if a.persistent else None
@@ -274,11 +275,13 @@ def main():
             job=prepare_session(a.config,a.output,a.port,session)
             if job is None:return
             a.output=job['output'];mission=job['mission'];a.seconds=job['seconds'];a.mode='live'
+            a.continuous_patrol=job.get('continuous_patrol',False)
         while True:
-            summary=run(a.config,a.output,a.mode,a.seconds,a.profiles,a.port,mission,a.focus_activity,a.keep_viewer,session)
+            summary=run(a.config,a.output,a.mode,a.seconds,a.profiles,a.port,mission,a.focus_activity,a.keep_viewer,session,continuous_patrol=a.continuous_patrol)
             job=session.pop('next_job',None) if session is not None else None
             if not job:break
             a.output=job['output'];mission=job['mission'];a.seconds=job['seconds']
+            a.continuous_patrol=job.get('continuous_patrol',False)
     finally:
         if session and session.get('adapter'):session['adapter'].close()
     if not summary['completed'] and not summary['stopped_by_user']:raise SystemExit('mission incomplete; inspect summary.json and events.jsonl')

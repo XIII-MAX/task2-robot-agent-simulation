@@ -149,7 +149,9 @@ class IsaacEnvironment:
                             seconds=body.get('seconds',120)
                             from .incident import mission_duration_allowed
                             if not mission_duration_allowed(seconds,environment.policy):raise ValueError('invalid duration')
-                            environment.restart_requested={'output':str(output),'mission':body['mission'].strip(),'seconds':seconds}
+                            continuous=body.get('continuous_patrol',False)
+                            if type(continuous) is not bool or (continuous and not environment.policy.get('vision_maintenance')):raise ValueError('invalid continuous patrol mode')
+                            environment.restart_requested={'output':str(output),'mission':body['mission'].strip(),'seconds':seconds,'continuous_patrol':continuous}
                             environment.ready_to_restart=False
                             return {'accepted':True,'warm':True}
                         if self.path=='/mcp':
