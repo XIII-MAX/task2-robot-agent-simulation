@@ -90,7 +90,8 @@ class IsaacAdapter:
             UsdPhysics.MassAPI.Apply(prim.GetPrim()).CreateMassAttr(float(box['mass']));bind_physics(prim.GetPrim())
             UsdShade.MaterialBindingAPI.Apply(prim.GetPrim()).Bind(self._materials['target'])
             body=RigidPrim(prim_paths_expr=path,name=box['id']);self.world.scene.add(body);self.dynamic_objects[box['id']]=body
-        root=Path('/home/dataset-assist-0/assets/isaac_robots')
+        asset_root=Path(os.environ.get('TASK2_ASSET_ROOT','/home/dataset-assist-0/assets'))
+        root=asset_root/'isaac_robots'
         self._startup_phase('加载机器人并检查单位')
         starts=scenario.get('starts',{'G1':[-2,0,.27],'U1':[0,0,2]})
         self.robot_assets={}
@@ -98,7 +99,7 @@ class IsaacAdapter:
             kind='ground' if agent_id.startswith('G') else 'aerial'
             path=f'/World/Robots/{agent_id}'
             asset=root/('carter/carter_v1.usd' if kind=='ground' else 'crazyflie/cf2x.usd')
-            derived=Path('/home/dataset-assist-0/assets/derived_robot_models/carter/carter_v1.usd')
+            derived=asset_root/'derived_robot_models/carter/carter_v1.usd'
             original_materials=kind=='ground' and derived.is_file()
             if original_materials:asset=derived
             if not asset.is_file():raise FileNotFoundError(asset)

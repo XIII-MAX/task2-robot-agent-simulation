@@ -1,4 +1,5 @@
 runs/
+/.atlas-data/
 __pycache__/
 *.pyc
 local_tools/

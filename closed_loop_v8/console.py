@@ -44,9 +44,11 @@ def image_path(project,run_id,name,recording=False):
 
 
 class RunController:
-    def __init__(self,project,scene_index,profiles,process_factory=subprocess.Popen):
+    def __init__(self,project,scene_index,profiles,process_factory=subprocess.Popen,*,worker_port=31859):
         self.project=Path(project).resolve();self.index=Path(scene_index).resolve();self.profiles=Path(profiles).resolve()
         self.spawn=process_factory;self.process=None;self.current=None;self.stop_requested=False;self.lock=threading.RLock();self.log_handle=None
+        self.worker_port=worker_port
+        self.worker_url=f'http://127.0.0.1:{worker_port}'
         self.stop_thread=None;self.view_lock=threading.Lock()
         self.pointer=self.project/'runs'/'console_current.json'
         self.catalog=catalog(self.project,self.index);self.cache=JsonlCache();self.sensor_cache={};self.active_config=None
@@ -83,7 +85,7 @@ class RunController:
             mission_file=out/'mission.json';mission_file.write_text(json.dumps({'mission':mission.strip()},ensure_ascii=False),encoding='utf-8')
             worker=out/'recording'
             if warm:
-                request=Request('http://127.0.0.1:31859/mission',data=json.dumps({'mission':mission.strip(),'output':str(worker),'seconds':seconds}).encode(),headers={'Content-Type':'application/json'})
+                request=Request(self.worker_url+'/mission',data=json.dumps({'mission':mission.strip(),'output':str(worker),'seconds':seconds}).encode(),headers={'Content-Type':'application/json'})
                 with urlopen(request,timeout=12) as response:
                     if not json.load(response).get('accepted'):raise RuntimeError('热启动未被接受')
                 self.current=out;self.stop_requested=False;self.sensor_cache.clear()
@@ -91,7 +93,7 @@ class RunController:
                 return {'started':True,'run_id':run_id,'warm':True}
             # Worker creates its output itself; keep operator files in the parent.
             command=[sys.executable,'-u','-m','closed_loop_v8.run_demo','--config',config,'--output',str(worker),
-                     '--mode','live','--seconds',str(seconds),'--llm-config',str(self.profiles),'--port','31859',
+                     '--mode','live','--seconds',str(seconds),'--llm-config',str(self.profiles),'--port',str(self.worker_port),
                      '--mission-file',str(mission_file),'--focus-activity','--keep-viewer','--persistent']
             if self.log_handle:self.log_handle.close()
             self.log_handle=(out/'worker.log').open('w',encoding='utf-8')
@@ -110,7 +112,7 @@ class RunController:
             (out/'mission.json').write_text(json.dumps({'prepare_only':True,'mission':''}))
             self.log_handle=(out/'worker.log').open('w',encoding='utf-8')
             command=[sys.executable,'-u','-m','closed_loop_v8.run_demo','--config',config,'--output',str(out/'recording'),
-                     '--llm-config',str(self.profiles),'--port','31859','--keep-viewer','--persistent','--prepare-only']
+                     '--llm-config',str(self.profiles),'--port',str(self.worker_port),'--keep-viewer','--persistent','--prepare-only']
             self.process=self.spawn(command,cwd=self.project,stdout=self.log_handle,stderr=subprocess.STDOUT)
             self.current=out;self.active_config=config;self.stop_requested=False
             self.active_config_hash=hashlib.sha256(Path(config).read_bytes()).hexdigest()
@@ -123,7 +125,7 @@ class RunController:
             process=self.process;self.stop_requested=True;current=self.current
         def request_stop():
             try:
-                with urlopen(Request('http://127.0.0.1:31859/close',data=b'{}',headers={'Content-Type':'application/json'}),timeout=2):pass
+                with urlopen(Request(self.worker_url+'/close',data=b'{}',headers={'Content-Type':'application/json'}),timeout=2):pass
             except OSError:pass
             deadline=time.monotonic()+8
             while process.poll() is None and time.monotonic()<deadline:time.sleep(.2)
@@ -145,7 +147,7 @@ class RunController:
         if not self.process or self.process.poll() is not None:raise ValueError('请启动一次实时任务以打开三维查看器')
         if not self.view_lock.acquire(blocking=False):raise ValueError('相机正在渲染，请稍候')
         try:
-            with urlopen(Request('http://127.0.0.1:31859/view',data=json.dumps(command,allow_nan=False).encode(),headers={'Content-Type':'application/json'}),timeout=12) as response:
+            with urlopen(Request(self.worker_url+'/view',data=json.dumps(command,allow_nan=False).encode(),headers={'Content-Type':'application/json'}),timeout=12) as response:
                 return json.load(response)
         except OSError as exc:raise ValueError('相机尚未就绪，等待 Isaac 启动完成后重试') from exc
         finally:self.view_lock.release()
@@ -158,7 +160,7 @@ class RunController:
         if cached and time.monotonic()-cached[0]<.6:return cached[1]
         if not self.view_lock.acquire(timeout=3.):raise ValueError('相机正在采样，请稍候')
         try:
-            request=Request('http://127.0.0.1:31859/sensor',data=json.dumps({'actor':actor,'camera_mode':mode}).encode(),headers={'Content-Type':'application/json'})
+            request=Request(self.worker_url+'/sensor',data=json.dumps({'actor':actor,'camera_mode':mode}).encode(),headers={'Content-Type':'application/json'})
             with urlopen(request,timeout=15) as response:result=json.load(response)
             self.sensor_cache[key]=(time.monotonic(),result);return result
         except OSError as exc:raise ValueError('传感器初始化中，请稍候') from exc
@@ -207,11 +209,11 @@ class RunController:
                     verified=bool(summary.get('completed') and summary.get('model_live_verified')),summary={k:summary[k] for k in ['completed','sim_time','model_live_verified','surface_guard'] if k in summary})
 
 
-def serve(project,index,profiles,port=31880,prewarm=False):
+def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
     import signal
     def terminate(signum,frame):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,terminate)
-    controller=RunController(project,index,profiles);static=Path(__file__).resolve().parent/'web_console'
+    controller=RunController(project,index,profiles,worker_port=worker_port);static=Path(__file__).resolve().parent/'web_console'
     class Handler(BaseHTTPRequestHandler):
         def respond(self,status,data,content_type='application/json; charset=utf-8'):
             if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode('utf-8')
@@ -273,4 +275,5 @@ def serve(project,index,profiles,port=31880,prewarm=False):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--scene-index',required=True);p.add_argument('--llm-config',required=True);p.add_argument('--port',type=int,default=31880)
     p.add_argument('--prewarm',action='store_true')
-    a=p.parse_args();serve(Path(__file__).resolve().parents[1],a.scene_index,a.llm_config,a.port,a.prewarm)
+    p.add_argument('--worker-port',type=int,default=31859)
+    a=p.parse_args();serve(Path(__file__).resolve().parents[1],a.scene_index,a.llm_config,a.port,a.prewarm,worker_port=a.worker_port)
