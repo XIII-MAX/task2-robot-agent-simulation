@@ -173,8 +173,9 @@ function drawGraph() {
   const w = canvas.clientWidth, h = canvas.clientHeight, context = canvasContext(canvas,w,h);
   const live = Object.keys(state?.actors || {});
   const deployment = state?.frame?.cooperation_mission?.maintenance;
+  const pairs = state?.scene?.cooperation?.exploration?.patrol_pairs ?? [];
   const waiting = ['dispatching','deploying'].includes(deployment?.phase);
-  const ids = [...new Set([...live, ...(waiting ? Object.keys(deployment.deployment_anchors) : [])])].sort();
+  const ids = [...new Set([...live, ...(waiting ? Object.keys(deployment.deployment_anchors ?? {}) : [])])].sort();
   const key = ids.join(',') + ':' + live.length + ':' + selected;
   if (graphRosterKey !== key) {
     graphRosterKey = key;
@@ -188,11 +189,33 @@ function drawGraph() {
     }));
   }
   if (!ids.length) { graphPoints = {};return; }
-  const rx = Math.max(12,w/2-38), ry = Math.max(12,h/2-36);
-  graphPoints = Object.fromEntries(ids.map((id,index) => {
-    const angle = index * Math.PI*2 / ids.length - Math.PI/2;
-    return [id,[w/2+rx*Math.cos(angle),h/2+ry*Math.sin(angle)]];
-  }));
+  if (pairs.length && h>=225) {
+    const reinforcements = ids.filter(id=>id==='H1'||id==='M1');
+    const gap = (h-(reinforcements.length ? 83 : 59))/Math.max(1,pairs.length-1);
+    graphPoints = {};
+    pairs.forEach((pair,index) => {
+      const y=26+gap*index;
+      if (ids.includes(pair.air)) graphPoints[pair.air]=[w*.23,y];
+      if (ids.includes(pair.ground)) graphPoints[pair.ground]=[w*.77,y];
+    });
+    reinforcements.forEach((id,index)=>{graphPoints[id]=[w*(index ? .77 : .23),h-30];});
+    context.setLineDash([3,4]);
+    context.strokeStyle='#9cac9f';
+    for (const pair of pairs) {
+      if (!graphPoints[pair.air]||!graphPoints[pair.ground]) continue;
+      context.beginPath();
+      context.moveTo(...graphPoints[pair.air]);
+      context.lineTo(...graphPoints[pair.ground]);
+      context.stroke();
+    }
+    context.setLineDash([]);
+  } else {
+    const rx = Math.max(12,w/2-38), ry = Math.max(12,h/2-30);
+    graphPoints = Object.fromEntries(ids.map((id,index) => {
+      const angle = index * Math.PI*2 / ids.length - Math.PI/2;
+      return [id,[w/2+rx*Math.cos(angle),h/2+ry*Math.sin(angle)]];
+    }));
+  }
   const contract = state.frame?.cooperation_mission?.proposal;
   const tracker = contract?.members?.tracker;
   context.lineWidth = 1.3;
@@ -203,15 +226,17 @@ function drawGraph() {
   }
   for (const m of visibleMessages(12, true)) {
     if (!graphPoints[m.source] || !graphPoints[m.destination]) continue;
-    context.globalAlpha = m.patrol_pair || m.id?.startsWith('maintenance:') || m.source === selected || m.destination === selected ? .9 : .36;
-    drawArc(context,graphPoints[m.source],graphPoints[m.destination],linkColor(m),.12);
+    const handoff = m.id?.startsWith('maintenance:');
+    context.globalAlpha = m.patrol_pair || handoff || m.source === selected || m.destination === selected ? .9 : .26;
+    const tint=handoff ? '#a55714' : m.source.startsWith('U') ? '#326caa' : '#3b7958';
+    drawArc(context,graphPoints[m.source],graphPoints[m.destination],tint,.12);
   }
   context.globalAlpha = 1;
   for (const [id,[x,y]] of Object.entries(graphPoints)) {
     const air = id.startsWith('U'), r=id===selected ? 12 : 9;
-    context.fillStyle = id === selected ? '#294b60' : '#102633';
+    context.fillStyle = id === selected ? '#ddedc2' : '#fffefa';
     const reinforcement = id==='H1'||id==='M1';
-    context.strokeStyle = reinforcement ? '#ffc47c' : air ? '#7dd3fc' : '#75debf';
+    context.strokeStyle = reinforcement ? '#a55714' : air ? '#326caa' : '#3b7958';
     context.lineWidth = id === selected ? 2.7 : 1.5;
     context.setLineDash(live.includes(id) ? [] : [3,3]);
     context.beginPath();
@@ -219,7 +244,7 @@ function drawGraph() {
     else context.rect(x-r,y-r,2*r,2*r);
     context.fill();context.stroke();
     context.setLineDash([]);
-    context.fillStyle='#edf4fb';context.font='13px monospace';context.textAlign='center';context.fillText(id,x,y+r+15);
+    context.fillStyle='#263329';context.font='600 12px monospace';context.textAlign='center';context.fillText(id,x,y+r+14);
   }
 }
 
@@ -311,6 +336,36 @@ function renderTaskBoard() {
   }));
 }
 
+function renderMissionStages(frame) {
+  const root = $('atlasStages');
+  const mission = frame?.cooperation_mission;
+  root.hidden = !state?.scene?.vision_maintenance;
+  if (root.hidden) return;
+  const failure = missionFailure();
+  const vision = failure?.vision ?? mission?.vision;
+  const maintenance = failure?.maintenance ?? mission?.maintenance;
+  const patrol = mission?.paired_patrol;
+  const patrolOngoing = !!patrol && patrol.confirmed < patrol.total;
+  const maintenanceStages = {dispatching:2,deploying:2,starting:2,approach:3,pick_pending:3,relocating:4,verify:5,traversing:5,released:5};
+  const failedStage = maintenance?.error
+    ? (maintenance.grasp_verified ? 5 : maintenance.h1_confirmed ? 4 : maintenance.active_actors?.length ? 3 : 2)
+    : undefined;
+  const stage = failedStage ?? (vision?.phase==='verified' ? 6 : vision?.phase==='clear_lane' ? 1 :
+    (vision?.phase==='verifying' ? 5 : maintenanceStages[maintenance?.phase]) ??
+    (vision?.phase==='inspecting' || vision?.phase==='failed' ? 1 : vision?.phase==='responding' ? 2 : 0));
+  const error = !!(vision?.error || maintenance?.error);
+  const key = `${stage}:${error}:${vision?.phase}:${patrolOngoing}`;
+  if (root.dataset.key===key) return;
+  root.dataset.key=key;
+  Array.from(root.children).forEach((item,index)=>{
+    const active=index===stage;
+    item.dataset.state=active&&error ? 'error' : index===0&&stage>0&&patrolOngoing ? 'ongoing'
+      : index<stage||active&&vision?.phase==='clear_lane' ? 'done' : 'waiting';
+    if (active&&vision?.phase!=='clear_lane') item.setAttribute('aria-current','step');
+    else item.removeAttribute('aria-current');
+  });
+}
+
 window.atlasRefresh = () => {
   if (!state) return;
   updateArchiveButton();
@@ -318,6 +373,7 @@ window.atlasRefresh = () => {
   $('playRate').hidden = replayAt === null;
   $('live').textContent = archiveView ? '返回控制台' : '返回最新';
   const frame = state.frame;
+  renderMissionStages(frame);
   const search = frame?.search_mission;
   const phase = frame?.cooperation_mission?.phase;
   $('stagePulse').hidden = !frame;
@@ -391,13 +447,14 @@ taskForm.onsubmit = event => {
   taskPreview.showModal();
 };
 $('confirmMission').onclick = () => {
+  if (!taskPreview.open) return;
   if ($('start').disabled || replayAt !== null || archiveView || !previewRequest || previewRequest.mission !== $('mission').value.trim() || previewRequest.scene !== $('sceneSelect').value) {
     taskPreview.close();$('error').textContent='场景或任务状态已更新，请重新预览';return;
   }
   taskPreview.close();
   launchMission(new Event('submit',{cancelable:true}));
 };
-taskPreview.addEventListener('close',()=>{previewRequest=null;});
+taskPreview.addEventListener('close',()=>{if(!taskPreview.open)previewRequest=null;});
 
 document.addEventListener('keydown', event => {
   if (event.ctrlKey && event.key.toLowerCase() === 'k' && !taskPreview.open) {
