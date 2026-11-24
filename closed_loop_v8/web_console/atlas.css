@@ -186,6 +186,33 @@ body[data-phase=failed] #phase, body[data-phase=incomplete] #phase { color: var(
 .presentation-mode .workspace { grid-template-columns: minmax(0,1fr); }
 .presentation-mode .view { grid-column: 1; }
 
+@media (min-width: 851px) {
+  .workspace, .has-cooperation .workspace, .has-incident-mission .workspace {
+    position: relative;
+    isolation: isolate;
+    grid-template-columns: minmax(0,1fr);
+  }
+  .workspace .view { grid-column: 1; }
+  .operator-dock {
+    position: absolute;
+    z-index: 6;
+    inset: 38px auto 28px 9px;
+    width: clamp(242px,21vw,315px);
+    overflow: hidden;
+    border: 1px solid rgb(163 187 203 / .28);
+    border-radius: 4px;
+    background: rgb(17 24 32 / .86);
+    box-shadow: 0 3px 14px rgb(0 0 0 / .24);
+  }
+  .operator-dock .panel { background: transparent; }
+  .stage-pulse { left: calc(clamp(242px,21vw,315px) + 18px); }
+  .director-caption { left: calc(clamp(242px,21vw,315px) + 18px); max-width: calc(100% - clamp(242px,21vw,315px) - 28px); }
+  .presentation-mode .stage-pulse, .presentation-mode .director-caption { left: 8px; max-width: 92%; }
+}
+@media (min-width: 851px) and (prefers-reduced-transparency: reduce) {
+  .operator-dock { background: var(--surface); }
+}
+
 @media (max-width: 1100px) {
   .topline { gap: 9px; }
   .mode-chip, .console-nav a:first-child { display: none; }
