@@ -1,5 +1,7 @@
 """Find a near-level maintenance site on the existing factory road geometry."""
 
+from dataclasses import dataclass
+
 import numpy as np
 from scipy.ndimage import maximum_filter, minimum_filter
 
@@ -9,6 +11,54 @@ from .scene_automation import SurfaceMap
 
 MAX_RELIEF = .012
 FOOTPRINT_RADIUS = 2.8
+
+
+@dataclass(frozen=True)
+class DeploymentSite:
+    base: tuple[float, float, float]
+    entry: tuple[float, float, float]
+    drop: tuple[float, float, float]
+
+
+def plan_incident_site(surface, target, fleet_positions, native_support):
+    """Choose level support and clear approaches relative to a localized object."""
+    from .maintenance import CHECKPOINT_X, DROP, EXIT_X, LANE_Y, PICKUP
+
+    target = np.asarray(target, dtype=float)
+    if target.shape != (3,) or not np.isfinite(target).all():
+        raise ValueError('localized incident position is invalid')
+    if not surface.is_safe(target[:2]) or not surface.body_is_clear(target[:2]):
+        raise ValueError('localized incident is outside the supported road')
+    target_ground = surface.z(target[:2], reference=True)
+    if not .012 <= target[2]-target_ground <= .09:
+        raise ValueError('localized incident is outside the low-object grasp envelope')
+    peers = [np.asarray(position[:2], dtype=float) for position in fleet_positions]
+    offsets = ((0.,0.), (.035,0.), (-.035,0.), (0.,.035), (0.,-.035),
+               (.065,.035), (.065,-.035), (-.065,.035), (-.065,-.035))
+    footprint = ((0.,0.),(.19,0.),(-.19,0.),(0.,.19),(0.,-.19))
+    for shift in offsets:
+        base = target[:2] - np.asarray(PICKUP[:2]) + shift
+        z = surface.z(base, reference=True) if surface.is_safe(base) else target_ground
+        if abs(z-target_ground) > MAX_RELIEF:
+            continue
+        for entry_x in (-1.65,-1.48,-1.82,-2.0):
+            entry = base + [entry_x, LANE_Y]
+            for drop_x in (DROP[0], DROP[0]-.09, DROP[0]+.09):
+                drop = base + [drop_x,DROP[1]]
+                corridor = [base+[x, LANE_Y+y] for x in np.linspace(entry_x,EXIT_X+.15,16)
+                            for y in (0.,-.19,.19)]
+                samples = corridor + [base+delta for delta in footprint] + [drop+delta for delta in footprint]
+                if any(not surface.is_safe(p) or not surface.body_is_clear(p)
+                       or abs(surface.z(p,reference=True)-z)>MAX_RELIEF for p in samples):
+                    continue
+                if any(min(np.linalg.norm(peer-p) for p in samples)<.66 for peer in peers):
+                    continue
+                support = [base,entry,base+[CHECKPOINT_X,LANE_Y],base+[EXIT_X,LANE_Y],drop]
+                if not all(native_support([*p,z]) for p in support):
+                    continue
+                return DeploymentSite(tuple([*base,z]),tuple([*entry,z+1.05]),
+                                      tuple([*drop,z+DROP[2]]))
+    raise ValueError('no supported H1 entry and Franka worksite within reach of the localized incident')
 
 
 def select_site(surface, arena_center, preferred=None):

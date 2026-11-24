@@ -153,7 +153,7 @@ window.atlasDrawDeployment = (context, project, [x,y,w,h]) => {
     const point = project(position);
     if (!point || point[0] < x+12 || point[0] > x+w-12 || point[1] < y+15 || point[1] > y+h-16) continue;
     const [px, py] = point;
-    const label = actor === 'H1' ? 'H1 入场点' : 'Franka 固定工位';
+    const label = actor === 'H1' ? 'H1 入场点' : 'Franka 抓取工位';
     const side = actor === 'H1' ? -1 : 1;
     const width = context.measureText(label).width + 18;
     const left = Math.max(x+5, Math.min(px + (side<0 ? -width-22 : 22), x+w-width-5));

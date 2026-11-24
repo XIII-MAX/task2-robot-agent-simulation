@@ -6,10 +6,56 @@ import numpy as np
 
 from closed_loop_v8.cooperation import ContainmentJudge, formation_goal
 from closed_loop_v8.patrol_maintenance import PatrolMaintenance, STAGING_SECONDS
+from closed_loop_v8.maintenance_site import plan_incident_site
 from closed_loop_v8.road_navigation import supported_cruise_speed
 
 
 class PatrolMaintenanceTest(unittest.TestCase):
+    def test_physical_deployment_points_follow_incident_and_require_native_support(self):
+        surface = SimpleNamespace(is_safe=lambda xy: True, body_is_clear=lambda xy: True,
+                                  z=lambda xy, reference: 6.)
+        first = plan_incident_site(surface, [2.,3.,6.025], [], lambda p: True)
+        second = plan_incident_site(surface, [2.7,2.8,6.025], [], lambda p: True)
+        np.testing.assert_allclose(np.asarray(second.base)-first.base,[.7,-.2,0.])
+        np.testing.assert_allclose(np.asarray(second.entry)-first.entry,[.7,-.2,0.])
+        alternate = plan_incident_site(surface, [2.,3.,6.025], [],
+                                       lambda p: not np.allclose(p,first.base))
+        self.assertNotEqual(first.base,alternate.base)
+        with self.assertRaisesRegex(ValueError,'no supported H1 entry'):
+            plan_incident_site(surface,[2.,3.,6.025],[],lambda p: False)
+
+    def test_franka_requires_an_h1_confirmation_before_requesting_a_pick(self):
+        work = PatrolMaintenance(SimpleNamespace(), 'mock', None, Mock())
+        work.phase = 'pick_pending'
+        work.arm = Mock()
+        work.arm.gripper.get_joint_positions.return_value = [.04,.04]
+        work._state = Mock(return_value=(np.array([-.58,-.34,1.]),1.,np.array([.52,-.34,.026]),None))
+        work._request = Mock()
+        with self.assertRaisesRegex(RuntimeError,'pick preconditions'):
+            work._advance(1.,30)
+        work._request.assert_not_called()
+        work.h1_confirmed = True
+        work._advance(1.,30)
+        self.assertEqual(work._request.call_args.args[0],'remove_obstruction')
+
+    def test_native_rescan_checks_the_passage_instead_of_the_adjacent_arm(self):
+        work = PatrolMaintenance(SimpleNamespace(), 'mock', None, Mock())
+        work.origin = np.zeros(3)
+        work.report = {'position':[.52,-.34,.027]}
+        work.query = Mock()
+        def query(start,direction,distance,callback):
+            self.assertEqual(direction,(1.,0.,0.))
+            self.assertGreater(distance,1.5)
+            self.assertLess(abs(start[1]+.34),.19)
+            position = SimpleNamespace(x=.52,y=start[1],z=.027)
+            callback(SimpleNamespace(rigid_body='/World/PatrolMaintenance/H1/foot',
+                                     distance=.01,position=position))
+            if abs(start[1]+.34)<.02:
+                callback(SimpleNamespace(rigid_body='/World/LaneInspection/Item',distance=.8,position=position))
+        work.query.raycast_all.side_effect = query
+        hits = work._scan_passage([-.65,-.34,1.])
+        self.assertEqual([hit['collider'] for hit in hits],['/World/LaneInspection/Item'])
+
     def test_only_an_authorized_patrol_sighting_can_deploy_once(self):
         mock_stage = Mock()
         mock_stage.GetPrimAtPath.return_value = None

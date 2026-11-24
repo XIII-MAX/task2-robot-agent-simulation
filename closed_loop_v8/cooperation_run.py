@@ -38,6 +38,7 @@ def public_snapshot(cfg,actors,drivers,pending,commands,states,target,metrics,ro
 def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31859,mission=None,keep_viewer=False,session=None,adapter_factory=None,gpu=None):
     from .run_demo import EventLog
     from .cooperation_adapter import CooperationAdapter
+    from .exploration import patrol_pair_progress
     from .isaac_environment import IsaacEnvironment
     from .patrol_maintenance import ACTORS as MAINTENANCE_ACTORS, PatrolMaintenance, enabled as maintenance_enabled
     from .skills import SkillGateway
@@ -57,6 +58,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     visual_config = cfg.get('vision_maintenance')
     patrol_pairs = settings.get('exploration',{}).get('patrol_pairs',[])
     patrol_progress = None
+    paired_patrol_logged = False
     try:
         if session is not None and session.get('adapter') is not None and isinstance(session['adapter'],CooperationAdapter):
             adapter=session['adapter'];adapter.output_dir=out;adapter.reset_episode();warm=True
@@ -67,7 +69,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
         if maintenance_enabled(cfg):
             maintenance = PatrolMaintenance(adapter, mode, profiles, log)
             adapter.patrol_maintenance = maintenance
-            manifest['source_sha256']['patrol_maintenance.py'] = hashlib.sha256(Path(__file__).with_name('patrol_maintenance.py').read_bytes()).hexdigest()
+            for source in ('patrol_maintenance.py','maintenance.py','maintenance_site.py'):
+                manifest['source_sha256'][source] = hashlib.sha256(Path(__file__).with_name(source).read_bytes()).hexdigest()
         if visual_config:
             from .lane_vision import LaneVision
             if mode != 'live' or not maintenance or not profiles_config:
@@ -132,15 +135,16 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                         maintenance.deploy(visible, actor.start_receipt, states, now, frame)
                 if maintenance:
                     command = actor.advance(now, states[a], visible, maintenance_pending=not maintenance.complete)
-                    if fleet[a] == 'ground' and maintenance.phase != 'standby' and not maintenance.complete:
+                    hold_zone = vision and vision.report and not vision.passed
+                    if (fleet[a] == 'ground' and maintenance.phase != 'standby'
+                            and (not maintenance.complete or hold_zone)
+                            and maintenance.affects(states[a]['position'],command.get('target'))):
                         command = {'skill': 'hold', 'reason': 'waiting_for_h1_passage_report'}
                 else:
                     command = actor.advance(now, states[a], visible)
                 if vision and not vision.passed and vision.phase!='patrolling':
                     if a == vision.scout:
                         command = vision.command(actor)
-                    elif fleet[a] == 'ground' and vision.report:
-                        command = {'skill': 'hold', 'reason': 'waiting_for_h1_passage_report'}
                 commands[a] = command
                 if command['skill']=='move':
                     target=command['target'];previous=last_motion.get(a)
@@ -162,7 +166,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                     if vision and a == vision.scout and not actor.started:
                         request['observation']['assigned_lane_inspection'] = {
                             'station_xy': vision.station.tolist(),
-                            'task': ('空地配对巡检完成后，' if patrol_pairs else '')+'走到通道观察位并提交原生相机画面核对是否占道。'}
+                            'task': ('本组空地交接完成后，' if patrol_pairs else '')+'走到通道观察位并提交原生相机画面核对是否占道。'}
                     if maintenance and maintenance.complete and a in maintenance.receivers:
                         request['observation']['maintenance_notice'] = maintenance.messages[-1]
                     if sum(d.decisions for d in drivers.values())>=settings.get('max_model_decisions',80):raise RuntimeError('joint-task model decision budget exhausted')
@@ -185,11 +189,14 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             states={a:adapter.state(a) for a in fleet}
             if vision:
                 if patrol_pairs:
-                    from .exploration import patrol_pair_progress
                     patrol_progress=patrol_pair_progress(patrol_pairs,actors)
-                    if vision.phase=='patrolling' and patrol_progress['confirmed']==patrol_progress['total']:
-                        vision.phase='approaching'
+                    if not paired_patrol_logged and patrol_progress['confirmed']==patrol_progress['total']:
                         log.write(event='paired_patrol_completed',sim_time=timestamp,**patrol_progress)
+                        paired_patrol_logged = True
+                    if vision.phase=='patrolling' and all(actor.started for actor in actors.values()):
+                        if any(row['ground']==vision.scout and row['ground_report'] for row in patrol_progress['pairs']):
+                            vision.phase='approaching'
+                            log.write(event='lane_patrol_handoff',sim_time=timestamp,scout=vision.scout)
                 vision.advance(timestamp,frame,actors[vision.scout],states)
             target=adapter.target_state()
             if target:
@@ -211,7 +218,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             if vision and vision.passed:
                 if visual_finish_at is None:
                     visual_finish_at = timestamp + 1.5
-                completed = timestamp >= visual_finish_at and all(actor.started for actor in actors.values())
+                completed = (timestamp >= visual_finish_at and all(actor.started for actor in actors.values())
+                             and (not patrol_pairs or paired_patrol_logged))
             public=public_snapshot(cfg,actors,drivers,pending,commands,states,target,metrics,router,timestamp,decisions,faults,completed)
             if maintenance:
                 maintenance.enrich(public, timestamp)
@@ -219,6 +227,11 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 lane = public['frame']['cooperation_mission']
                 lane.update(vision=vision.snapshot(), target=vision.report,
                             source='native robot RGB, live vision model, calibrated PhysX range and same-object actions')
+                if vision.report:
+                    lane['incident_status'] = ('resolved' if vision.phase=='verified' else
+                                               'awaiting_visual_recheck' if maintenance.complete else
+                                               'grasped' if maintenance.grasp_verified else
+                                               'confirmed_by_h1' if maintenance.h1_confirmed else 'awaiting_h1')
                 if patrol_progress:
                     lane['paired_patrol']=patrol_progress
                 if vision.report:

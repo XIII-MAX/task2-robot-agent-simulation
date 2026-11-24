@@ -9,7 +9,7 @@ import numpy as np
 
 from .geometry import quaternion_matrix, yaw_from_quaternion
 from .maintenance import CHECKPOINT_X, DROP, EXIT_X, LANE_Y, PICKUP, POLICY, MaintenanceAgents, placement_verified
-from .maintenance_site import factory_site
+from .maintenance_site import factory_site, plan_incident_site
 
 
 ACTORS = {'H1': '人形机器人', 'M1': 'Franka 机械臂'}
@@ -40,6 +40,11 @@ class PatrolMaintenance:
         self.incident_id = 'T1'
         self.collider = DEBRIS_PATH
         self.tracked_object = False
+        self.site = None
+        self.entry = START
+        self.drop = DROP
+        self.h1_confirmed = False
+        self.grasp_verified = False
         self.messages = []
         self.rows = {}
         self.pool = None
@@ -63,21 +68,33 @@ class PatrolMaintenance:
         if self.phase != 'standby':
             return
         observer = observation['observer']
-        self.tracked_object = observation.get('source') == 'vision_and_calibrated_range'
+        tracked = observation.get('source') == 'vision_and_calibrated_range'
         vision_receipt = observation.get('vision_receipt') or {}
         verified = (vision_receipt.get('owner') == observer and vision_receipt.get('mode') == 'live'
                     and vision_receipt.get('response_id') and observation.get('collider')
-                    and observation.get('range_hits', 0) >= 2) if self.tracked_object else (
+                    and observation.get('range_hits', 0) >= 2) if tracked else (
                     observation.get('id') == 'T1' and observation.get('ray_hit_path'))
         if start_receipt.get('owner') != observer or not verified:
             raise ValueError('maintenance deployment requires a patrol Agent and native sighting')
-        self.incident_id = observation['id']
-        if self.tracked_object:
+        if tracked:
+            from omni.physx import get_physx_scene_query_interface
+
+            self.query = get_physx_scene_query_interface()
+            self.site = plan_incident_site(self.adapter.surface_map, observation['position'],
+                                           [s['position'] for s in states.values() if s['kind']=='ground'],
+                                           self._native_support)
+            self.origin = np.asarray(self.site.base)
+            self.entry = (np.asarray(self.site.entry)-self.origin).tolist()
+            self.drop = (np.asarray(self.site.drop)-self.origin).tolist()
             self.collider = observation['collider']
+        else:
+            self.origin, _ = factory_site(self.adapter.scenario)
+        self.tracked_object = tracked
+        self.incident_id = observation['id']
+        self.waypoint = self.entry[:2]
         self.phase = 'dispatching'
         self.dispatched_at = now
         self.report = dict(observation)
-        self.origin, _ = factory_site(self.adapter.scenario)
         self.camera_before_dispatch = tuple(np.array(self.adapter.scenario.get(key, default), dtype=float)
                                             for key, default in (('camera_eye', (6., -8., 7.)),
                                                                  ('camera_target', (0., 0., 0.))))
@@ -89,20 +106,37 @@ class PatrolMaintenance:
         self.agents.outbox[observer] = [{
             'sender': observer, 'recipients': list(ACTORS), 'action': 'native_patrol_sighting',
             'message': f'巡检发现 {self.incident_id} 异常，请复核指定通道并清除同一阻塞物。',
-            'evidence': self.report, 'tick': tick, 'receipt': start_receipt,
+            'evidence': self.report, 'tick': tick, 'receipt': vision_receipt if tracked else start_receipt,
         }]
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.log.write(event='patrol_maintenance_dispatched', source=observer, recipients=list(ACTORS),
                        sim_time=now, observation=self.report, search_authorization=start_receipt,
-                       worksite_world=self.origin.tolist())
+                       worksite_world=self.origin.tolist(), deployment_anchors=self.snapshot()['deployment_anchors'],
+                       plan_source='localized_incident_and_native_support' if tracked else 'legacy_worksite')
         self.messages.append(dict(id='maintenance:dispatch', source=observer, destination='H1、M1',
                                   recipients=list(ACTORS), sim_time=now,
-                                  text=f'发现 {self.incident_id} · H1 从入口步行复核，Franka 在固定工位待命'))
+                                  model_receipt=vision_receipt if tracked else start_receipt,
+                                  text=f'发现 {self.incident_id} · 已核定 H1 入口和 Franka 抓取工位，等待 H1 复核'))
 
     def prepare_worksite(self, origin):
         self.origin = np.asarray(origin, dtype=float)
-        self._mount_markings()
-        self.markings_ready = True
+        self._mount_markings(lane_only=True)
+
+    def _native_support(self, xyz):
+        point = (*xyz[:2], xyz[2]+.15)
+        hit = self.query.raycast_closest(point, (0.,0.,-1.), .3)
+        return bool(hit.get('hit') and abs(hit['distance']-.15) <= .03)
+
+    def affects(self, position, goal=None):
+        if self.site is None:
+            return True
+        center = np.asarray(self.site.base[:2])
+        start = np.asarray(position[:2])
+        if goal is not None:
+            segment = np.asarray(goal[:2])-start
+            if segment @ segment > 1e-8:
+                start = start + np.clip((center-start) @ segment/(segment @ segment),0.,1.)*segment
+        return np.linalg.norm(center-start) < 5.
 
     def camera_pose(self, now):
         showcase = self.adapter.scenario.get('maintenance_showcase', {})
@@ -113,7 +147,7 @@ class PatrolMaintenance:
         old_eye, old_aim = self.camera_before_dispatch
         return ((1.-eased)*old_eye+eased*eye).tolist(), ((1.-eased)*old_aim+eased*aim).tolist()
 
-    def _mount_markings(self):
+    def _mount_markings(self, lane_only=False):
         from isaacsim.core.api.objects import VisualCuboid
 
         def mark(name, xy, size, color):
@@ -122,13 +156,16 @@ class PatrolMaintenance:
 
         yellow = [.94,.65,.18]
         green = [.13,.60,.38]
-        for index, y in enumerate((LANE_Y-.31, LANE_Y+.31)):
-            mark('Lane' + str(index), (-.14, y), (3.85,.036), yellow)
+        if lane_only or not self.tracked_object:
+            for index, y in enumerate((LANE_Y-.31, LANE_Y+.31)):
+                mark('Lane' + str(index), (-.14, y), (3.85,.036), yellow)
+        if lane_only:
+            return
         mark('Hold', (CHECKPOINT_X+.24, LANE_Y), (.055,.59), yellow)
         mark('Exit', (EXIT_X, LANE_Y), (.060,.59), green)
         for index, direction in enumerate((-1,1)):
-            mark('DropSide' + str(index), (DROP[0],DROP[1]+direction*.12), (.24,.024), green)
-            mark('DropEnd' + str(index), (DROP[0]+direction*.12,DROP[1]), (.024,.24), green)
+            mark('DropSide' + str(index), (self.drop[0],self.drop[1]+direction*.12), (.24,.024), green)
+            mark('DropEnd' + str(index), (self.drop[0]+direction*.12,self.drop[1]), (.024,.24), green)
 
     def _mount(self):
         import carb
@@ -148,10 +185,9 @@ class PatrolMaintenance:
         if asset_root and not (asset_root / '.prepared').is_file():
             raise RuntimeError('H1 / Franka asset cache is incomplete')
         self.query = get_physx_scene_query_interface()
-        for xy in ((-1.65, LANE_Y), (0., 0.), PICKUP[:2], DROP[:2], (EXIT_X, LANE_Y)):
-            point = self.origin + [*xy, .15]
-            hit = self.query.raycast_closest(tuple(point), (0., 0., -1.), .3)
-            if not hit.get('hit') or abs(hit['distance'] - .15) > .03:
+        points = (self.entry[:2], (0.,0.), self.drop[:2], (EXIT_X,LANE_Y))
+        for xy in points if self.tracked_object else (*points, PICKUP[:2]):
+            if not self._native_support(self.origin + [*xy,0.]):
                 raise RuntimeError(f'native surface not supported at maintenance position {xy}')
         settings = carb.settings.get_settings()
         default_root = settings.get(ASSET_SETTING)
@@ -159,7 +195,7 @@ class PatrolMaintenance:
             if asset_root:
                 settings.set(ASSET_SETTING, str(asset_root.resolve()))
             self.arm = Franka(ROOT + '/M1', name='patrol_franka', position=self.origin.copy())
-            self.humanoid = H1FlatTerrainPolicy(ROOT + '/H1', name='patrol_h1', position=self.origin + START)
+            self.humanoid = H1FlatTerrainPolicy(ROOT + '/H1', name='patrol_h1', position=self.origin + self.entry)
         finally:
             if asset_root:
                 settings.set(ASSET_SETTING, default_root)
@@ -197,17 +233,46 @@ class PatrolMaintenance:
 
     def _scan(self):
         position, orientation = self.humanoid.robot.get_world_pose()
+        if self.tracked_object:
+            return self._scan_passage(position)
         yaw = yaw_from_quaternion(orientation)
         co, si = math.cos(yaw), math.sin(yaw)
         start = (float(position[0]) + .35*co + .18*si, float(position[1]) + .35*si - .18*co,
                  float(self.origin[2]) + .027)
-        target = (np.asarray(self.report['position']) if self.tracked_object else self.origin + PICKUP)
+        target = self.origin + PICKUP
         hits = []
         for offset in (-.18, -.09, 0., .09, .18):
             angle = math.atan2(target[1] + offset - start[1], target[0] - start[0])
             hit = self.query.raycast_closest(start, (math.cos(angle), math.sin(angle), 0.), 2.)
             if hit.get('hit'):
                 hits.append({'collider': str(hit.get('rigidBody') or hit['collision']), 'range_m': float(hit['distance'])})
+        return hits
+
+    def _scan_passage(self, position):
+        # Parallel beams cover the path H1 will walk. A widening fan from the
+        # waiting line can leave that path and strike an adjacent workcell.
+        x = float(position[0]+.35)
+        y = float(self.origin[1]+LANE_Y)
+        z = float(self.origin[2]+.027)
+        distance = float(self.origin[0]+EXIT_X+.12-x)
+        target_y = float(np.clip(self.report['position'][1],y-.07,y+.07))
+        hits = []
+        owner = ROOT+'/H1'
+        for ray_y in (y-.18,y-.09,target_y,y+.09,y+.18):
+            nearest = None
+
+            def record(hit):
+                nonlocal nearest
+                collider = str(hit.rigid_body or hit.collision)
+                if collider and collider!=owner and not collider.startswith(owner+'/'):
+                    if nearest is None or hit.distance<nearest['range_m']:
+                        nearest = dict(collider=collider,range_m=float(hit.distance),
+                                       position=[hit.position.x,hit.position.y,hit.position.z])
+                return True
+
+            self.query.raycast_all((x,ray_y,z),(1.,0.,0.),distance,record)
+            if nearest is not None:
+                hits.append(nearest)
         return hits
 
     def _request(self, action, observation, now, tick, skill=None):
@@ -233,6 +298,7 @@ class PatrolMaintenance:
         if self.action == 'begin_patrol':
             self.waypoint, self.phase = WAIT, 'approach'
         elif self.action == 'report_obstruction':
+            self.h1_confirmed = True
             self.phase = 'pick_pending'
         elif self.action == 'remove_obstruction':
             self.phase = 'relocating'
@@ -272,7 +338,7 @@ class PatrolMaintenance:
             self.deployed_at = now
             self.log.write(event='patrol_maintenance_spawned', sim_time=now, actors=list(ACTORS),
                            stage=self.adapter.stage.GetRootLayer().identifier, prims=[ROOT + '/' + a for a in ACTORS],
-                           deployment={'H1': 'road entry', 'M1': 'fixed service bay'})
+                           deployment=self.snapshot()['deployment_anchors'])
             return
         if self.phase == 'deploying':
             self._initialize()
@@ -301,22 +367,31 @@ class PatrolMaintenance:
                               'waiting_at_checkpoint': True, 'position_m': local.tolist()}, now, tick)
         elif self.phase == 'pick_pending':
             opening = float(sum(self.arm.gripper.get_joint_positions()))
-            if opening < .06 or math.dist(debris, DROP) <= .085:
+            moved = self.tracked_object and math.dist(self.origin + debris, self.report['position']) > .12
+            if not self.h1_confirmed or moved or opening < .06 or math.dist(debris, self.drop) <= .085:
                 raise RuntimeError('Franka pick preconditions failed')
             self.pick = debris.copy()
             self._request('remove_obstruction', {'gripper_opening_m': opening, 'gripper_available': True,
                           'incident_id': self.incident_id, 'confirmed_collider': self.collider,
-                          'drop_zone_available': True, 'target_m': self.pick.tolist(), 'drop_zone_m': DROP},
+                          'drop_zone_available': True, 'target_m': self.pick.tolist(), 'drop_zone_m': self.drop},
                           now, tick, 'pick_and_place')
         elif self.phase == 'relocating':
+            opening = float(sum(self.arm.gripper.get_joint_positions()))
+            if (not self.grasp_verified and debris[2]-self.pick[2]>=.12
+                    and .015 <= opening <= .068 and math.dist(tool,debris)<.16):
+                self.grasp_verified = True
+                self.log.write(event='patrol_grasp_verified', sim_time=now, incident_id=self.incident_id,
+                               collider=self.collider, gripper_opening_m=opening, lift_m=float(debris[2]-self.pick[2]))
             clear = (self.controller.is_done() and tool[1] > LANE_Y + .29 and tool[2] > .19
-                     and sum(self.arm.gripper.get_joint_positions()) >= .06)
-            if clear and placement_verified(debris, np.linalg.norm(self.body.get_linear_velocity()), self.highest_z, self.pick[2]):
+                     and opening >= .06)
+            if clear and (self.grasp_verified or not self.tracked_object) and placement_verified(
+                    debris,np.linalg.norm(self.body.get_linear_velocity()),self.highest_z,self.pick[2],self.drop):
                 if self.settled_since is None:
                     self.settled_since = now
                 if now - self.settled_since >= .5:
                     self._request('report_release', {'initial_m': self.pick.tolist(), 'released_m': debris.tolist(),
                                   'lift_m': float(self.highest_z - self.pick[2]), 'settled_s': now-self.settled_since,
+                                  'grasp_verified': self.grasp_verified,
                                   'reached_drop_zone': True, 'gripper_out_of_lane': True}, now, tick)
             else:
                 self.settled_since = None
@@ -345,7 +420,7 @@ class PatrolMaintenance:
             self.pick_ticks += 1
             if self.pick_ticks % 2 == 0:
                 self.arm.apply_action(self.controller.forward(
-                    picking_position=self.origin + self.pick, placing_position=self.origin + DROP,
+                    picking_position=self.origin + self.pick, placing_position=self.origin + self.drop,
                     end_effector_offset=np.array([0., 0., .016]), current_joint_positions=self.arm.get_joint_positions(),
                 ))
 
@@ -373,7 +448,7 @@ class PatrolMaintenance:
             waiting = self.future is not None and self.agents.actions[self.action][0] == actor
             task = {'task_id': 'C1', 'incident_id': self.incident_id, 'mission': self.incident_id+' 通道复核与清障',
                     'instruction': '步行到等待线、扫描并复核通行。' if actor == 'H1' else '按 H1 障碍报告执行抓取与搬离。',
-                    'waypoint': self.origin.tolist()}
+                    'waypoint': self.snapshot()['deployment_anchors'][actor]}
             decision = {'explanation': event['message'], 'sim_time': event['tick']/30,
                         'model_receipt': event['receipt']} if event else None
             action = {'skill': event['action'] if event else 'deployment',
@@ -385,11 +460,13 @@ class PatrolMaintenance:
             public['frame']['actions'][actor] = action
 
     def snapshot(self):
-        anchors = ({'H1': (self.origin + [*START[:2], .035]).tolist(),
-                    'M1': (self.origin + [0., 0., .035]).tolist()} if self.origin is not None else {})
+        anchors = ({'H1': (self.origin + [*self.entry[:2], .035]).tolist(),
+                    'M1': self.origin.tolist()} if self.dispatched_at is not None else {})
         return dict(phase=self.phase, report=self.report, dispatched_at=self.dispatched_at, deployed_at=self.deployed_at,
                     worksite=self.origin.tolist() if self.origin is not None else None,
-                    deployment_anchors=anchors,
+                    deployment_anchors=anchors, dynamic_site=self.site is not None,
+                    drop_world=(self.origin+self.drop).tolist() if anchors else None,
+                    h1_confirmed=self.h1_confirmed, grasp_verified=self.grasp_verified,
                     lift_m=max(0., self.highest_z - float(self.pick[2])) if self.pick is not None else 0.,
                     active_actors=list(ACTORS) if self.ready else [], error=self.error)
 

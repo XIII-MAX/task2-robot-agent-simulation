@@ -32,8 +32,8 @@ POLICY = {
 }
 
 
-def placement_verified(position, speed, highest_z, initial_z=PICKUP[2]):
-    return (math.dist(position, DROP) <= 0.085 and abs(position[2] - DROP[2]) <= 0.025
+def placement_verified(position, speed, highest_z, initial_z=PICKUP[2], drop=DROP):
+    return (math.dist(position, drop) <= 0.085 and abs(position[2] - drop[2]) <= 0.025
             and speed < 0.04 and highest_z - initial_z >= 0.12)
 
 
@@ -61,14 +61,22 @@ class MaintenanceAgents:
                  for event in sent if actor in event['recipients']]
         inbox.sort(key=lambda event: event['tick'])
         if self.mode == 'live':
-            decision = self.clients[actor].decide(
-                'maintenance',
+            instruction = (
                 f'你是机器人 {actor}。当前职责：{duty} {self.policies[action]} 只使用传入观测和收到的消息。'
                 f'如果可以执行，返回 {{"action":"{action}","message":"简短中文说明"}}。'
                 '如果收到的证据不足，返回 {"action":"wait","message":"原因"}。'
-                '不要编造数值，也不要调用其他机器人的控制器。',
-                {'observation': observation, 'received': inbox}, tick=tick,
+                '不要编造数值，也不要调用其他机器人的控制器。'
             )
+            for attempt in range(3):
+                try:
+                    decision = self.clients[actor].decide('maintenance',instruction,
+                        {'observation':observation,'received':inbox},tick=tick)
+                    break
+                except ValueError as error:
+                    if str(error) not in ('invalid model JSON','model decision must be an object') or attempt==2:
+                        raise
+                    self.log.write(event='maintenance_model_format_retry',agent_id=actor,action=action,
+                                   tick=tick,attempt=attempt+1)
             receipt = self.clients[actor].last_receipt
             if not receipt or not receipt['response_id']:
                 raise ValueError(f'{actor} model receipt missing')

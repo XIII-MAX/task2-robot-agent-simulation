@@ -161,20 +161,24 @@ function renderMaintenance(maintenance) {
  $('maintenanceStatus').hidden = !available;
  if (!available) return;
  const vision=state.frame?.cooperation_mission?.vision;
- const phases = {standby:'H1 / Franka 待调度',dispatching:'已发增援请求 · 正定位入场点和固定工位',deploying:'H1 在入口部署 · Franka 固定工位就绪',
-  starting:'增援已加入当前场景',approach:'H1 步行复核障碍',pick_pending:'H1 已报告堵塞',
+ const phases = {standby:'H1 / Franka 待调度',dispatching:'已发增援请求 · 已核定 H1 入口和 Franka 工位',deploying:'H1 在入口部署 · Franka 抓取工位就绪',
+  starting:'增援已加入当前场景',approach:'H1 正在到场复检 · Franka 待命',pick_pending:'H1 已复检确认异常 · 等待 Franka 抓取',
   relocating:'Franka 正在夹取并移出障碍',verify:'H1 复扫通道',traversing:'H1 步行验收通道',
   released:'H1 已放行 · 地面车继续围控',failed:'增援处置未完成'};
  const visualPhases={patrolling:'空地巡检进行中 · H1 与 Franka 待命',approaching:'巡检车前往通道观察位',inspecting:'DeepSeek 正在判定通道是否占道',
-  verifying:'实物已搬离 · 正在复拍验证',verified:'视觉复验通过 · 地面车放行',
+  verifying:'H1 已确认通行 · G4 正在复拍',verified:'异常已解除 · 地面车恢复通行',
   clear_lane:'两帧确认通道畅通',failed:'视觉判定未通过'};
  $('maintenancePhase').textContent = vision&&vision.phase!=='responding'
   ? visualPhases[vision.phase] : phases[maintenance?.phase || 'standby'];
  const observer = maintenance?.report?.observer;
+ const anchors = maintenance?.deployment_anchors;
+ const coordinates = maintenance?.dynamic_site && anchors?.H1 && anchors?.M1
+   ? ' · H1 入口 '+position(anchors.H1)+' · Franka 工位 '+position(anchors.M1) : '';
  $('maintenanceEvidence').textContent = maintenance?.error || vision?.error || (observer
   ? observer+' 发现 '+maintenance.report.id+' · '+(maintenance.active_actors.length ? '12 台在线' : '正在增援')+
-    (maintenance.lift_m>.02 ? ' · 障碍抬升 '+maintenance.lift_m.toFixed(2)+' m' : '')
-  : vision?.phase==='patrolling' ? '五组完成双向确认后交接给 G4'
+    (maintenance.grasp_verified ? ' · 抓取已验证' : '')+
+    (maintenance.lift_m>.02 ? ' · 障碍抬升 '+maintenance.lift_m.toFixed(2)+' m' : '')+coordinates
+  : vision?.phase==='patrolling' ? '本组完成空地交接后开始相机巡检'
     : vision ? vision.scout+' · 原生相机取证 · '+vision.observations+' 帧' : '5 架无人机与 5 台地面车出发，发现异常后增援');
 }
 function renderIncident(){

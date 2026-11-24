@@ -217,10 +217,11 @@ class LaneVision:
             return None
         path, points = eligible[0]
         bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_,UsdGeom.Tokens.render])
-        size = np.asarray(bounds.ComputeWorldBound(self.adapter.stage.GetPrimAtPath(path)).ComputeAlignedRange().GetSize())
+        aligned = bounds.ComputeWorldBound(self.adapter.stage.GetPrimAtPath(path)).ComputeAlignedRange()
+        size = np.asarray(aligned.GetSize())
         if size.shape!=(3,) or not np.isfinite(size).all() or not .025<=float(size.max())<=.075:
             return None
-        return dict(collider=path, position=np.median(points,axis=0).tolist(), range_hits=len(points))
+        return dict(collider=path, position=np.asarray(aligned.GetMidpoint()).tolist(), range_hits=len(points))
 
     def _project_box(self, sample, low, high):
         eye = np.asarray(sample['eye'])
@@ -304,6 +305,11 @@ class LaneVision:
             self.phase = 'inspecting'
         if self.phase == 'responding':
             if not self.maintenance.complete:
+                return
+            if not self.maintenance.grasp_verified:
+                self.phase = 'failed'
+                self.error = 'missing physical grasp evidence for the reported object'
+                self.log.write(event='lane_vision_failed', observer=self.scout, reason=self.error)
                 return
             self.phase = 'verifying'
             self.attempts = self.clear_frames = 0
