@@ -9,7 +9,10 @@ let recordedMarkers = [], observedMarkers = new Map(), recentDecisions = new Map
 let timelineSelection = null;
 let layerScene = '';
 const layerIds = ['coverageLayer','trailsLayer','gridLayer','pairsLayer','linksToggle'];
-const layerDefaults = [true,false,false,true,true];
+const layerDefaults = [true,true,true,true,false];
+let sceneMode = 'scene', assignmentMode = false, insetRun = '';
+let overviewBase = null;
+let sectorGrid = null;
 let graphPoints = {};
 let graphRosterKey = '';
 
@@ -32,21 +35,17 @@ function openArchive() {
 }
 
 function updateArchiveButton() {
-  const replaying = archiveView || replayAt !== null || state.replay;
-  const button = $('archive');
-  button.disabled = !replaying && !state.accepted_recording;
-  button.textContent = replaying ? '返回实时控制台' : '查看已验收实录';
-  button.classList.toggle('primary', replaying);
+  const button=$('archive');
+  button.disabled=!state.accepted_recording&&!archiveView;
+  button.textContent=archiveView?'退出验收实录':'查看已验收实录';
 }
 
 function focusDossier(tab) {
-  const evidence = tab === 'trace';
-  $('dossierTrace').setAttribute('aria-pressed', String(evidence));
-  $('dossierSense').setAttribute('aria-pressed', String(!evidence));
-  $('dossierEvidence').hidden = !evidence;
-  $('dossierSensors').hidden = evidence;
+  const open=tab==='trace';
+  $('dossierTrace').setAttribute('aria-expanded',String(open));
+  $('dossierTrace').textContent=open?'收起':'展开';
+  $('dossierEvidence').hidden=!open;
   renderDossier();
-  if (!evidence) requestSensor();
 }
 
 function renderDossier() {
@@ -129,10 +128,11 @@ window.atlasDrawLinks = (context, project, agents, [x,y,w,h]) => {
   const links = atlasLayerEnabled('linksToggle') ? visibleMessages(5).slice(-7) : [];
   const time = state.frame.sim_time;
   const target = state.frame.cooperation_mission?.target?.position;
+  const base = window.atlasSceneBase?.();
   const point = actor => {
     const p = agents?.[actor]?.position;
     if (!p) return null;
-    return project(target && actor.startsWith('U') ? [p[0], p[1], target[2]] : p);
+    return project((base||target) && actor.startsWith('U') ? [p[0],p[1],base?.camera.target[2]??target[2]] : p);
   };
   context.save();
   context.beginPath();context.rect(x,y,w,h);context.clip();
@@ -317,12 +317,20 @@ function renderTimeline() {
   const key = JSON.stringify([max,selected,state.phase,markers]);
   if (key===lastTimelineKey) return;
   lastTimelineKey = key;
+  $('axisTicks').replaceChildren(...Array.from({length:5},(_,index)=>{
+    const tick=document.createElement('span');tick.style.left=index*25+'%';
+    tick.textContent=formatTime(max*index/4);return tick;
+  }));
   $('timeTracks').replaceChildren(...markers.map(marker=>{
     const button = document.createElement('button');
     button.type='button';button.className='event-marker';button.dataset.lane=marker.lane;
     button.textContent=marker.lane==='alert'?'◎':marker.lane==='fault'?'✕':'•';
     button.style.left=Math.min(99.6,100*marker.time/max)+'%';
     button.title=marker.time.toFixed(1)+' s · '+marker.label+(marker.actor?' · '+marker.actor:'');
+    if(marker.label==='任务开始'||marker.lane==='alert'||marker.lane==='fault'||marker.label==='复验放行'){
+      button.dataset.label=marker.label;
+      button.toggleAttribute('data-tail',marker.time>max*.83);
+    }
     button.setAttribute('aria-label',button.title);
     if(marker.actor&&marker.actor===selected)button.setAttribute('aria-current','true');
     button.disabled=!state.frame||['running','starting','stopping'].includes(state.phase);
@@ -369,7 +377,6 @@ window.atlasLayerEnabled=atlasLayerEnabled;
 for(const id of layerIds) $(id).onclick=()=>{
   $(id).setAttribute('aria-pressed',String(!atlasLayerEnabled(id)));
   try { localStorage.setItem('atlas-layers:'+layerScene,JSON.stringify(layerIds.map(atlasLayerEnabled))); } catch {}
-  if(['coverageLayer','trailsLayer','gridLayer'].includes(id)&&atlasLayerEnabled(id)&&!mapView) $('mapView').click();
   draw();
 };
 
@@ -400,10 +407,14 @@ function renderPairStrip(frame) {
     const button=document.createElement('button');button.type='button';
     const label=pair.id+' '+pair.air+' + '+pair.ground;
     const steps=[!!pair.air_report,!!pair.ground_arrival,!!pair.ground_report];
-    button.append(label);
+    const group=document.createElement('strong');group.textContent=pair.id;
+    button.append(group,pair.air+' + '+pair.ground);
     button.setAttribute('aria-label',label+'，'+steps.filter(Boolean).length+' / 3 步完成');
     button.setAttribute('aria-pressed',String([pair.air,pair.ground].includes(selected)));
     steps.forEach(done=>{const step=document.createElement('i');step.toggleAttribute('data-done',done);step.setAttribute('aria-hidden','true');button.append(step);});
+    const stage=document.createElement('span');stage.className='pair-state';
+    stage.textContent=steps[2]?'已确认':steps[1]?'待确认':steps[0]?'赴点中':'待回报';
+    stage.toggleAttribute('data-pending',steps[0]&&!steps[2]);button.append(stage);
     button.onclick=()=>chooseActor(pair.ground_report||pair.air_report?pair.ground:pair.air);
     return button;
   }));
@@ -417,14 +428,21 @@ function drawOpsStatus(frame) {
   const done=stats?.visited_count ?? state.patrol?.visited;
   const total=stats?.total ?? state.patrol?.total;
   $('opsCoverage').textContent=total&&Number.isFinite(done)?Math.round(done/total*100)+'% · '+done+'/'+total:'—';
-  $('opsFleet').textContent=String(agents.length);
+  $('opsCoverageProgress').max=total||1;
+  $('opsCoverageProgress').value=Number.isFinite(done)?done:0;
+  $('opsFleet').textContent=agents.length+' / '+(Math.max(agents.length,state.scene?.cooperation?.exploration?.patrol_pairs?.length*2||0));
   $('opsAttention').textContent=needsAttention?'▲ '+needsAttention:'0';
   $('opsAttention').toggleAttribute('data-active',needsAttention>0);
   $('opsTargets').textContent=target?'◎ 1':'0';
   $('opsTargets').toggleAttribute('data-active',!!target);
-  $('opsTime').textContent=frame?frame.sim_time.toFixed(1)+' s':'—';
-  const note=$('maintenanceStatus').hidden?'':$('maintenancePhase').textContent;
-  $('opsTaskPhase').textContent=note||(!$('cooperationMission').hidden&&$('cooperationPhase').textContent)||phases[state.phase]||'等待场景';
+  $('opsTime').textContent=frame?formatTime(frame.sim_time):'—';
+  $('timelineClock').textContent=formatTime(frame?.sim_time||0);
+  const patrol=frame?.cooperation_mission?.paired_patrol;
+  const configured=state.scene?.cooperation?.exploration?.patrol_pairs?.length||0;
+  $('opsTaskPhase').textContent=configured?'空地联合巡检':(!$('cooperationMission').hidden&&$('cooperationPhase').textContent)||phases[state.phase]||'等待场景';
+  $('pairSummary').textContent=configured?'每组三步：回报 → 到点 → 确认 · '+(patrol?.confirmed||0)+' / '+configured+' 组完成':'';
+  $('opsReserve').textContent=!$('maintenanceStatus').hidden&&$('maintenancePhase').textContent || '待命 H1 人形 · Franka 机械臂';
+  $('opsReserve').hidden=!state.scene?.vision_maintenance && $('maintenanceStatus').hidden;
   renderPairStrip(frame);
   const alert=$('fleetAlert');
   alert.hidden=!target;
@@ -439,7 +457,7 @@ function drawOpsStatus(frame) {
     }
   }
   const count=state.communications?.length||0;
-  $('opsCommsCount').textContent=count?String(count):'暂无消息';
+  $('opsCommsCount').textContent=count?'最近 '+count+' 条 · 最大扇出 4':'暂无消息';
   $('agentComms').toggleAttribute('data-empty',!count);
 }
 
@@ -447,20 +465,35 @@ function renderActorMetrics(frame) {
   const actor=state.actors?.[selected];
   const physical=frame?.agents?.[selected];
   const pair=state.scene?.cooperation?.exploration?.patrol_pairs?.find(item=>item.air===selected||item.ground===selected);
-  const rows = [
-    ['分区',actor?.cooperation?.search?.goal||actor?.task?.task_id||'—'],
-    ['编组',pair?pair.id+' · '+(pair.air===selected?pair.ground:pair.air):'—'],
-    ['速度',physical?.velocity?Math.hypot(...physical.velocity).toFixed(2)+' m/s':'—'],
-    ['最近决策',actor?.decision?.sim_time!=null?actor.decision.sim_time.toFixed(1)+' s':'—'],
-  ];
-  const metrics=$('actorMetrics'), key=JSON.stringify(rows);
-  if(metrics.dataset.key!==key){
-    metrics.dataset.key=key;
-    metrics.replaceChildren(...rows.map(([label,value])=>{
+  const device=deviceTelemetry(selected);
+  const messages=state.communications||[];
+  const related=messages.filter(m=>m.source===selected||(m.recipients||[m.destination]).includes(selected));
+  const neighbors=Array.from(new Set(related.flatMap(m=>[m.source,...(m.recipients||[m.destination])]).filter(id=>id&&id!==selected)));
+  const renderList=(id,rows)=>{
+    const root=$(id),key=JSON.stringify(rows);
+    if(root.dataset.key===key)return;
+    root.dataset.key=key;
+    root.replaceChildren(...rows.map(([label,value])=>{
       const cell=document.createElement('div'),head=document.createElement('dt'),body=document.createElement('dd');
-      head.textContent=label;body.textContent=value;cell.append(head,body);return cell;
+      head.textContent=label;body.textContent=value;body.title=value;cell.append(head,body);return cell;
     }));
-  }
+  };
+  renderList('actorDetails',[
+    ['角色',roleNames[actor?.cooperation?.role]||actor?.task?.mission||'—'],
+    ['配对',pair?(pair.air===selected?pair.ground:pair.air)+'（'+pair.id+'）':'—'],
+    ['分区',actor?.cooperation?.search?.goal||actor?.task?.task_id||'—'],
+  ]);
+  renderList('actorMetrics',[
+    ['电量',device.battery],['新鲜度',device.age],
+    ['通信邻居',neighbors.length?String(neighbors.length):'—'],
+    ['仿真高度',physical?.position?.[2]!=null?physical.position[2].toFixed(1):'—'],
+  ]);
+  $('agentShape').textContent=selected?.startsWith('U')?'◆':selected?'■':'';
+  $('actorStatus').dataset.health=actorHealth(actor);
+  $('opsNeighborHint').textContent=neighbors.length?neighbors.slice(0,4).join('、'):'暂无相关通信';
+  const error=actor?.error||missionFailure()?.maintenance?.error;
+  $('opsLogHint').textContent=error?'需关注':'暂无异常';
+  $('opsAgentLog').textContent=error?String(error):'当前设备无异常回执';
   for(const [id,entry] of Object.entries(state.actors||{})){
     if(state.replay||!entry.decision?.explanation)continue;
     const latest=recentDecisions.get(id)||[];
@@ -563,7 +596,14 @@ window.atlasRefresh = () => {
   if (document.body.dataset.phase !== state.phase) document.body.dataset.phase = state.phase;
   updateArchiveButton();
   $('atlasMode').textContent = state.replay || archiveView ? 'SIM / 实录回放' : state.phase==='running' ? 'SIM / 在线任务' : state.phase==='completed' ? 'SIM / 已完成' : 'SIM / 待命';
-  $('playRate').hidden = replayAt === null;
+  document.body.toggleAttribute('data-replaying',replayAt!==null);
+  $('play').toggleAttribute('data-playing',playing);
+  $('play').setAttribute('aria-label',playing?'暂停':'播放');
+  $('sensorStamp').title=$('sensorStamp').textContent;
+  $('playRate').hidden = false;
+  $('runPause').disabled = replayAt===null;
+  $('runPause').textContent=replayAt===null?'暂停任务':playing?'暂停回放':'继续回放';
+  $('runPause').title=replayAt===null?'当前仿真接口未提供任务暂停':'切换实录播放状态';
   $('live').textContent = archiveView ? '返回控制台' : '返回最新';
   syncLayers();
   const frame = state.frame;
@@ -575,11 +615,17 @@ window.atlasRefresh = () => {
   const search = frame?.search_mission;
   const phase = frame?.cooperation_mission?.phase;
   $('stagePulse').hidden = !frame;
-  $('pulsePhase').textContent = atlasLabels[phase] || phases[state.phase] || '场景态势';
-  $('pulseCoverage').textContent = search?.total ? `${search.visited_count} / ${search.total}` : '';
-  $('pulseFleet').textContent = search?.total ? `分区已访问 · ${Object.keys(state.actors).length} 台` : `${Object.keys(state.actors).length} 台 · 实际仿真`;
-  const direction = !exploring && !mapView;
+  $('pulsePhase').textContent = search?.total?'分区搜索':atlasLabels[phase]||phases[state.phase]||'场景态势';
+  $('pulseCoverage').textContent = search?.total ? search.visited_count+' / '+search.total : '';
+  $('pulsePercent').textContent = search?.total ? Math.round(search.visited_count/search.total*100)+'%' : '';
+  $('pulseProgress').hidden=!search?.total;
+  $('pulseProgress').max=search?.total||1;$('pulseProgress').value=search?.visited_count||0;
+  $('pulseFleet').textContent = search?.total ? '亮区为已搜索分区，暗区为待搜索分区' : Object.keys(state.actors).length+' 台在场';
+  const direction = sceneMode==='director' && !exploring && !mapView;
   $('director').setAttribute('aria-pressed', String(direction));
+  $('sceneMode').setAttribute('aria-pressed',String(sceneMode==='scene'&&$('network').hidden));
+  loadMapInset(frame);
+  updateAssignments();
   const caption = $('directorCaption');
   caption.hidden = !direction || !frame || !atlasLabels[phase];
   const focus = frame?.camera?.director_focus;
@@ -591,22 +637,25 @@ window.atlasRefresh = () => {
 };
 
 $('archive').onclick = () => {
-  if (archiveView || replayAt !== null || state?.replay) $('live').click();
+  if (archiveView) $('live').click();
   else openArchive();
 };
 $('fleetSearch').oninput = renderActors;
 $('dossierSense').onclick = () => focusDossier('sense');
-$('dossierTrace').onclick = () => focusDossier('trace');
+$('dossierTrace').onclick = () => focusDossier($('dossierEvidence').hidden?'trace':'sense');
 $('taskTab').onclick = () => focusDossier('trace');
 $('sensorTab').onclick = () => focusDossier('sense');
 $('cameraWall').ontoggle = renderCameraWall;
 $('taskBoard').ontoggle = renderTaskBoard;
-$('graphToggle').onclick = () => {
-  const panel = $('network');panel.hidden = !panel.hidden;
-  $('graphToggle').setAttribute('aria-pressed',String(!panel.hidden));
-  document.querySelector('.stage-content').classList.toggle('split',!panel.hidden);
+function setGraph(open) {
+  $('network').hidden=!open;
+  $('graphToggle').setAttribute('aria-pressed',String(open));
+  $('sceneMode').setAttribute('aria-pressed',String(!open&&sceneMode==='scene'));
+  document.querySelector('.stage-content').classList.toggle('split',open);
   requestAnimationFrame(()=>{drawGraph();draw();});
-};
+}
+$('graphToggle').onclick=()=>setGraph($('network').hidden);
+$('openAgentGraph').onclick=()=>setGraph(true);
 $('frameFit').onclick = () => {
   const viewport = $('viewport');
   const fullFrame = viewport.dataset.fit !== 'contain';
@@ -619,12 +668,18 @@ $('graphCanvas').onclick = event => {
   const hit = Object.entries(graphPoints).find(([,p])=>Math.hypot(p[0]-event.clientX+r.x,p[1]-event.clientY+r.y)<18);
   if (hit) chooseActor(hit[0]);
 };
-$('director').onclick = () => {
+function showRecordedScene(mode) {
+  sceneMode=mode;
+  if(!$('network').hidden)setGraph(false);
   exploring=false;inspection=null;mapView=false;followedActor=null;
   $('overlay').hidden=false;$('worldMap').hidden=true;$('mapView').setAttribute('aria-pressed','false');
-  const overview=$('overview');setImage('overview',state?.images?.overview);if(overview.getAttribute('src'))overview.hidden=false;
+  const overview=$('overview');setImage('overview',window.atlasSceneBase?.()?.image||state?.images?.overview);if(overview.getAttribute('src'))overview.hidden=false;
   refresh();window.atlasRefresh();draw();
-};
+}
+$('director').onclick=()=>showRecordedScene('director');
+$('sceneMode').onclick=()=>showRecordedScene('scene');
+$('runPause').onclick=()=>{$('play').click();window.atlasRefresh();};
+$('opsReserve').onclick=()=>{$('missionDetails').open=true;};
 $('presentation').onclick = () => {
   const enabled = document.body.classList.toggle('presentation-mode');
   $('presentation').textContent = enabled ? '退出投屏' : '投屏';
@@ -726,6 +781,143 @@ $('confirmStop').onclick=async()=>{
 };
 $('opsMore').addEventListener('click',event=>{if(event.target.closest('button,a'))$('opsMore').open=false;});
 $('sceneSelect').addEventListener('change',()=>{syncLayers();draw();});
+
+function formatTime(seconds) {
+  const time=Math.max(0,Math.floor(seconds||0));
+  return String(Math.floor(time/60)).padStart(2,'0')+':'+String(time%60).padStart(2,'0');
+}
+
+function updateAssignments() {
+  if(!assignmentMode||!state)return;
+  const root=$('fleetAssignments');
+  const tasks=Object.entries(state.actors||{}).map(([id,actor])=>[id,actor.task?.instruction||actor.task?.mission||'等待分配']);
+  const key=JSON.stringify([tasks,selected]);
+  if(root.dataset.key===key)return;
+  root.dataset.key=key;
+  root.replaceChildren(...tasks.map(([id,text])=>{
+    const item=document.createElement('button');item.type='button';
+    item.textContent=id+' · '+text;item.setAttribute('aria-pressed',String(id===selected));
+    item.onclick=()=>chooseActor(id);return item;
+  }));
+}
+window.atlasFleetUpdated=(ids,filter)=>{
+  for(const button of $('fleetFilters').querySelectorAll('button')){
+    const kind=button.dataset.filter;
+    const count=kind==='all'?ids.length:ids.filter(id=>id.startsWith(kind)).length;
+    button.textContent=({all:'全部',U:'空中',G:'地面'})[kind]+' '+count;
+    button.setAttribute('aria-pressed',String(kind===filter));
+  }
+};
+function showAssignments(open){
+  assignmentMode=open;
+  $('assignmentTab').setAttribute('aria-pressed',String(open));
+  $('fleetTab').setAttribute('aria-pressed',String(!open));
+  $('robotList').hidden=open;$('fleetColumns').hidden=open;$('fleetAssignments').hidden=!open;
+  updateAssignments();
+}
+$('fleetTab').onclick=()=>showAssignments(false);
+$('assignmentTab').onclick=()=>showAssignments(true);
+$('fleetPriority').onclick=()=>{
+  const button=$('fleetPriority');
+  button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));renderActors();
+};
+$('fleetFilters').onclick=event=>{
+  const button=event.target.closest('button');
+  if(!button)return;
+  $('fleetFilter').value=button.dataset.filter;$('fleetSearch').value='';showAssignments(false);renderActors();
+};
+
+$('mapRuler').replaceChildren(...Array.from('ABCDEFGHIJKLMNOPQRS',letter=>{
+  const cell=document.createElement('span');cell.textContent=letter;return cell;
+}));
+window.atlasSceneBase=()=>sceneMode==='scene'&&!mapView&&!exploring&&overviewBase?.run===state?.run_id ? overviewBase : null;
+function loadMapInset(frame){
+  if(!state.run_id||insetRun===state.run_id||!frame)return;
+  const run=state.run_id;insetRun=run;overviewBase=null;
+  setImage('mapInsetImage',null);
+  const query=new URLSearchParams({at:'0'});
+  if(archiveView)query.set('recorded','1');
+  fetch('/api/state?'+query).then(r=>r.ok?r.json():null).then(first=>{
+    if(first?.run_id!==state.run_id||!first.images?.overview)return;
+    setImage('mapInsetImage',first.images.overview);
+    const camera=first.frame?.camera;
+    if(!state.scene?.cooperation?.exploration?.mission_bounds||!camera?.eye||!camera.target||
+         camera.eye[2]-camera.target[2]<130)return;
+    overviewBase={run,image:first.images.overview,camera};
+    if(window.atlasSceneBase())setImage('overview',overviewBase.image);
+  }).catch(()=>{});
+}
+
+function surveyGrid() {
+  const exploration=state.scene?.cooperation?.exploration;
+  if(!exploration)return null;
+  const sectors=(exploration.sectors||[]).filter(s=>s.kind==='aerial'&&s.id.startsWith('U-C'));
+  const key=state.run_id+':'+sectors.length;
+  if(sectorGrid?.key===key)return sectorGrid;
+  const xs=[...new Set(sectors.map(s=>s.position[0]))].sort((a,b)=>a-b);
+  const spacing=Math.min(...xs.slice(1).map((x,i)=>x-xs[i]).filter(x=>x>1));
+  sectorGrid={key,sectors,spacing,bounds:exploration.mission_bounds};
+  return sectorGrid;
+}
+
+window.atlasDrawSceneLayers=(context,project,[x,y,w,h],cameraMeta)=>{
+  const grid=surveyGrid();
+  const eye=cameraMeta?.eye,target=cameraMeta?.target;
+  if(!grid?.bounds||!eye||!target||!Number.isFinite(grid.spacing)||
+      eye[2]-target[2]<130||cameraMeta.director_pair||cameraMeta.director_focus==='maintenance'){
+    $('mapScale').hidden=true;return;
+  }
+  const z=target[2],search=state.frame?.search_mission;
+  const [x0,x1,y0,y1]=grid.bounds;
+  const corners=(a,b,c,d)=>[[a,c,z],[b,c,z],[b,d,z],[a,d,z]].map(project);
+  const polygon=(path)=>{
+    if(path.some(p=>!p))return false;
+    context.beginPath();context.moveTo(...path[0]);for(const point of path.slice(1))context.lineTo(...point);
+    context.closePath();return true;
+  };
+  context.save();context.beginPath();context.rect(x,y,w,h);context.clip();
+  if(atlasLayerEnabled('coverageLayer')){
+    const half=grid.spacing/2;
+    for(const sector of grid.sectors){
+      const [sx,sy]=sector.position;
+      if(!polygon(corners(sx-half,sx+half,sy-half,sy+half)))continue;
+      if(!search?.visited?.[sector.id]){
+        context.fillStyle='rgb(10 13 16 / .68)';context.fill();
+      }else{
+        context.strokeStyle='#f1f3f4';context.lineWidth=1.5;context.stroke();
+      }
+    }
+  }
+  if(atlasLayerEnabled('gridLayer')){
+    context.strokeStyle='rgb(230 235 240 / .16)';context.lineWidth=1;
+    const line=(a,b)=>{const p=project(a),q=project(b);if(!p||!q)return;context.beginPath();context.moveTo(...p);context.lineTo(...q);context.stroke();};
+    for(let i=x0;i<=x1;i+=grid.spacing)line([i,y0,z],[i,y1,z]);
+    for(let j=y0;j<=y1;j+=grid.spacing)line([x0,j,z],[x1,j,z]);
+  }
+  if(atlasLayerEnabled('trailsLayer')){
+    for(const [id,trail] of Object.entries(search?.trails||{})){
+      const path=trail.map(([tx,ty])=>project([tx,ty,z])).filter(Boolean);
+      if(path.length<2)continue;
+      context.strokeStyle=id===selected?'#f1f2f3':'rgb(242 243 243 / .48)';
+      context.lineWidth=id===selected?2:1;context.setLineDash([2,3]);
+      context.beginPath();context.moveTo(...path[0]);for(const point of path.slice(1))context.lineTo(...point);context.stroke();
+    }
+    context.setLineDash([]);
+  }
+  context.restore();
+  const a=project(target), scale=$('mapScale');
+  scale.hidden=true;
+  for(const units of [50,25,10]){
+    const b=project([target[0]+units,target[1],z]);
+    if(!a||!b)break;
+    const width=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(width<12||width>76)continue;
+    scale.hidden=false;
+    scale.querySelector('span').style.width=width.toFixed(1)+'px';
+    scale.querySelector('output').textContent=units+' 仿真单位';
+    break;
+  }
+};
 
 // A fast first state request can resolve before this deferred script loads.
 window.atlasRefresh();

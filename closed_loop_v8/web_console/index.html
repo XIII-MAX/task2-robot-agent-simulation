@@ -1,29 +1,30 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · 机器人 Agent 控制台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/console.css?v=20261123visual-lane"><script src="/console.js?v=20261124plan" defer></script><link rel="stylesheet" href="/atlas.css?v=20261124plan"><script src="/atlas.js?v=20261124plan" defer></script></head>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · 机器人 Agent 控制台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/console.css?v=20261123visual-lane"><script src="/console.js?v=20261124comp" defer></script><link rel="stylesheet" href="/atlas.css?v=20261124comp"><script src="/atlas.js?v=20261124comp" defer></script></head>
 <body>
 <header class="page-header">
  <div class="topline">
   <a class="brand" href="#overviewSection"><h1>ATLAS</h1></a>
-  <label class="scene-picker">场景<select id="sceneSelect" aria-label="选择场景"></select></label>
+  <label class="scene-picker"><select id="sceneSelect" aria-label="选择场景"></select></label>
+  <span id="simBadge" class="sim-badge" title="仿真控制台">SIM</span>
   <div class="global-metrics" aria-label="全局态势">
-   <div><small>分区覆盖</small><strong id="opsCoverage">—</strong></div>
-   <div><small>场景内设备</small><strong id="opsFleet">—</strong></div>
-   <div><small>需要关注</small><strong id="opsAttention">—</strong></div>
-   <div><small>待处置目标</small><strong id="opsTargets">—</strong></div>
+   <div class="global-coverage"><small>分区搜索覆盖</small><strong id="opsCoverage">—</strong><progress id="opsCoverageProgress" max="1" value="0" aria-label="分区覆盖"></progress></div>
+   <div><small>在线设备</small><strong id="opsFleet">—</strong></div>
+   <div><small>等待 / 降级</small><strong id="opsAttention">—</strong></div>
+   <div><small>待确认目标</small><strong id="opsTargets">—</strong></div>
    <div><small>任务用时</small><strong id="opsTime">—</strong></div>
   </div>
   <div class="session"><span id="atlasMode" class="mode-chip">SIM</span><span id="phase">连接中</span><span id="clock">0.0 s</span><small id="service">模型服务待连接</small></div>
   <div class="header-actions">
-   <button id="commandButton" type="button" aria-label="搜索设备、分区或指令">命令 <kbd>Ctrl K</kbd></button>
+   <button id="commandButton" type="button" aria-label="搜索设备、分区或指令">搜索设备、分区或指令 <kbd>Ctrl K</kbd></button>
    <details id="opsMore" class="ops-more">
     <summary>更多</summary>
     <div class="ops-menu">
-     <button id="archive" type="button" disabled>实录</button>
+     <button id="start" class="primary" type="submit" form="taskForm" disabled>启动真实 Agent</button>
      <button id="presentation" type="button" aria-pressed="false">投屏</button>
      <a href="#missionControl">任务设置</a>
     </div>
    </details>
-   <button id="start" class="primary" type="submit" form="taskForm" disabled>连接仿真…</button>
+   <button id="runPause" type="button" disabled title="当前仿真未提供暂停">暂停任务</button>
    <button id="stop" class="danger" type="button" disabled>停止任务</button>
   </div>
  </div>
@@ -31,44 +32,103 @@
 <p id="error" class="operation-error" role="alert"></p>
 <main>
  <section class="ops-taskbar" aria-label="任务与编组">
-  <strong id="opsTaskPhase">等待场景</strong><div id="pairStrip" class="pair-strip"></div>
-  <a href="#runTransport">任务阶段 ↓</a>
+  <div class="task-intro"><strong id="opsTaskPhase">等待场景</strong><span id="pairSummary"></span></div><div id="pairStrip" class="pair-strip"></div>
+  <a href="#missionStageDetails" id="opsReserve">H1 / Franka 待命</a>
  </section>
  <section id="overviewSection" class="workspace" aria-label="实时总览">
   <aside class="operator-dock fleet-dock" aria-label="机队">
-   <section class="robot-rail panel" aria-label="机器人状态"><div class="panel-heading"><h2>机队</h2><span id="fleetCount" class="tiny">—</span></div><label class="filter-label">查看<select id="fleetFilter" aria-label="筛选机器人"><option value="all">全部机器人</option><option value="G">地面机器人</option><option value="U">无人机</option><option value="maintenance">现场增援</option></select></label><div id="fleetAlert" class="fleet-alert" hidden></div><label class="fleet-search"><input id="fleetSearch" type="search" placeholder="搜索 Agent 或任务" aria-label="搜索 Agent 或任务"></label><div id="robotList" class="robot-list" role="list" aria-label="竖向机器人状态"><p class="muted">等待场景加载</p></div><div class="fleet-key" hidden><span><i class="dot ground"></i>地面</span><span><i class="dot air"></i>空中</span><a href="#scenePlanning">分组与地图 ↓</a></div></section>
+   <section class="robot-rail panel" aria-label="机器人状态">
+    <div class="panel-heading fleet-heading"><div class="flat-tabs">
+     <button id="fleetTab" type="button" aria-pressed="true">机队</button><button id="assignmentTab" type="button" aria-pressed="false">任务分配</button>
+    </div><span id="fleetCount" class="tiny">—</span></div>
+    <div class="fleet-controls">
+     <div id="fleetFilters" aria-label="机型筛选">
+      <button type="button" data-filter="all" aria-pressed="true">全部</button>
+      <button type="button" data-filter="U" aria-pressed="false">空中</button>
+      <button type="button" data-filter="G" aria-pressed="false">地面</button>
+     </div>
+     <button id="fleetPriority" type="button" aria-pressed="true">异常优先 <span aria-hidden="true">▾</span></button>
+    </div>
+    <select id="fleetFilter" aria-label="筛选机器人" hidden><option value="all">全部机器人</option><option value="G">地面机器人</option><option value="U">无人机</option><option value="maintenance">现场增援</option></select>
+    <input id="fleetSearch" type="search" aria-label="筛选 Agent 或任务" hidden>
+    <div id="fleetAlert" class="fleet-alert" hidden></div>
+    <div id="fleetColumns" class="fleet-columns" aria-hidden="true"><span>编号</span><span>状态</span><span>电量</span><span>新鲜度</span></div>
+    <div id="robotList" class="robot-list" role="list" aria-label="机器人状态"><p class="muted">等待场景加载</p></div>
+    <div id="fleetAssignments" class="robot-list" hidden></div>
+    <p class="fleet-foot">电量与新鲜度取自单机遥测。当前没有上报时显示「—」。</p>
+   </section>
   </aside>
   <section class="view panel" aria-label="场景与机器人"><div class="bar"><h2 id="sceneTitle">场景待加载</h2><span id="viewMode" class="tiny">实际仿真相机</span><span class="right tiny" id="counts"></span></div>
    <div class="camera-tools">
-    <details class="layer-menu" id="layerMenu"><summary>图层</summary><div class="ops-menu">
+    <div class="view-tools layer-tools" aria-label="图层"><span>图层</span>
      <button id="coverageLayer" aria-pressed="true" type="button">覆盖</button>
-     <button id="trailsLayer" aria-pressed="false" type="button">轨迹</button>
-     <button id="gridLayer" aria-pressed="false" type="button">网格</button>
+     <button id="trailsLayer" aria-pressed="true" type="button">轨迹</button>
+     <button id="gridLayer" aria-pressed="true" type="button">网格</button>
      <button id="pairsLayer" aria-pressed="true" type="button">配对链路</button>
-     <button id="linksToggle" aria-pressed="true" type="button">通信链路</button>
-    </div></details>
-    <span class="tools-divider" aria-hidden="true"></span><button id="explore" type="button" aria-pressed="false">自由镜头</button><button id="zoomIn" type="button" aria-label="拉近相机">＋</button><button id="zoomOut" type="button" aria-label="拉远相机">－</button><button id="rotateLeft" type="button">旋转</button><button id="focusRobot" type="button">聚焦所选</button><button id="mapView" type="button" aria-pressed="false">导航图</button><button id="wholeScene" type="button">全场景</button><button id="resetCamera" type="button">重置</button><span class="tools-divider" aria-hidden="true"></span><button id="director" type="button" aria-pressed="true">导演镜头</button><button id="graphToggle" type="button" aria-pressed="false" aria-controls="network">协作分屏</button><button id="frameFit" type="button" aria-pressed="false" aria-label="查看完整相机画幅">完整画幅</button><output id="cameraDistance" class="tiny" hidden></output></div>
-   <div class="stage-content"><div class="viewport" id="viewport" data-fit="cover"><div class="stage-pulse" id="stagePulse" hidden><span id="pulsePhase"></span><strong id="pulseCoverage"></strong><span id="pulseFleet"></span></div><p id="directorCaption" class="director-caption" hidden></p><img id="overview" alt="实际仿真总览" hidden><canvas id="overlay"></canvas><canvas id="missionMiniMap" aria-label="未知搜索区与实际轨迹" hidden></canvas><canvas id="worldMap" aria-label="全场巡检定位图" hidden></canvas><div id="empty" class="empty"><span class="loader" id="loader" hidden></span><b id="emptyTitle">选择场景，下达巡检任务</b><span id="startupText">场景与机器人准备好后，任务会传入真实 Agent。</span><small id="startupTime"></small></div></div><section class="network" id="network" aria-label="实际协作网络" hidden><div class="network-heading"><strong>协作网络</strong><small>◆ 无人机 · ■ 地面 · ▲ 需关注</small></div><canvas id="graphCanvas" aria-label="Agent 消息和协作图"></canvas><div id="graphRoster" class="graph-roster" aria-label="选择协作节点"></div></section></div>
-   <div class="view-foot tiny"><span>滚轮缩放 · 拖动旋转 · 右键 / Shift 平移</span><span id="startupBadge"></span></div></section>
+     <button id="linksToggle" aria-pressed="false" type="button">通信链路</button>
+    </div>
+    <div class="view-tools view-modes" aria-label="场景视图">
+     <button id="sceneMode" type="button" aria-pressed="true">场景</button>
+     <button id="graphToggle" type="button" aria-pressed="false" aria-controls="network">协作分屏</button>
+     <button id="director" type="button" aria-pressed="false">导演镜头</button>
+    </div>
+    <div class="view-tools camera-actions" aria-label="镜头控制">
+     <button id="focusRobot" type="button">跟随所选</button>
+     <button id="wholeScene" type="button">俯视</button>
+     <button id="resetCamera" type="button">重置</button>
+     <details class="layer-menu camera-menu"><summary aria-label="更多镜头工具">…</summary><div class="ops-menu">
+      <button id="explore" type="button" aria-pressed="false">自由镜头</button>
+      <button id="zoomIn" type="button">拉近</button><button id="zoomOut" type="button">拉远</button>
+      <button id="rotateLeft" type="button">旋转</button><button id="mapView" type="button" aria-pressed="false">导航图</button>
+      <button id="frameFit" type="button" aria-pressed="false">完整画幅</button><label class="camera-mode-option">传感器视角<select id="cameraMode" aria-label="相机模式"><option value="onboard">机器人原始相机</option><option value="follow">外部跟随视角</option></select></label>
+     </div></details><output id="cameraDistance" class="tiny" hidden></output>
+    </div>
+   </div>
+   <div class="map-ruler" id="mapRuler" aria-hidden="true"></div>
+   <div class="stage-content"><div class="viewport" id="viewport" data-fit="cover"><p id="directorCaption" class="director-caption" hidden></p><img id="overview" alt="实际仿真总览" hidden><canvas id="overlay"></canvas><canvas id="worldMap" aria-label="全场巡检定位图" hidden></canvas><div id="empty" class="empty"><span class="loader" id="loader" hidden></span><b id="emptyTitle">选择场景，下达巡检任务</b><span id="startupText">场景与机器人准备好后，任务会传入真实 Agent。</span><small id="startupTime"></small></div></div><section class="network" id="network" aria-label="实际协作网络" hidden><div class="network-heading"><strong>协作网络</strong><small>◆ 无人机 · ■ 地面 · ▲ 需关注</small></div><canvas id="graphCanvas" aria-label="Agent 消息和协作图"></canvas><div id="graphRoster" class="graph-roster" aria-label="选择协作节点"></div></section></div>
+   <div class="map-footer">
+    <div class="stage-pulse" id="stagePulse" hidden><span id="pulsePhase">分区搜索</span><div><strong id="pulseCoverage"></strong><span id="pulsePercent"></span></div><progress id="pulseProgress" max="1" value="0" aria-label="分区搜索进度"></progress><span id="pulseFleet"></span></div>
+    <div class="map-legend"><span>◆ 空中</span><span>■ 地面</span><span class="state-warn">▲ 等待 / 降级</span><span class="state-bad">✕ 失联 / 故障</span><span class="state-target">◎ 疑似目标</span></div>
+    <div id="mapScale" class="map-scale" hidden><span></span><output></output></div>
+    <div class="map-inset"><img id="mapInsetImage" alt="全场原始相机缩略图" hidden><canvas id="missionMiniMap" aria-label="未知搜索区与实际轨迹" hidden></canvas></div>
+   </div>
+   <span id="startupBadge" hidden></span>
+  </section>
   <aside class="operator-dock agent-dock" aria-label="Agent 档案与通信">
-   <section class="inspector panel" aria-label="机器人感知数据"><div class="panel-heading"><h2>Agent 档案</h2><select id="selectedRobot" aria-label="选择传感器机器人"></select></div><div class="selected-summary"><strong id="selectedTitle">尚未选择</strong><span id="actorStatus" class="tiny">等待任务</span></div><dl id="actorMetrics" class="actor-metrics"></dl><div class="dossier-tabs" aria-label="档案视图"><button id="dossierSense" type="button" aria-controls="dossierSensors" aria-pressed="true">实时感知</button><button id="dossierTrace" type="button" aria-controls="dossierEvidence" aria-pressed="false">决策与回执</button></div><div id="dossierEvidence" class="dossier-evidence" hidden></div><div id="dossierSensors"><div class="sensor-controls"><select id="cameraMode" aria-label="相机模式"><option value="onboard">机器人原始相机</option><option value="follow">外部跟随视角</option></select><button id="sensorToggle" type="button" aria-pressed="false">启用采集</button></div><div class="sensor-switch"><button id="rgbMode" type="button" aria-pressed="true">相机 RGB</button><button id="lidarMode" type="button" aria-pressed="false">激光雷达</button><button id="downloadSensor" type="button" disabled>导出</button></div><div id="sensorPanel"><div id="laneEvidenceSwitch" class="sensor-switch" hidden><button id="laneBefore" type="button" aria-pressed="false">识别帧</button><button id="laneLatest" type="button" aria-pressed="true">最新复核帧</button></div><div class="sensor-view"><img id="sensorImage" alt="所选机器人的实际相机图像" hidden><canvas id="lidarCanvas" hidden></canvas><span id="laneDetectionBox" aria-label="视觉模型定位框" hidden></span><span id="sensorSource" class="sensor-source" hidden></span><p id="sensorEmpty">等待所选机器人感知数据</p></div><div class="sensor-readings"><p id="sensorStamp" class="tiny">按需采集，切换视角不推进物理</p><p id="sensorRange" class="tiny"></p><p id="sensorPose" class="tiny"></p></div></div></div><div class="inspector-links"><button id="sensorTab" type="button">感知总览 ↑</button><button id="taskTab" type="button">任务与决策 ↓</button></div></section>
+   <section class="inspector panel" aria-label="机器人感知数据"><div class="agent-identification"><label><span id="agentShape" aria-hidden="true"></span><select id="selectedRobot" aria-label="选择机器人"></select></label><span id="actorStatus" class="agent-state">等待任务</span></div><strong id="selectedTitle" class="sr-only">尚未选择</strong><dl id="actorDetails" class="actor-details"></dl><dl id="actorMetrics" class="actor-metrics"></dl><div class="autonomy-block" aria-label="自主档位">
+    <div><span>自主档位</span><button type="button" disabled title="仿真接口未提供人工接管">人工接管</button></div>
+    <div class="autonomy-options" title="仿真接口未提供自主档位切换"><button type="button" disabled>逐步确认</button><button type="button" disabled>关键点确认</button><button type="button" disabled>全自主</button></div>
+   </div><div id="dossierSensors"><div class="sensor-switch compact-sensors"><button id="rgbMode" type="button" aria-pressed="true">相机 RGB</button><button id="lidarMode" type="button" aria-pressed="false">激光雷达</button><button id="sensorToggle" type="button" aria-pressed="false">启用采集</button><button id="downloadSensor" type="button" disabled>导出</button></div><div id="sensorPanel"><div id="laneEvidenceSwitch" class="sensor-switch" hidden><button id="laneBefore" type="button" aria-pressed="false">识别帧</button><button id="laneLatest" type="button" aria-pressed="true">最新复核帧</button></div><div class="sensor-view"><img id="sensorImage" alt="所选机器人的实际相机图像" hidden><canvas id="lidarCanvas" hidden></canvas><span id="laneDetectionBox" aria-label="视觉模型定位框" hidden></span><span id="sensorSource" class="sensor-source" hidden></span><p id="sensorEmpty">等待所选机器人感知数据</p></div><div class="sensor-readings"><p id="sensorStamp" class="tiny">按需采集，切换视角不推进物理</p><p id="sensorRange" class="tiny"></p><p id="sensorPose" class="tiny"></p></div></div></div><div class="inspector-links"><button id="sensorTab" type="button">感知总览 ↑</button><button id="taskTab" type="button">任务与决策 ↓</button></div></section>
    <section class="agent-receipts" aria-label="最近回执">
-    <h2>最近回执</h2><div id="recentReceipts"></div>
+    <div class="receipt-heading"><h2>决策与回执</h2><button id="dossierTrace" type="button" aria-controls="dossierEvidence" aria-expanded="false">展开</button><button id="dossierSense" type="button" hidden>收起</button></div><div id="recentReceipts"></div><div id="dossierEvidence" class="dossier-evidence" hidden></div>
    </section>
-   <details id="agentComms" class="agent-comms" open><summary>Agent 通信 <span id="opsCommsCount"></span></summary>
+   <details id="agentComms" class="agent-comms"><summary>通信 <span id="opsCommsCount"></span></summary>
    <section class="messages panel" aria-label="Agent通信侧栏"><div class="panel-heading"><h2>Agent 通信</h2><select id="messageFilter" aria-label="筛选通信消息"><option value="all">全部消息</option><option value="contracts">搜索、协商与故障</option><option value="handoff">现场增援</option><option value="selected">所选机器人</option></select></div><div class="message-meta tiny"><span id="messageCount">尚无消息</span><span id="communicationChannel">实际邻域投递</span></div><div id="messageList" class="message-list" aria-live="polite"><p class="muted">尚无实际通信消息</p></div></section>
    </details>
+   <details class="agent-comms agent-network"><summary>协作网络 <span id="opsNeighborHint"></span></summary><button id="openAgentGraph" type="button">打开协作分屏</button></details>
+   <details class="agent-comms agent-log"><summary>日志 <span id="opsLogHint">暂无异常</span></summary><p id="opsAgentLog"></p></details>
   </aside>
  </section>
  <section id="runTransport" class="run-transport" aria-label="任务进度与回放">
-  <div class="run-status">
+  <div class="playbar">
+   <button id="replay" type="button" aria-label="开始实录回放" title="开始回放" disabled>▷</button>
+   <button id="play" type="button" hidden>播放</button>
+   <select id="playRate" aria-label="回放速度"><option value="1" selected>1×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select>
+   <span class="timeline-clock"><strong id="timelineClock">00:00</strong><small>仿真时间</small></span>
+   <div id="atlasTimeline" class="event-axis" aria-label="任务事件与时间游标">
+    <div id="timeTracks" class="event-rail"></div><input id="seek" type="range" min="0" max="1" step="0.067" value="0" aria-label="回放时间" disabled>
+    <div id="axisTicks" class="axis-ticks" aria-hidden="true"></div>
+   </div><span id="timeLabel" class="tiny">● 实时</span><button id="live" type="button" hidden>返回实时</button>
+   <button id="archive" type="button" disabled>查看已验收实录</button>
+  </div>
+ </section>
+ <details class="atlas-drawer mission-drawer" id="missionDetails"><summary>任务进度明细</summary>
+  <div class="run-status" id="missionStageDetails">
     <ol id="atlasStages" class="mission-stages" aria-label="同物体处置进度" hidden><li>空地巡检</li><li>视觉识别</li><li>动态入场</li><li>H1 复检</li><li>Franka 清障</li><li>复验放行</li></ol>
    <section id="incidentMission" class="mission-strip" aria-label="巡检与异常处置阶段" hidden><strong id="missionPhase">任务待命</strong><span id="incidentStatus">异常待发现</span><span id="missionCoverage"></span></section>
    <section id="maintenanceStatus" class="mission-strip" aria-label="异常增援状态" hidden><strong id="maintenancePhase"></strong><span id="maintenanceEvidence"></span></section>
   </div>
-  <div class="playbar"><button id="replay" type="button" disabled>实录回放</button><button id="play" type="button" hidden>播放</button><div id="atlasTimeline" class="event-axis" aria-label="任务事件与时间游标"><input id="seek" type="range" min="0" max="1" step="0.067" value="0" aria-label="回放时间" disabled><div id="timeTracks" class="event-rail"></div></div><select id="playRate" aria-label="回放速度" hidden><option value="1">1×</option><option value="4">4×</option><option value="8" selected>8×</option><option value="16">16×</option></select><span id="timeLabel" class="tiny">最新画面</span><button id="live" type="button" hidden>返回实时</button></div>
- </section>
- <details class="atlas-drawer mission-drawer"><summary>任务进度明细</summary>
+
 <section id="cooperationMission" class="cooperation-strip" aria-label="联合任务进度" hidden>
  <div class="mission-summary"><small id="cooperationMissionCode">联合任务 C1</small><h2 id="cooperationPhase">等待协商</h2><p id="cooperationDescription"></p></div>
  <div id="cooperationRoles" class="cooperation-roles"></div><div class="joint-metrics"><strong id="cooperationHold">0 / 10 s</strong><progress id="cooperationProgress" max="10" value="0"></progress><span id="cooperationHealth">等待联合合同</span></div>
