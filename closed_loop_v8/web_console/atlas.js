@@ -200,7 +200,7 @@ function drawGraph() {
     });
     reinforcements.forEach((id,index)=>{graphPoints[id]=[w*(index ? .77 : .23),h-30];});
     context.setLineDash([3,4]);
-    context.strokeStyle='#9cac9f';
+    context.strokeStyle='#586e7e';
     for (const pair of pairs) {
       if (!graphPoints[pair.air]||!graphPoints[pair.ground]) continue;
       context.beginPath();
@@ -237,15 +237,15 @@ function drawGraph() {
   for (const message of [...contextLinks,...adjacentLinks]) {
     const handoff = message.id?.startsWith('maintenance:');
     context.globalAlpha = involvesSelection(message) ? .95 : .38;
-    const tint=handoff ? '#a55714' : message.source.startsWith('U') ? '#326caa' : '#416458';
+    const tint=handoff ? '#f2ac64' : message.source.startsWith('U') ? '#94c8ff' : '#8fdacc';
     drawArc(context,graphPoints[message.source],graphPoints[message.destination],tint,.09);
   }
   context.globalAlpha = 1;
   for (const [id,[x,y]] of Object.entries(graphPoints)) {
     const air = id.startsWith('U'), r=id===selected ? 12 : 9;
-    context.fillStyle = id === selected ? '#d2e6fd' : '#fbfcfd';
+    context.fillStyle = id === selected ? '#325767' : '#18242d';
     const reinforcement = id==='H1'||id==='M1';
-    context.strokeStyle = reinforcement ? '#a55714' : air ? '#326caa' : '#3b7958';
+    context.strokeStyle = reinforcement ? '#f2ac64' : air ? '#94c8ff' : '#8fdacc';
     context.lineWidth = id === selected ? 2.7 : 1.5;
     context.setLineDash(live.includes(id) ? [] : [3,3]);
     context.beginPath();
@@ -253,7 +253,7 @@ function drawGraph() {
     else context.rect(x-r,y-r,2*r,2*r);
     context.fill();context.stroke();
     context.setLineDash([]);
-    context.fillStyle='#223141';context.font='600 12px monospace';context.textAlign='center';context.fillText(id,x,y+r+14);
+    context.fillStyle='#edf4fa';context.font='600 12px monospace';context.textAlign='center';context.fillText(id,x,y+r+14);
   }
 }
 
@@ -419,6 +419,13 @@ $('graphToggle').onclick = () => {
   $('graphToggle').setAttribute('aria-pressed',String(!panel.hidden));
   document.querySelector('.stage-content').classList.toggle('split',!panel.hidden);
   requestAnimationFrame(()=>{drawGraph();draw();});
+};
+$('frameFit').onclick = () => {
+  const viewport = $('viewport');
+  const fullFrame = viewport.dataset.fit !== 'contain';
+  viewport.dataset.fit = fullFrame ? 'contain' : 'cover';
+  $('frameFit').setAttribute('aria-pressed', String(fullFrame));
+  draw();
 };
 $('graphCanvas').onclick = event => {
   const r = event.currentTarget.getBoundingClientRect();
