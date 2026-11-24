@@ -1,16 +1,23 @@
 :root {
   color-scheme: dark;
-  --bg: #101418;
-  --surface: #1a2026;
-  --raised: #242c34;
-  --line: #343e49;
-  --text: #edf2f6;
-  --muted: #a5b1bd;
-  --cyan: #78d7e3;
-  --amber: #ffcb84;
-  --red: #ff9b92;
-  --selection: #263e49;
+  --bg: #0f1113;
+  --surface: #16191c;
+  --raised: #1d2125;
+  --line: #2a2f35;
+  --line-strong: #3a4047;
+  --text: #e9ebed;
+  --muted: #a7aeb6;
+  --tertiary: #838c95;
+  --selected: #ffffff;
+  --selection: #272c31;
+  --cyan: var(--text);
+  --amber: #e9a53a;
+  --red: #f05d53;
+  --target: #e667d6;
+  --overlay: rgb(22 25 28 / .92);
   --mono: "IBM Plex Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  --fleet-width: 264px;
+  --agent-width: 312px;
 }
 body { margin: 0; padding: 0; font: 13px/1.45 "IBM Plex Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
 button, select, input[type=search], textarea { border-radius: 2px; font-size: 12px; }
@@ -114,7 +121,7 @@ body[data-phase=failed] #phase, body[data-phase=incomplete] #phase { color: var(
 .viewport { background: #0d141a; }
 #overview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .viewport[data-fit=contain] #overview { object-fit: contain; }
-.stage-pulse, .director-caption { position: absolute; z-index: 4; background: #111a22dc; color: #f0f7ff; pointer-events: none; }
+.stage-pulse, .director-caption { position: absolute; z-index: 4; background: var(--overlay); color: #f0f7ff; pointer-events: none; }
 .stage-pulse { inset: 8px auto auto 8px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 7px; padding: 3px 6px; border-left: 2px solid var(--cyan); }
 .stage-pulse span { font-size: 10px; }
 .stage-pulse strong { font: 700 12px var(--mono); }
@@ -186,33 +193,6 @@ body[data-phase=failed] #phase, body[data-phase=incomplete] #phase { color: var(
 .presentation-mode .workspace { grid-template-columns: minmax(0,1fr); }
 .presentation-mode .view { grid-column: 1; }
 
-@media (min-width: 851px) {
-  .workspace, .has-cooperation .workspace, .has-incident-mission .workspace {
-    position: relative;
-    isolation: isolate;
-    grid-template-columns: minmax(0,1fr);
-  }
-  .workspace .view { grid-column: 1; }
-  .operator-dock {
-    position: absolute;
-    z-index: 6;
-    inset: 38px auto 28px 9px;
-    width: clamp(242px,21vw,315px);
-    overflow: hidden;
-    border: 1px solid rgb(163 187 203 / .28);
-    border-radius: 4px;
-    background: rgb(17 24 32 / .86);
-    box-shadow: 0 3px 14px rgb(0 0 0 / .24);
-  }
-  .operator-dock .panel { background: transparent; }
-  .stage-pulse { left: calc(clamp(242px,21vw,315px) + 18px); }
-  .director-caption { left: calc(clamp(242px,21vw,315px) + 18px); max-width: calc(100% - clamp(242px,21vw,315px) - 28px); }
-  .presentation-mode .stage-pulse, .presentation-mode .director-caption { left: 8px; max-width: 92%; }
-}
-@media (min-width: 851px) and (prefers-reduced-transparency: reduce) {
-  .operator-dock { background: var(--surface); }
-}
-
 @media (max-width: 1100px) {
   .topline { gap: 9px; }
   .mode-chip, .console-nav a:first-child { display: none; }
@@ -255,3 +235,134 @@ body[data-phase=failed] #phase, body[data-phase=incomplete] #phase { color: var(
   button { transition: none; }
   .loader { animation: none; }
 }
+
+/* Operations workspace. Side panels share one plane with the scene. */
+body { font-family: "HarmonyOS Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif; font-variant-numeric: tabular-nums; }
+button, select, input, textarea { border-radius: 4px; }
+button[aria-pressed=true], .camera-tools button[aria-pressed=true], .sensor-switch button[aria-pressed=true] {
+  color: var(--selected); background: var(--selection); border-color: var(--line-strong);
+}
+.primary, .primary:hover:enabled { background: var(--selection); color: var(--text); border-color: var(--line-strong); }
+.danger, .danger:hover:enabled { color: var(--red); border-color: var(--red); }
+.page-header, .run-transport, .camera-tools { background: var(--surface); }
+.page-header { position: relative; z-index: 8; }
+.topline { min-height: 43px; gap: 12px; flex-wrap: nowrap; padding: 0; }
+.scene-picker select { width: min(17vw,230px); background: var(--raised); }
+.global-metrics { display: flex; gap: clamp(8px,1.25vw,23px); align-items: center; flex: 1; white-space: nowrap; }
+.global-metrics div { display: grid; line-height: 1.1; gap: 3px; }
+.global-metrics small { font-size: 11px; }
+.global-metrics strong { font-size: 14px; font-weight: 650; }
+#opsCoverage { font-size: 17px; }
+#opsAttention[data-active] { color: var(--amber); }
+#opsTargets[data-active] { color: var(--target); }
+.session { display: none; }
+.header-actions { margin-left: auto; }
+#commandButton kbd { font: 10px var(--mono); margin-left: 4px; color: var(--muted); }
+.ops-more, .layer-menu { position: relative; }
+.ops-more summary, .layer-menu summary { cursor: pointer; list-style: none; padding: 4px 7px; white-space: nowrap; }
+.ops-more summary::-webkit-details-marker, .layer-menu summary::-webkit-details-marker { display: none; }
+.ops-more summary::after, .layer-menu summary::after { content: " ▾"; color: var(--muted); }
+.ops-menu { position: absolute; z-index: 9; top: 100%; right: 0; display: grid; min-width: 120px; border: 1px solid var(--line-strong); background: var(--surface); padding: 3px; }
+.ops-menu > :is(button,a) { text-align: left; white-space: nowrap; padding: 4px 6px; }
+.ops-menu [aria-pressed=true]::before { content: "✓ "; }
+.ops-menu [aria-pressed=false]::before { content: "· "; }
+.layer-menu .ops-menu { left: 0; right: auto; }
+.ops-taskbar { display: flex; align-items: center; gap: 12px; min-height: 34px; border-bottom: 1px solid var(--line); padding: 0 10px; }
+.ops-taskbar > strong { font-size: 12px; white-space: nowrap; }
+.ops-taskbar > a { font-size: 12px; margin-left: auto; white-space: nowrap; }
+.pair-strip { display: flex; flex-wrap: wrap; gap: 1px 8px; }
+.pair-strip button { display: inline-flex; align-items: center; gap: 4px; padding: 1px 5px; min-height: 23px; border: 0; border-left: 1px solid var(--line); font-size: 12px; background: transparent; white-space: nowrap; }
+.pair-strip button[aria-pressed=true] { background: var(--selection); }
+.pair-strip i { width: 8px; height: 3px; background: var(--line-strong); }
+.pair-strip i[data-done] { background: var(--text); }
+
+#overviewSection { grid-template-columns: var(--fleet-width) minmax(0,1fr) var(--agent-width); height: max(490px,calc(100svh - 127px)); }
+#overviewSection .view { grid-column: 2; border-inline: 1px solid var(--line); }
+#overviewSection .operator-dock { position: static; inset: auto; z-index: auto; width: auto; height: auto; border: 0; border-radius: 0; box-shadow: none; background: var(--surface); }
+#overviewSection .fleet-dock { grid-template-rows: minmax(0,1fr); }
+#overviewSection .agent-dock { display: flex; flex-direction: column; overflow: auto; }
+.agent-dock .inspector, .agent-dock .agent-receipts, .agent-dock .agent-comms { overflow: visible; flex: 0 0 auto; }
+.agent-dock .panel-heading { min-height: 36px; }
+.selected-summary { flex-wrap: wrap; }
+.selected-summary strong, .selected-summary .tiny, .sensor-controls button, .sensor-switch button,
+.message p, .message-top, .message-meta, .sensor-readings p, .dossier-tabs button,
+.robot-list .robot-card .robot-status, .robot-list .robot-card small { font-size: 12px; }
+.actor-metrics { margin: 4px 10px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+.actor-metrics div { padding: 3px 0; border-top: 1px solid var(--line); min-width: 0; }
+.actor-metrics dt { color: var(--muted); font-size: 12px; }
+.actor-metrics dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.agent-receipts { padding: 6px 10px; }
+.agent-receipts h2, .agent-comms summary { font-size: 12px; font-weight: 700; }
+.agent-receipts p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12px; margin: 3px 0; }
+.agent-receipts time { color: var(--muted); margin-right: 5px; font-family: var(--mono); }
+.agent-comms summary { cursor: pointer; padding: 6px 10px; }
+.agent-comms .messages > .panel-heading h2 { display: none; }
+.agent-comms .messages > .panel-heading { min-height: 0; justify-content: flex-end; }
+.agent-comms .message-list { max-height: 124px; }
+.agent-comms[data-empty] .messages > :not(.message-list) { display: none; }
+.agent-comms[data-empty] .message-list { padding-bottom: 4px; }
+.sensor-view { background: var(--bg); }
+.sensor-view:has(#sensorEmpty:not([hidden])) { height: auto; min-height: 26px; aspect-ratio: auto; }
+.sensor-view #sensorEmpty { padding: 3px 6px; font-size: 12px; text-align: left; }
+.robot-list .robot-card, .robot-list[data-filter=all] .robot-card { grid-template-columns: 46px minmax(0,1fr) minmax(0,.64fr); min-height: 36px; align-items: center; }
+.robot-list .robot-card[aria-pressed=true] { border-left: 3px solid var(--selected); }
+.robot-list .robot-card .robot-id { color: var(--text); font-size: 13px; white-space: nowrap; }
+.robot-type { padding-right: 3px; color: var(--muted); font-size: 11px; }
+.fleet-group-label { padding: 5px 10px; font-size: 12px; font-weight: 600; color: var(--muted); border-top: 1px solid var(--line); }
+.fleet-group-label[data-level=attention], .robot-card[data-health=waiting] .robot-status { color: var(--amber); }
+.robot-card[data-health=fault] .robot-status { color: var(--red); }
+.fleet-alert { padding: 5px 10px; color: var(--target); background: var(--raised); }
+.fleet-alert button { color: inherit; padding: 1px 3px; border: 0; background: transparent; text-align: left; }
+#overviewSection .stage-pulse { left: 8px; background: var(--overlay); border-color: var(--text); }
+#overviewSection .stage-pulse strong { font-size: 17px; }
+#overviewSection .director-caption { left: 8px; max-width: 88%; background: var(--overlay); }
+.viewport { background: var(--bg); }
+.camera-tools { position: relative; z-index: 7; }
+.camera-tools button, .layer-menu summary { font-size: 12px; }
+.tools-divider { background: var(--line); }
+.run-transport { min-height: 50px; }
+.run-status { min-height: 22px; }
+.playbar { min-height: 25px; padding-block: 1px; }
+.event-axis { position: relative; min-width: 50px; flex: 1; display: grid; align-items: center; min-height: 23px; }
+.event-axis input { width: 100%; margin: 0; }
+.event-rail { position: absolute; inset: 0 8px auto; height: 11px; pointer-events: none; }
+.event-marker { position: absolute; top: 0; transform: translateX(-50%); pointer-events: auto; min-height: 0 !important; height: 9px; width: 10px; padding: 0 !important; color: var(--text); font: 700 11px/9px var(--mono) !important; }
+.event-marker[data-lane=alert] { color: var(--target); }
+.event-marker[data-lane=fault] { color: var(--red); }
+.event-marker[aria-current=true] { outline: 1px solid var(--selected); background: var(--selection); }
+#stopPreview, #commandPalette { width: min(480px,92vw); max-height: 70vh; padding: 18px; border: 1px solid var(--line-strong); color: var(--text); background: var(--surface); }
+#stopPreview::backdrop, #commandPalette::backdrop { background: #0009; }
+#stopPreview p { margin: 8px 0; }
+#stopPreview input, #commandSearch { width: 100%; margin: 6px 0; padding: 6px 8px; color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); }
+#stopPreview form { display: flex; justify-content: flex-end; gap: 8px; }
+.command-results { display: grid; gap: 2px; }
+.command-results button { text-align: left; }
+.presentation-mode #overviewSection { grid-template-columns: minmax(0,1fr); }
+.presentation-mode #overviewSection .view { grid-column: 1; }
+@media (max-width: 1500px) {
+  :root { --fleet-width: 216px; --agent-width: 278px; }
+}
+@media (max-width: 1150px) {
+  :root { --fleet-width: 170px; --agent-width: 246px; }
+  .topline { gap: 6px; }
+  .global-metrics { gap: 8px; }
+  #commandButton kbd { display: none; }
+  .robot-list .robot-card, .robot-list[data-filter=all] .robot-card { grid-template-columns: 39px minmax(0,1fr); }
+  .robot-list .robot-card small { display: none; }
+}
+@media (max-width: 880px) {
+  .topline { flex-wrap: wrap; padding: 4px 0; }
+  #overviewSection { grid-template-columns: minmax(0,1fr) minmax(0,1.3fr); grid-template-rows: minmax(310px,54svh) minmax(240px,45svh); height: auto; }
+  #overviewSection .view { grid-column: 1/-1; grid-row: 1; height: auto; }
+  #overviewSection .fleet-dock { grid-column: 1; grid-row: 2; }
+  #overviewSection .agent-dock { grid-column: 2; grid-row: 2; }
+  .presentation-mode #overviewSection { grid-template-rows: minmax(350px,71svh); }
+}
+@media (max-width: 560px) {
+  .global-metrics { flex-basis: 100%; order: 5; justify-content: space-between; }
+  .ops-taskbar { flex-wrap: wrap; gap: 2px; }
+  .ops-taskbar > a { display: none; }
+  .pair-strip { gap: 1px; }
+  .pair-strip button { font-size: 10px; }
+}
+body[data-disconnected] #opsTaskPhase { color: var(--red); }
