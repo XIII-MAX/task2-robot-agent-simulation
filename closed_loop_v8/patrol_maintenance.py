@@ -101,6 +101,11 @@ class PatrolMaintenance:
         self.receivers = sorted(a for a, s in states.items() if s['kind'] == 'ground')
         recipients = tuple(dict.fromkeys(('M1', observer, *self.receivers)))
         policies = dict(POLICY, begin_patrol=f'收到本轮巡检 {self.incident_id} 报告，且本机直立、等待线已加载时，走到本地等待线复核。')
+        if tracked:
+            policies['remove_obstruction'] = (
+                '固定底座必须位于已核验的抓取工位，回收位在机械臂可达范围内。'
+                '本机已到工位、夹爪张开、回收位可用，且 H1 回执明确授予本次同一物体的抓移许可时，可以执行。'
+            )
         self.agents = MaintenanceAgents(self.mode, self.profiles, self.log, policies=policies,
                                         destinations={'report_passage': recipients})
         self.agents.outbox[observer] = [{
@@ -145,6 +150,9 @@ class PatrolMaintenance:
         t = float(np.clip((now-self.dispatched_at) / 1.8, 0., 1.))
         eased = t*t*(3.-2.*t)
         old_eye, old_aim = self.camera_before_dispatch
+        if self.tracked_object and math.dist(old_aim[:2],aim[:2])>24.:
+            old_eye = aim + [2.4,-8.,21.]
+            old_aim = aim
         return ((1.-eased)*old_eye+eased*eye).tolist(), ((1.-eased)*old_aim+eased*aim).tolist()
 
     def _mount_markings(self, lane_only=False):
@@ -371,10 +379,19 @@ class PatrolMaintenance:
             if not self.h1_confirmed or moved or opening < .06 or math.dist(debris, self.drop) <= .085:
                 raise RuntimeError('Franka pick preconditions failed')
             self.pick = debris.copy()
-            self._request('remove_obstruction', {'gripper_opening_m': opening, 'gripper_available': True,
-                          'incident_id': self.incident_id, 'confirmed_collider': self.collider,
-                          'drop_zone_available': True, 'target_m': self.pick.tolist(), 'drop_zone_m': self.drop},
-                          now, tick, 'pick_and_place')
+            observation = dict(gripper_opening_m=opening,gripper_available=True,
+                               incident_id=self.incident_id,confirmed_collider=self.collider,
+                               drop_zone_available=True,target_m=self.pick.tolist(),drop_zone_m=self.drop)
+            if self.tracked_object:
+                base, _ = self.arm.get_world_pose()
+                if math.dist(base,self.site.base)>.06:
+                    raise RuntimeError('Franka is outside its validated pick worksite')
+                handoff = self.rows['H1']
+                observation.update(worksite_position_world_m=base.tolist(),deployment_position_verified=True,
+                                   h1_pick_authorization=dict(action=handoff['action'],permission='grasp_and_remove',
+                                                              incident_id=self.incident_id,collider=self.collider,
+                                                              response_id=handoff['receipt']['response_id']))
+            self._request('remove_obstruction',observation,now,tick,'pick_and_place')
         elif self.phase == 'relocating':
             opening = float(sum(self.arm.gripper.get_joint_positions()))
             if (not self.grasp_verified and debris[2]-self.pick[2]>=.12

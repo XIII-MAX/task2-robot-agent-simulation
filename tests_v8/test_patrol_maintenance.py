@@ -56,6 +56,27 @@ class PatrolMaintenanceTest(unittest.TestCase):
         hits = work._scan_passage([-.65,-.34,1.])
         self.assertEqual([hit['collider'] for hit in hits],['/World/LaneInspection/Item'])
 
+    def test_franka_gets_the_h1_receipt_and_verified_worksite(self):
+        work = PatrolMaintenance(SimpleNamespace(), 'mock', None, Mock())
+        work.phase, work.tracked_object, work.h1_confirmed = 'pick_pending', True, True
+        work.origin = np.zeros(3)
+        work.site = SimpleNamespace(base=(0.,0.,0.))
+        work.report = {'position':[.52,-.34,.026]}
+        work.rows = {'H1': {'action':'report_obstruction','receipt':{'response_id':'native-h1'}}}
+        work.arm = Mock()
+        work.arm.gripper.get_joint_positions.return_value = [.04,.04]
+        work.arm.get_world_pose.return_value = (np.array([.3,0.,0.]),None)
+        work._state = Mock(return_value=(np.array([-.58,-.34,1.]),1.,np.array([.52,-.34,.026]),None))
+        work._request = Mock()
+        with self.assertRaisesRegex(RuntimeError,'outside its validated'):
+            work._advance(1.,30)
+        work._request.assert_not_called()
+        work.arm.get_world_pose.return_value = (np.zeros(3),None)
+        work._advance(1.,30)
+        evidence = work._request.call_args.args[1]
+        self.assertTrue(evidence['deployment_position_verified'])
+        self.assertEqual(evidence['h1_pick_authorization']['response_id'],'native-h1')
+
     def test_only_an_authorized_patrol_sighting_can_deploy_once(self):
         mock_stage = Mock()
         mock_stage.GetPrimAtPath.return_value = None

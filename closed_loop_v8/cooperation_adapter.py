@@ -181,9 +181,23 @@ class CooperationAdapter(IsaacAdapter):
     def direct_view(self,mission):
         if not self.scenario['cooperation'].get('director'):return
         maintenance = getattr(self, 'patrol_maintenance', None)
-        if maintenance and maintenance.dispatched_at is not None and not maintenance.complete:
+        if (maintenance and maintenance.dispatched_at is not None
+                and (not maintenance.complete or self.visual_inspection)):
             self.scenario['camera_eye'], self.scenario['camera_target'] = maintenance.camera_pose(self.cooperation_time)
             self.camera_mode = self.director_focus = 'maintenance'
+            self.director_pair = None
+            return
+        pairs = self.scenario['cooperation'].get('exploration', {}).get('patrol_pairs', [])
+        if self.visual_inspection and pairs:
+            from .clear_core import paired_patrol_view
+            eye,target,pair = paired_patrol_view(self.scenario['cooperation']['director'],pairs,
+                                               {a:self.state(a) for a in self.robots},self.cooperation_time)
+            focus = pair['ground'] if pair else None
+            if focus and focus==getattr(self,'director_focus',None):
+                eye = .92*np.asarray(self.scenario['camera_eye']) + .08*np.asarray(eye)
+                target = .92*np.asarray(self.scenario['camera_target']) + .08*np.asarray(target)
+            self.scenario['camera_eye'],self.scenario['camera_target'] = list(eye),list(target)
+            self.camera_mode,self.director_focus,self.director_pair = 'search',focus,pair
             return
         phase=mission['phase'];known=mission.get('target');self.camera_mode='lock' if mission.get('proposal') else 'search'
         if known and mission.get('ground_max_distance',0.)<=12. and (mission.get('proposal') or phase in ('holding','completed','paused','reforming')):
@@ -198,7 +212,11 @@ class CooperationAdapter(IsaacAdapter):
         self.scenario['camera_target']=(.94*np.array(self.scenario['camera_target'])+.06*desired_target).tolist()
 
     def camera_metadata(self):
-        result=super().camera_metadata();result['director_focus']=getattr(self,'director_focus',None);return result
+        result=super().camera_metadata()
+        result['director_focus']=getattr(self,'director_focus',None)
+        if getattr(self,'director_pair',None):
+            result['director_pair']=self.director_pair
+        return result
 
     def inspect_view(self, command=None):
         command = dict(command or {})
@@ -256,6 +274,7 @@ class CooperationAdapter(IsaacAdapter):
         if rgba.ndim!=3:raise RuntimeError('native tracker image unavailable')
         return rgba[:,:,:3].astype(np.uint8)
     def reset_episode(self):
+        self.director_focus = self.director_pair = None
         self.cooperation_time=-1.;self.camera_mode='search';self._target_ready=False;super().reset_episode();self._target_ready=not self.visual_inspection
         self._previous_target=None;self._move_requests={};self._long_approach_anchors={};self._heading=.3
         self.target_audit.update(runtime_pose_writes=0,force_steps=0,distance_m=0.,maximum_speed_mps=0.,support_violations=0)

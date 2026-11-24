@@ -54,3 +54,23 @@ def scout_view(spec,states,now):
     if distance>1e-6:offset[:2]=radial/distance*np.linalg.norm(offset[:2])
     eye=(np.array(target)+offset).tolist()
     return eye,target,actor
+
+
+def paired_patrol_view(spec, pairs, states, now):
+    """Frame the active ground patrol and its paired drone's XY footprint."""
+    available = [pair for pair in pairs if pair['air'] in states and pair['ground'] in states]
+    overview = spec.get('overview_seconds', 5.)
+    if now < overview or not available:
+        return spec['search_eye'], spec['search_target'], None
+
+    interval = spec.get('scout_cycle_seconds', 4.)
+    pair = available[int((now-overview)/interval) % len(available)]
+    ground = np.asarray(states[pair['ground']]['position'], dtype=float)
+    aerial_xy = np.asarray(states[pair['air']]['position'][:2], dtype=float)
+    delta = aerial_xy-ground[:2]
+    separation = float(np.linalg.norm(delta))
+    target = ground.copy()
+    target[:2] += delta*(.42*min(1.,45./max(separation,1.)))
+    altitude = 78.+.35*min(separation,45.)
+    eye = target + [-10.,-19.,altitude]
+    return eye.tolist(), target.tolist(), pair

@@ -329,7 +329,9 @@ window.atlasRefresh = () => {
   const caption = $('directorCaption');
   caption.hidden = !direction || !frame || !atlasLabels[phase];
   const focus = frame?.camera?.director_focus;
+  const pair = frame?.camera?.director_pair;
   caption.textContent = focus==='maintenance' ? (frame?.cooperation_mission?.vision?'A1 处置现场 · H1 与 Franka':'T1 处置现场 · H1 与 Franka') :
+      pair ? `${pair.id} 空地巡检 · ${pair.air} / ${pair.ground} · ◇ 无人机地面投影` :
       `${atlasLabels[phase] || ''}${focus && focus!=='joint_team' ? ' · '+focus+' 所在分区' : ''}`;
   for (const rail of $('timeTracks').querySelectorAll('.track-rail')) rail.style.setProperty('--cursor',`${100*(frame?.sim_time||0)/Math.max(1,state.duration||0)}%`);
   renderDossier();drawGraph();renderCameraWall();renderTaskBoard();loadTimeline();

@@ -38,3 +38,17 @@ class TestClearCore(unittest.TestCase):
   states={'G1':{'kind':'ground','position':[-300.,0.,5.]},'U1':{'kind':'aerial','position':[-200.,10.,200.]},'G2':{'kind':'ground','position':[200.,50.,-2.]}}
   eye,target,actor=scout_view(spec,states,9);self.assertEqual(actor,'G1');np.testing.assert_allclose(target,states['G1']['position']);self.assertLess(np.linalg.norm(np.array(eye)-target),20.)
   self.assertEqual(scout_view(spec,states,25)[2],'U1');self.assertEqual(scout_view(spec,states,41)[2],'G2')
+ def test_paired_director_frames_each_district_from_above(self):
+  from closed_loop_v8.clear_core import paired_patrol_view
+  spec={'search_eye':[0,-400,600],'search_target':[0,0,0],'overview_seconds':5.,'scout_cycle_seconds':4.}
+  pairs=[{'id':f'P{i}','air':f'U{i}','ground':f'G{i}'} for i in range(1,6)]
+  poses={pair[kind]:{'position':[index*130,18 if kind=='air' else 0,199 if kind=='air' else 4]}
+         for index,pair in enumerate(pairs) for kind in ('air','ground')}
+  self.assertEqual(paired_patrol_view(spec,pairs,poses,4),([0,-400,600],[0,0,0],None))
+  for index,pair in enumerate(pairs):
+   eye,target,active=paired_patrol_view(spec,pairs,poses,5+4*index)
+   self.assertEqual(active,pair)
+   self.assertGreater(eye[2]-target[2],75)
+   self.assertEqual(target[0],130*index)
+   self.assertGreater(target[1],0)
+   self.assertLess(target[1],18)
