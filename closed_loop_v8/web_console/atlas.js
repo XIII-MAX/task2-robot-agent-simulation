@@ -191,7 +191,7 @@ function drawGraph() {
   if (!ids.length) { graphPoints = {};return; }
   if (pairs.length && h>=225) {
     const reinforcements = ids.filter(id=>id==='H1'||id==='M1');
-    const gap = (h-(reinforcements.length ? 83 : 59))/Math.max(1,pairs.length-1);
+    const gap = (h-(reinforcements.length ? 104 : 59))/Math.max(1,pairs.length-1);
     graphPoints = {};
     pairs.forEach((pair,index) => {
       const y=26+gap*index;
@@ -224,17 +224,26 @@ function drawGraph() {
       if (actor !== tracker && graphPoints[actor]) drawArc(context,graphPoints[tracker],graphPoints[actor],'#e4af6b',0,true);
     }
   }
-  for (const m of visibleMessages(12, true)) {
-    if (!graphPoints[m.source] || !graphPoints[m.destination]) continue;
-    const handoff = m.id?.startsWith('maintenance:');
-    context.globalAlpha = m.patrol_pair || handoff || m.source === selected || m.destination === selected ? .9 : .26;
-    const tint=handoff ? '#a55714' : m.source.startsWith('U') ? '#326caa' : '#3b7958';
-    drawArc(context,graphPoints[m.source],graphPoints[m.destination],tint,.12);
+  const latestLinks = new Map();
+  for (const message of visibleMessages(12, true).reverse()) {
+    if (!graphPoints[message.source] || !graphPoints[message.destination]) continue;
+    const key = [message.source,message.destination].sort().join(':');
+    if (!latestLinks.has(key)) latestLinks.set(key,message);
+  }
+  const involvesSelection = message => message.source===selected || message.destination===selected;
+  const links = [...latestLinks.values()];
+  const adjacentLinks = links.filter(involvesSelection).slice(0,4);
+  const contextLinks = links.filter(message=>!involvesSelection(message)).slice(0,5);
+  for (const message of [...contextLinks,...adjacentLinks]) {
+    const handoff = message.id?.startsWith('maintenance:');
+    context.globalAlpha = involvesSelection(message) ? .95 : .38;
+    const tint=handoff ? '#a55714' : message.source.startsWith('U') ? '#326caa' : '#416458';
+    drawArc(context,graphPoints[message.source],graphPoints[message.destination],tint,.09);
   }
   context.globalAlpha = 1;
   for (const [id,[x,y]] of Object.entries(graphPoints)) {
     const air = id.startsWith('U'), r=id===selected ? 12 : 9;
-    context.fillStyle = id === selected ? '#ddedc2' : '#fffefa';
+    context.fillStyle = id === selected ? '#d2e6fd' : '#fbfcfd';
     const reinforcement = id==='H1'||id==='M1';
     context.strokeStyle = reinforcement ? '#a55714' : air ? '#326caa' : '#3b7958';
     context.lineWidth = id === selected ? 2.7 : 1.5;
@@ -244,7 +253,7 @@ function drawGraph() {
     else context.rect(x-r,y-r,2*r,2*r);
     context.fill();context.stroke();
     context.setLineDash([]);
-    context.fillStyle='#263329';context.font='600 12px monospace';context.textAlign='center';context.fillText(id,x,y+r+14);
+    context.fillStyle='#223141';context.font='600 12px monospace';context.textAlign='center';context.fillText(id,x,y+r+14);
   }
 }
 
@@ -368,6 +377,7 @@ function renderMissionStages(frame) {
 
 window.atlasRefresh = () => {
   if (!state) return;
+  if (document.body.dataset.phase !== state.phase) document.body.dataset.phase = state.phase;
   updateArchiveButton();
   $('atlasMode').textContent = state.replay || archiveView ? 'SIM / 实录回放' : state.phase==='running' ? 'SIM / 在线任务' : state.phase==='completed' ? 'SIM / 已完成' : 'SIM / 待命';
   $('playRate').hidden = replayAt === null;
@@ -426,7 +436,7 @@ $('director').onclick = () => {
 };
 $('presentation').onclick = () => {
   const enabled = document.body.classList.toggle('presentation-mode');
-  $('presentation').textContent = enabled ? '退出投屏' : '投屏模式';
+  $('presentation').textContent = enabled ? '退出投屏' : '投屏';
   $('presentation').setAttribute('aria-pressed',String(enabled));
   requestAnimationFrame(()=>{drawGraph();draw();});
 };
