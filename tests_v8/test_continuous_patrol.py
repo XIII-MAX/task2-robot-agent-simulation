@@ -35,6 +35,8 @@ class ContinuousPatrolTest(unittest.TestCase):
         for config, seconds, expected in [
             ({'vision_maintenance': {'scout': 'G4'}}, None, True),
             ({'vision_maintenance': {'scout': 'G4'}}, 30, False),
+            ({'cooperation': {'patrol_only': True}}, None, True),
+            ({'cooperation': {'patrol_only': True}}, 30, False),
             ({}, None, False),
         ]:
             with self.subTest(config=config, seconds=seconds), TemporaryDirectory() as path:
@@ -50,6 +52,15 @@ class ContinuousPatrolTest(unittest.TestCase):
                     self.assertEqual('--continuous-patrol' in spawn.call_args.args[0], expected)
                 finally:
                     controller.log_handle.close()
+
+    def test_ground_actor_only_claims_sectors_in_its_supported_territory(self):
+        settings = {'sectors': [
+            {'id':'G-1', 'kind':'ground', 'position':[8.,0.], 'eligible_actors':['G1']},
+            {'id':'G-2', 'kind':'ground', 'position':[4.,0.], 'eligible_actors':['G2']},
+        ]}
+        actor = SearchState('G1','ground',{'G1':'ground','G2':'ground'},settings,Mock())
+        actor.advance(0., {'position':[0.,0.,0.]})
+        self.assertEqual([sector['id'] for sector in actor.candidates(0.)], ['G-1'])
 
     def test_released_scout_visits_new_sectors_before_revisiting(self):
         settings = {

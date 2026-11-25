@@ -51,10 +51,11 @@ def prepare_session(config,output,port,session):
     metadata={'frame':0,'sim_time':0.,'agents':{a:adapter.state(a) for a in adapter.robots},'objects':{},'actions':{},'patrol':PatrolProgress(cfg).snapshot(),'camera':adapter.camera_metadata()}
     if cfg.get('cooperation'):
         from .cooperation_run import atomic_json,shared_task
-        actors={a:{'task':shared_task(a),'received':False,'received_at':0.,'pending':False,'decision':None,'action':None,
+        patrol_only=bool(cfg['cooperation'].get('patrol_only'))
+        actors={a:{'task':shared_task(a,patrol_only),'received':False,'received_at':0.,'pending':False,'decision':None,'action':None,
                    'cooperation':{'phase':'awaiting_model','role':None,'ready':False,'tracker_age':None}} for a in adapter.robots}
         metadata['cooperation_mission']={'phase':'waiting','roles':{},'proposal':None,'metrics':{},'target':None}
-        public={'actors':actors,'frame':metadata.copy(),'communications':[],'decision_count':0,'tasks':{a:shared_task(a) for a in adapter.robots},'recorded_image':'frames/000000.jpg','recorded_cameras':{adapter.observer_actor:'frames/'+adapter.observer_actor+'_000000.jpg'}}
+        public={'actors':actors,'frame':metadata.copy(),'communications':[],'decision_count':0,'tasks':{a:r['task'] for a,r in actors.items()},'recorded_image':'frames/000000.jpg','recorded_cameras':{adapter.observer_actor:'frames/'+adapter.observer_actor+'_000000.jpg'}}
         metadata['public_state']=public.copy();recorder.write(adapter.rgb(),metadata,{adapter.observer_actor:adapter.observer_rgb()});atomic_json(out/'public_snapshot.json',public)
     else:recorder.write(adapter.rgb(),metadata)
     recorder.close();(out/'summary.json').write_text(json.dumps({'prepared':True,'completed':False,'model_calls':0}))

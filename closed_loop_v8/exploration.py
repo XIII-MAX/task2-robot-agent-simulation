@@ -2,6 +2,9 @@
 import copy,math
 import numpy as np
 
+def supports_continuous_patrol(scenario):
+ return bool(scenario.get('vision_maintenance') or scenario.get('cooperation',{}).get('patrol_only'))
+
 def perspective_visible(eye,forward,target,focal_mm=15.,max_range=18.,resolution=(960,540)):
  f=np.asarray(forward,dtype=float);f/=np.linalg.norm(f);v=np.asarray(target)-eye;depth=float(v@f)
  if depth<=.02 or np.linalg.norm(v)>max_range:return False
@@ -27,6 +30,7 @@ class SearchState:
   result=[]
   for sid,sector in self.sectors.items():
    if sector['kind']!=self.kind or (sid in self.visited and not self.repeat_patrol):continue
+   if 'eligible_actors' in sector and self.id not in sector['eligible_actors']:continue
    if paired and sid!=self.own_sector:continue
    if not paired and sector.get('patrol_pair'):continue
    lease=self.leases.get(sid)

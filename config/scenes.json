@@ -1,6 +1,18 @@
 {
   "scenes": [
     {
+      "id": "user_scene001_wide",
+      "label": "用户 scene_001 · 全场空地协同巡检",
+      "index": "/home/dataset-assist-0/datasets/derived/scene001_wide_patrol/mission/scene_index.json",
+      "description": "五组空地交接后自主认领分区并循环巡检。空中覆盖清晰核心区，地面沿可辨道路的共享碰撞网格行动。"
+    },
+    {
+      "id": "user_scene001",
+      "label": "用户 scene_001 · 局部巡检（原配置）",
+      "index": "/home/dataset-assist-0/datasets/derived/scene001_automatic/atlas-console/scene_index.json",
+      "description": "用户上传的 scene_001，沿用已验证的局部可见碰撞网格和外围高斯。两台地面车、两架无人机。"
+    },
+    {
       "id": "crossfly_patrol",
       "label": "CrossFly · 全域分散巡检",
       "index": "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_patrol_v3/scene_index.json",

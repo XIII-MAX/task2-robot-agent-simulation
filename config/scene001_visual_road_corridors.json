@@ -1,0 +1,104 @@
+{
+  "scene_id": "scene_001",
+  "source": "centerlines reviewed from native scene_001 tile RGB mosaic in the normalized world frame",
+  "corridors": [
+    {
+      "id": "south-service-road",
+      "width": 5,
+      "points": [
+        [
+          -57,
+          -29
+        ],
+        [
+          -43,
+          -36
+        ],
+        [
+          -21,
+          -42
+        ],
+        [
+          7,
+          -43
+        ],
+        [
+          34,
+          -41
+        ],
+        [
+          61,
+          -37
+        ],
+        [
+          83,
+          -32
+        ],
+        [
+          109,
+          -34
+        ],
+        [
+          124,
+          -36
+        ]
+      ]
+    },
+    {
+      "id": "east-access",
+      "width": 5,
+      "points": [
+        [
+          124,
+          -36
+        ],
+        [
+          131,
+          -26
+        ],
+        [
+          129,
+          -10
+        ],
+        [
+          124,
+          6
+        ],
+        [
+          119,
+          23
+        ],
+        [
+          115,
+          39
+        ],
+        [
+          115,
+          49
+        ]
+      ]
+    },
+    {
+      "id": "west-loading-approach",
+      "width": 4,
+      "points": [
+        [
+          -57,
+          -29
+        ],
+        [
+          -61,
+          -23
+        ],
+        [
+          -62,
+          -17
+        ],
+        [
+          -64,
+          -11
+        ]
+      ]
+    }
+  ]
+}

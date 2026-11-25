@@ -150,7 +150,9 @@ class IsaacEnvironment:
                             from .incident import mission_duration_allowed
                             if not mission_duration_allowed(seconds,environment.policy):raise ValueError('invalid duration')
                             continuous=body.get('continuous_patrol',False)
-                            if type(continuous) is not bool or (continuous and not environment.policy.get('vision_maintenance')):raise ValueError('invalid continuous patrol mode')
+                            from .exploration import supports_continuous_patrol
+                            if type(continuous) is not bool or (continuous and not supports_continuous_patrol(environment.policy)):
+                                raise ValueError('invalid continuous patrol mode')
                             environment.restart_requested={'output':str(output),'mission':body['mission'].strip(),'seconds':seconds,'continuous_patrol':continuous}
                             environment.ready_to_restart=False
                             return {'accepted':True,'warm':True}

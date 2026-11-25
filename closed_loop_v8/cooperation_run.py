@@ -16,10 +16,13 @@ def latest_proposal(views):
     proposals=[v['proposal'] for v in views.values() if v.get('proposal')]
     return max(proposals,key=lambda p:(p.get('epoch',0),p.get('id','')),default=None)
 
-def shared_task(actor):
+def shared_task(actor,patrol_only=False):
+    if patrol_only:
+        return {'task_id':'PATROL','mission':'空地联合分区巡检','instruction':'完成配对区空地交接，再从可达候选区认领巡检点并报告实际到访。','capabilities':['search','communicate']}
     return {'task_id':'C1','mission':'搜索并联合围控仿真移动载荷','instruction':'只依据自身观测和邻域消息协商角色。数据过期立即暂停；全部必要成员确认并就位才能联合执行。','capabilities':['search','offer','track'] if actor.startswith('U') else ['search','offer','contain']}
 
 def public_snapshot(cfg,actors,drivers,pending,commands,states,target,metrics,router,now,decisions,fault,completed):
+    patrol_only=bool(cfg.get('cooperation',{}).get('patrol_only'))
     views={a:x.snapshot() for a,x in actors.items()};known=any(x.known_target for x in actors.values())
     proposal=metrics.get('proposal') or latest_proposal(views)
     phase='completed' if completed else 'holding' if metrics.get('enclosed') else 'reforming' if fault and proposal else 'paused' if any(v['phase']=='paused' for v in views.values()) else 'forming' if proposal else 'bidding' if known else 'searching'
@@ -30,27 +33,28 @@ def public_snapshot(cfg,actors,drivers,pending,commands,states,target,metrics,ro
     for a,actor in actors.items():
         command=commands.get(a,{});role=views[a]['role'];receipt=actor.receipts[-1] if actor.receipts else None
         skill='track_target' if role=='tracker' else 'joint_control' if role else 'search' if actor.started else 'stop'
-        rows[a]={'task':shared_task(a),'received':True,'received_at':0.,'pending':a in pending,'cooperation':views[a],
+        rows[a]={'task':shared_task(a,patrol_only),'received':True,'received_at':0.,'pending':a in pending,'cooperation':views[a],
                  'decision':{'explanation':actor.last_explanation,'sim_time':getattr(actor,'decision_time',0.),'model_receipt':receipt} if receipt else None,
                  'action':{'skill':skill,'status':'running' if command.get('skill')=='move' else 'succeeded','args':{'target':command.get('target')} if command.get('target') else {},'reason':command.get('reason','')}}
     frame={'sim_time':now,'agents':copy.deepcopy(states),'actions':{a:r['action'] for a,r in rows.items()},'objects':{'T1':target} if known else {},'cooperation_mission':mission}
-    return {'actors':rows,'frame':frame,'communications':copy.deepcopy(router.public_messages[-60:]),'decision_count':decisions,'patrol':{},'tasks':{a:shared_task(a) for a in actors}}
+    return {'actors':rows,'frame':frame,'communications':copy.deepcopy(router.public_messages[-60:]),'decision_count':decisions,'patrol':{},'tasks':{a:r['task'] for a,r in rows.items()}}
 
 def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31859,mission=None,keep_viewer=False,session=None,adapter_factory=None,gpu=None,*,continuous_patrol=False):
     from .run_demo import EventLog
     from .cooperation_adapter import CooperationAdapter
-    from .exploration import patrol_pair_progress
+    from .exploration import patrol_pair_progress,supports_continuous_patrol
     from .isaac_environment import IsaacEnvironment
     from .patrol_maintenance import ACTORS as MAINTENANCE_ACTORS, PatrolMaintenance, enabled as maintenance_enabled
     from .skills import SkillGateway
     config=Path(config);cfg=json.loads(config.read_text());validate_mission_assets(cfg);cfg['require_nurec']=True
     if gpu is not None:cfg['active_gpu']=int(gpu)
     cfg.update(interactive_view=True,follow_camera_agents=[]);settings=cfg['cooperation'];out=Path(output)
+    patrol_only=bool(settings.get('patrol_only'))
     out.mkdir(parents=True,exist_ok=False);log=EventLog(out/'events.jsonl');recorder=Recorder(out,mode);fleet={a:'aerial' if a.startswith('U') else 'ground' for a in cfg['starts']}
     profiles_config=load_settings(profiles) if mode=='live' else None
     drivers={a:CooperativeModel(a,fleet,profiles_config.for_agent(a,mode) if profiles_config else None,log,mode,
                                 history_turns=12 if continuous_patrol else None) for a in fleet}
-    manifest={'mode':mode,'scene':cfg,'robots':list(fleet),'tasks':{a:shared_task(a) for a in fleet},'mission':mission or cfg.get('mission','联合围控'),
+    manifest={'mode':mode,'scene':cfg,'robots':list(fleet),'tasks':{a:shared_task(a,patrol_only) for a in fleet},'mission':mission or cfg.get('mission','联合围控'),
               'scene_config_sha256':hashlib.sha256(config.read_bytes()).hexdigest(),'source_sha256':{n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in ('cooperation.py','cooperation_adapter.py','cooperation_models.py','cooperation_run.py',*(['exploration.py','controllers.py'] if settings.get('exploration') else []),*(['clear_core.py'] if settings.get('exploration',{}).get('clear_core') else []),*(['factory_roads.py','road_navigation.py','scene_automation.py','isaac_adapter.py'] if cfg.get('long_road_navigation') else []))},'model_profiles':{a:{'provider':d.client.profile.provider,'model':d.client.model} if d.client else {'provider':'MOCK_ONLY','model':'SCRIPTED_PREFLIGHT'} for a,d in drivers.items()}}
     atomic_json(out/'manifest.json',manifest);adapter=None;environment=None;pool=ThreadPoolExecutor(max_workers=len(fleet));pending={};commands={};last_motion={};motion_retry_at={};decisions=0;errors=0;started=time.monotonic()
     faults=None;first_joint=None;initial_tracker=None;pause_observed=False;tracker_changed=False;completed=False;last_metrics={};evidence=[];last_frame=-1;last_views={};search_audit=None;discovery_evidence=None;director_mission=None
@@ -58,8 +62,10 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     vision = None
     visual_finish_at = None
     visual_config = cfg.get('vision_maintenance')
-    if continuous_patrol and not visual_config:
-        raise ValueError('continuous patrol requires a visual patrol scenario')
+    if continuous_patrol and not supports_continuous_patrol(cfg):
+        raise ValueError('continuous patrol requires a patrol scenario')
+    if patrol_only and (not settings.get('exploration') or visual_config):
+        raise ValueError('patrol-only requires search sectors and a single patrol mode')
     manifest['continuous_patrol'] = continuous_patrol
     resumed_at = None
     model_failures = {}
@@ -105,12 +111,15 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             from .road_navigation import RoadDistance
             actor_settings['distance_fn']=RoadDistance(adapter.surface_map,cache_size=256)
         actors={a:CooperativeActor(a,k,fleet,actor_settings,log) for a,k in fleet.items()};router=LocalRouter(fleet,log,radius=settings.get('neighbor_radius',12.));judge=ContainmentJudge(settings)
+        if patrol_only and continuous_patrol:
+            for actor in actors.values():
+                actor.search.repeat_patrol=True
         if settings.get('exploration'):
             from .exploration import SearchAudit
             search_audit=SearchAudit(settings['exploration']['sectors'])
         gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg.get('sensor_radius',{'ground':2.,'aerial':6.}),mission_policy=cfg);environment.serve(port)
         if session is not None:environment.restart_root=Path(__file__).resolve().parents[1]/'runs'
-        for a in fleet:log.write(event='task_received',agent_id=a,sim_time=0.,task=shared_task(a))
+        for a in fleet:log.write(event='task_received',agent_id=a,sim_time=0.,task=shared_task(a,patrol_only))
         for frame in count() if continuous_patrol else range(int(seconds*30)):
             now=frame/30;last_frame=frame;adapter.cooperation_time=now;adapter.sensor_time=now;gateway.now=now
             environment.process_requests()
@@ -192,7 +201,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 director_mission={'phase':'forming' if proposal else 'searching','proposal':proposal,'target':target_now,'ground_max_distance':extent,'patrol_resumed_at':resumed_at}
                 adapter.direct_view(director_mission)
             stride = cfg.get('record_stride', 6)
-            if resumed_at is not None and now-resumed_at>=60:
+            if (resumed_at is not None and now-resumed_at>=60) or (patrol_only and continuous_patrol and now>=60):
                 stride = max(stride, 30)
             if maintenance and maintenance.phase in ('dispatching', 'deploying', 'starting', 'approach'):
                 stride = min(stride, 6)
@@ -201,12 +210,13 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             if maintenance:
                 maintenance.advance(timestamp, frame)
             states={a:adapter.state(a) for a in fleet}
+            if patrol_pairs:
+                patrol_progress=patrol_pair_progress(patrol_pairs,actors)
+                if not paired_patrol_logged and patrol_progress['confirmed']==patrol_progress['total']:
+                    log.write(event='paired_patrol_completed',sim_time=timestamp,**patrol_progress)
+                    paired_patrol_logged = True
             if vision:
                 if patrol_pairs:
-                    patrol_progress=patrol_pair_progress(patrol_pairs,actors)
-                    if not paired_patrol_logged and patrol_progress['confirmed']==patrol_progress['total']:
-                        log.write(event='paired_patrol_completed',sim_time=timestamp,**patrol_progress)
-                        paired_patrol_logged = True
                     if vision.phase=='patrolling' and all(actor.started for actor in actors.values()):
                         if any(row['ground']==vision.scout and row['ground_report'] for row in patrol_progress['pairs']):
                             vision.phase='approaching'
@@ -227,7 +237,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 target['sim_time']=timestamp
             for actor in actors.values():actor.now=timestamp
             views={a:x.snapshot() for a,x in actors.items()}
-            metrics = (dict(enclosed=False, complete=False, hold_seconds=0., reason='visual_lane_inspection') if vision
+            metrics = (dict(enclosed=False, complete=False, hold_seconds=0., reason='patrol_only' if patrol_only else 'visual_lane_inspection') if vision or patrol_only
                        else judge.update(timestamp, states, target['position'], views,
                                          allow_hold=maintenance is None or maintenance.complete))
             last_metrics=metrics;last_views=views
@@ -244,7 +254,20 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                     visual_finish_at = timestamp + 1.5
                 completed = (timestamp >= visual_finish_at and all(actor.started for actor in actors.values())
                              and (not patrol_pairs or paired_patrol_logged))
+            if search_audit:
+                search_audit.update(timestamp,states,actors)
+                if patrol_only and not continuous_patrol:
+                    completed = len(search_audit.visited)==len(search_audit.sectors) and (not patrol_pairs or paired_patrol_logged)
             public=public_snapshot(cfg,actors,drivers,pending,commands,states,target,metrics,router,timestamp,decisions,faults,completed)
+            if patrol_only:
+                patrol=public['frame']['cooperation_mission']
+                patrol['source']='native arrivals, independent Agent choices and bounded neighbor reports'
+                patrol['continuous_patrol']=dict(enabled=continuous_patrol,resumed_at=None)
+                if patrol_progress:patrol['paired_patrol']=patrol_progress
+                for actor,row in public['actors'].items():
+                    goal=row['cooperation']['search']['goal']
+                    if goal:
+                        row['task']=public['tasks'][actor]=dict(row['task'],task_id=goal,waypoint=commands[actor].get('target'))
             if maintenance:
                 maintenance.enrich(public, timestamp)
             if vision:
@@ -289,8 +312,9 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                                            model_receipt=vision.last['receipt'])
                     public['decision_count'] += len(vision.shots)
             if search_audit:
-                search_audit.update(timestamp,states,actors);public['frame']['search_mission']=search_audit.snapshot()
-                public['frame']['cooperation_mission']['search']=search_audit.snapshot()
+                search_proof=search_audit.snapshot()
+                public['frame']['search_mission']=search_proof
+                public['frame']['cooperation_mission']['search']=search_proof
                 if search_audit.discovery and not proposal and not faults:public['frame']['cooperation_mission']['phase']='locking' if search_audit.lock is None else 'bidding'
             public['frame']['camera']=adapter.camera_metadata()
             if completed and not record:adapter.world.render() if hasattr(adapter,'world') else None;record=True
@@ -315,7 +339,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 log.write(event='cooperation_mission_completed',sim_time=timestamp,metrics=metrics);break
             if (maintenance and maintenance.error) or (vision and vision.error):
                 break
-            if resumed_at is None and time.monotonic()-started>cfg.get('wall_time_budget_seconds',2400.):raise TimeoutError('joint-task wall time exhausted')
+            if resumed_at is None and not (patrol_only and continuous_patrol) and time.monotonic()-started>cfg.get('wall_time_budget_seconds',2400.):raise TimeoutError('joint-task wall time exhausted')
             if mode=='mock' and frame%30==0:time.sleep(0)
         for a in fleet:adapter.stop(a)
         # Drain inference without advancing physics or altering the accepted result.
@@ -342,6 +366,10 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 'communication':{'maximum_fanout':router.maximum_fanout,'deliveries':router.deliveries,'drops':router.drops,'mode':'simulated bounded XY neighbors'},
                 'limitations':['simulated semantic detection, not VLM','geometric dynamic containment, not grasping or a sealed fence','absolute scene scale remains unverified']}
         if search_audit:result['search_mission']=dict(search_audit.snapshot(),discovery_evidence=discovery_evidence)
+        if patrol_only:
+            result['continuous_patrol']=dict(enabled=continuous_patrol,resumed_at=None)
+            if patrol_progress:result['paired_patrol']=patrol_progress
+            result['limitations']=['coverage counts confirmed sector arrivals','absolute scene scale remains unverified']
         if maintenance:result['maintenance']=maintenance.snapshot()
         if vision:
             result['vision'] = vision.snapshot()

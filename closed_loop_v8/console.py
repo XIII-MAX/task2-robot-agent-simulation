@@ -70,7 +70,8 @@ class RunController:
             selected=Path(entry['index'])
         config=resolve_scene_index(selected)
         scenario=read_json(config,{})
-        continuous=duration is None and bool(scenario.get('vision_maintenance'))
+        from .exploration import supports_continuous_patrol
+        continuous=duration is None and supports_continuous_patrol(scenario)
         from .incident import mission_duration_allowed
         if duration is not None and not mission_duration_allowed(duration,scenario):raise ValueError('任务时长需在5秒与场景配置上限之间')
         config_hash=hashlib.sha256(Path(config).read_bytes()).hexdigest()

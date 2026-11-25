@@ -71,6 +71,7 @@ def paired_patrol_view(spec, pairs, states, now):
     separation = float(np.linalg.norm(delta))
     target = ground.copy()
     target[:2] += delta*(.42*min(1.,45./max(separation,1.)))
-    altitude = 78.+.35*min(separation,45.)
-    eye = target + [-10.,-19.,altitude]
+    base_altitude = spec.get('patrol_pair_altitude', 78.)
+    altitude = base_altitude+.35*min(separation,45.)
+    eye = target + [-10.*base_altitude/78.,-19.*base_altitude/78.,altitude]
     return eye.tolist(), target.tolist(), pair

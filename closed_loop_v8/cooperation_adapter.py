@@ -60,7 +60,8 @@ class CooperationAdapter(IsaacAdapter):
         self.target_body = None
         self.target_path = None
         self.visual_inspection = bool(scenario.get('vision_maintenance'))
-        if not self.visual_inspection:
+        self.patrol_only = bool(scenario['cooperation'].get('patrol_only'))
+        if not self.visual_inspection and not self.patrol_only:
             self._initialize_mobile_target()
         self.observer_camera=Camera('/World/Cameras/CooperationObserver',resolution=(960,540));self.observer_camera.initialize()
         self.observer_camera.set_focal_length(float(scenario.get('aerial_camera_focal_mm',600.))/10);self.observer_camera.set_clipping_range(.02,5000.)
@@ -190,7 +191,7 @@ class CooperationAdapter(IsaacAdapter):
             self.director_pair = None
             return
         pairs = self.scenario['cooperation'].get('exploration', {}).get('patrol_pairs', [])
-        if self.visual_inspection and pairs:
+        if (self.visual_inspection or self.patrol_only) and pairs:
             from .clear_core import paired_patrol_view
             eye,target,pair = paired_patrol_view(self.scenario['cooperation']['director'],pairs,
                                                {a:self.state(a) for a in self.robots},self.cooperation_time)
@@ -246,13 +247,13 @@ class CooperationAdapter(IsaacAdapter):
             observed=self.camera_estimates.get(actor) if wide else None
             # This is the actor's received/native estimate, never target_state().
             # A crossing approach must go around the load before taking its side.
-            direct=wide and direct_segment_supported(self.surface_map,start,target) and peer_segment_clear(start,target,peers) and (not observed or peer_segment_clear(start,target,[observed['position']],1.25))
+            direct=wide and actor not in self.surface_map.patrol_masks and direct_segment_supported(self.surface_map,start,target) and peer_segment_clear(start,target,peers) and (not observed or peer_segment_clear(start,target,[observed['position']],1.25))
             self.controllers[actor].allow_reverse=direct
             if direct:
                 self.paths[actor]=[];self.targets[actor]=exact;self._move_requests[actor]=target;return True
             if peers or observed:
                 from .scene_automation import NavigationError
-                try:route=approach_navigation(self.surface_map,start,peers,observed).plan(start[:2],target)
+                try:route=approach_navigation(self.surface_map,start,peers,observed).plan(start[:2],target,actor=actor)
                 except NavigationError:
                     # A blocked approach must wait for the moving estimate or
                     # peer to clear, not fall back to a route through the load.
@@ -277,6 +278,7 @@ class CooperationAdapter(IsaacAdapter):
         return rgba[:,:,:3].astype(np.uint8)
     def reset_episode(self):
         self.director_focus = self.director_pair = None
-        self.cooperation_time=-1.;self.camera_mode='search';self._target_ready=False;super().reset_episode();self._target_ready=not self.visual_inspection
+        self.cooperation_time=-1.;self.camera_mode='search';self._target_ready=False;super().reset_episode()
+        self._target_ready=not self.visual_inspection and not self.patrol_only
         self._previous_target=None;self._move_requests={};self._long_approach_anchors={};self._heading=.3
         self.target_audit.update(runtime_pose_writes=0,force_steps=0,distance_m=0.,maximum_speed_mps=0.,support_violations=0)
