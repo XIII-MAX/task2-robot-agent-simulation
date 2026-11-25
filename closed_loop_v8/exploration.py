@@ -26,7 +26,8 @@ class SearchState:
   if self.own is None:return []
   paired=self.pair and self.pair_arrival is None
   if paired and self.kind=='ground' and self.partner_report is None:return []
-  if not self.repeat_patrol and self.pair_arrival and self.cfg.get('reserved_scout')==self.id:return []
+  if (not self.repeat_patrol and self.pair_arrival and self.cfg.get('reserved_scout')==self.id
+      and max(1,len(self.history))>=self.cfg.get('scout_patrol_visits',1)):return []
   result=[]
   for sid,sector in self.sectors.items():
    if sector['kind']!=self.kind or (sid in self.visited and not self.repeat_patrol):continue
@@ -112,13 +113,18 @@ def patrol_pair_progress(pairs, actors):
 
 class SearchAudit:
  """Read-only operator/acceptance metrics. Never supplies goals to Actors."""
- def __init__(self,sectors):self.sectors=copy.deepcopy(sectors);self.trails={};self.discovery=None;self.lock=None;self.visited={};self.own_visits={}
+ def __init__(self,sectors):
+  self.sectors=copy.deepcopy(sectors);self.trails={};self.discovery=None;self.lock=None
+  self.visited={};self._searches={};self._visit_cursors={}
  def update(self,now,states,actors):
   for a,s in states.items():
    trail=self.trails.setdefault(a,[])
    if not trail or math.dist(trail[-1][:2],s['position'][:2])>.5:trail.append(list(s['position'][:2]));self.trails[a]=trail[-256:]
    if actors[a].search:
-    self.own_visits[a]=actors[a].search.snapshot()
-    for row in actors[a].search.history:self.visited[row['sector_id']]=dict(row,actor=a)
+    search=actors[a].search
+    self._searches[a]=search
+    history=search.history
+    for row in history[self._visit_cursors.get(a,0):]:self.visited[row['sector_id']]=dict(row,actor=a)
+    self._visit_cursors[a]=len(history)
  def snapshot(self):
-  return {'sectors':self.sectors,'visited':copy.deepcopy(self.visited),'visited_count':len(self.visited),'total':len(self.sectors),'discovery':copy.deepcopy(self.discovery),'lock':copy.deepcopy(self.lock),'trails':copy.deepcopy(self.trails),'actors':copy.deepcopy(self.own_visits),'scope':'actual arrivals at model-selected search sectors; not pixel-complete visibility or online SLAM'}
+  return {'sectors':self.sectors,'visited':copy.deepcopy(self.visited),'visited_count':len(self.visited),'total':len(self.sectors),'discovery':copy.deepcopy(self.discovery),'lock':copy.deepcopy(self.lock),'trails':copy.deepcopy(self.trails),'actors':{a:s.snapshot() for a,s in self._searches.items()},'scope':'actual arrivals at model-selected search sectors; not pixel-complete visibility or online SLAM'}

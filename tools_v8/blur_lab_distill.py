@@ -20,9 +20,9 @@ def distill(ply,manifest,baseline,fixed,output,steps=60):
     count,dtype,offset=header(ply);data=np.memmap(ply,dtype=dtype,mode='r',offset=offset,shape=(count,))
     xyz=np.column_stack([data[n] for n in ('x','y','z')]);alignment=SceneAlignment.from_dict(cfg['alignment']);world=alignment.transform(xyz)
     # Freeze these world-space regions before observing generated outputs.
-    boxes=[{'id':'courtyard','bounds':[[180,-115,-5],[245,-50,25]]},
+    boxes=cfg.get('roi_world_boxes',[{'id':'courtyard','bounds':[[180,-115,-5],[245,-50,25]]},
            {'id':'ground','bounds':[[265,218,-14],[295,246,2]]},
-           {'id':'north','bounds':[[208,688,28],[250,726,55]]}]
+           {'id':'north','bounds':[[208,688,28],[250,726,55]]}])
     selected=np.zeros(count,bool)
     for box in boxes:
         low,high=np.array(box['bounds']);selected|=np.all((world>=low)&(world<=high),axis=1)
@@ -77,7 +77,7 @@ def distill(ply,manifest,baseline,fixed,output,steps=60):
     assert geometry_hash(candidate)==original_geometry
     outside_ids=np.flatnonzero(~selected)
     assert all(np.array_equal(candidate[f'f_dc_{i}'][outside_ids],data[f'f_dc_{i}'][outside_ids]) for i in range(3))
-    target=out/'scene002_generated_appearance_UNVERIFIED.ply'
+    target=out/(cfg['scene_id'].replace('_','')+'_generated_appearance_UNVERIFIED.ply')
     with Path(ply).open('rb') as f:ply_header=f.read(offset)
     with target.open('wb') as f:f.write(ply_header);candidate.tofile(f)
     report={'method':'experimental GSFixer-guided ROI DC-color distillation, geometry frozen','output_ply':str(target),

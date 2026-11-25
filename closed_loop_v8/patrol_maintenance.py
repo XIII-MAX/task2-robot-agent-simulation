@@ -24,6 +24,8 @@ PATROL_CHECKPOINTS = (WAIT, (EXIT_X + .12, LANE_Y))
 
 
 def enabled(config):
+    if config.get('scene_id') == 'scene_001':
+        return bool(config.get('vision_maintenance'))
     return config.get('scene_id') == 'scene_002' and bool(config.get('long_road_navigation'))
 
 
@@ -33,6 +35,7 @@ class PatrolMaintenance:
         self.log = log
         self.mode = mode
         self.profiles = profiles
+        self.cancel_requested = None
         self.phase = 'standby'
         self.deployed_at = None
         self.dispatched_at = None
@@ -120,6 +123,8 @@ class PatrolMaintenance:
         actions[CONTINUE_PATROL] = ('H1', '接续已验证通道的循环巡检，保持与其他机器人安全间距。')
         self.agents = MaintenanceAgents(self.mode, self.profiles, self.log, actions=actions, policies=policies,
                                         destinations={'report_passage': recipients, CONTINUE_PATROL: recipients})
+        for client in self.agents.clients.values():
+            client.cancel_requested = self.cancel_requested
         self.agents.outbox[observer] = [{
             'sender': observer, 'recipients': list(ACTORS), 'action': 'native_patrol_sighting',
             'message': f'巡检发现 {self.incident_id} 异常，请复核指定通道并清除同一阻塞物。',

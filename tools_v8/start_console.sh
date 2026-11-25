@@ -4,6 +4,10 @@ TASK2_PROJECT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 TASK2_PYTHON="${TASK2_PYTHON:-/home/batchcom/miniconda3/envs/env_isaaclab/bin/python}"
 TASK2_SCENE_INDEX="${TASK2_SCENE_INDEX:-$("$TASK2_PYTHON" -c 'import json,sys;print(json.load(open(sys.argv[1]))["scene_index"])' "$TASK2_PROJECT/config/platform.json")}"
 TASK2_URL=http://127.0.0.1:31880
+if [[ -z "${TASK2_MAINTENANCE_ASSETS:-}" && -f "$TASK2_PROJECT/../assets/maintenance_isaac_5_1/.prepared" ]]; then
+  TASK2_MAINTENANCE_ASSETS="$(realpath "$TASK2_PROJECT/../assets/maintenance_isaac_5_1")"
+  export TASK2_MAINTENANCE_ASSETS
+fi
 cd "$TASK2_PROJECT"
 mkdir -p runs
 if ! curl -fsS "$TASK2_URL/health" >/dev/null 2>&1; then

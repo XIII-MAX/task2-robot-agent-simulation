@@ -198,12 +198,12 @@ class CooperativeActor:
     def all_ready(self):
         return bool(self.proposal) and all(a in self.acks and a in self.readies and self.readies[a].get('ready') and self.now-self.readies[a]['received_at']<=2 for a in self.proposal['members'].values())
     def model_request(self,now):
-        self.now=now;tool=None
+        self.now=now;tool=None;search_candidates=None
         if not self.started:tool='begin_search'
         elif self.leader and not self.volunteered:tool='offer_support'
         elif self.proposal and self.role() and not self.accepted:tool='accept_team'
         elif self.clear_core_mode() and self.kind=='aerial' and self.known_target and not self.role() and self.response_receipt is None and self.report_received_at is not None and now-self.report_received_at>=self.cfg['exploration'].get('response_bid_grace_seconds',2.) and self.id in self.response_candidates():tool='approach_report'
-        elif self.search and self.continue_search() and self.search.goal is None and self.search.candidates(now):tool='select_search_sector'
+        elif self.search and self.continue_search() and self.search.goal is None and (search_candidates:=self.search.candidates(now)):tool='select_search_sector'
         elif self.id==self.leader and not self.proposal and now>=self._cooldown:
             bids=self.eligible_bids();ground=[a for a in bids if self.fleet[a]=='ground'];air=[a for a in bids if self.fleet[a]=='aerial']
             if len(ground)>=3 and air and now-self.last_emit.get('first_bid',now)>=1.:tool='propose_team'
@@ -216,7 +216,7 @@ class CooperativeActor:
              'quarantined_trackers':sorted(a for a,t in self.quarantine.items() if t>now)}
         if self.search and self.search.pair:
             obs['task']='空中先抵达配对巡检点并回报；地面收到配对无人机报告后到同一点复核，再回传确认。之后继续分区巡检。'
-        if tool=='select_search_sector':obs.update(search_candidates=self.search.candidates(now),search_knowledge=self.search.snapshot())
+        if tool=='select_search_sector':obs.update(search_candidates=search_candidates,search_knowledge=self.search.snapshot())
         if tool=='approach_report':obs.update(response_candidates=self.response_candidates(),response_distance=math.dist(self.own['position'][:2],self.known_target['position'][:2]),report_age=now-self.known_target['sim_time'])
         return {'tool':tool,'observation':obs}
 

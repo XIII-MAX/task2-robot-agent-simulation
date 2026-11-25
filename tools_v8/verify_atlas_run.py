@@ -22,7 +22,11 @@ def verify(folder):
         require(len(matches)==1,f'expected exactly one {name}')
         return matches[0]
 
-    require(summary['completed'] and summary['native_physics'] and summary['model_live_verified'],
+    continuous = summary.get('continuous_patrol', {})
+    resumed = continuous.get('resumed_at')
+    finished = summary['completed'] or (continuous.get('enabled') and resumed is not None
+                                        and summary.get('stopped_by_user'))
+    require(finished and summary['native_physics'] and summary['model_live_verified'],
             'expected a completed native, live-model run')
     require(summary['surface_guard']['violations']==0,'native road support was violated')
     patrol = one('paired_patrol_completed')
@@ -50,6 +54,17 @@ def verify(folder):
             and spawn['deployment']==deployment['deployment_anchors'], 'invalid dynamic deployment')
 
     actions = [row for row in events if row['event']=='maintenance_message']
+    if continuous.get('enabled'):
+        resumed_event = one('fleet_patrol_resumed')
+        require(resumed_event['sim_time']==resumed and resumed_event['scout']==incident['observer'],
+                'expected patrol resumption after the same incident')
+        followup = [row for row in actions if row['action']=='continue_lane_patrol']
+        require(len(followup)==1 and followup[0]['sender']=='H1'
+                and ('H1',followup[0]['receipt']['response_id']) in receipts,
+                'H1 needs a live Agent decision to join the continuing patrol')
+        require(any(row['event']=='search_sector_visited' and row['sim_time']>resumed
+                    for row in events), 'fleet patrol did not continue after clearance')
+        actions = [row for row in actions if row['action']!='continue_lane_patrol']
     require([row['action'] for row in actions]==['begin_patrol','report_obstruction','remove_obstruction',
             'report_release','verify_lane','report_passage'], 'maintenance actions out of order')
     require([row['sender'] for row in actions]==['H1','H1','M1','M1','H1','H1']

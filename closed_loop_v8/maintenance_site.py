@@ -88,20 +88,39 @@ def select_site(surface, arena_center, preferred=None):
 
 
 def factory_site(scenario):
-    if scenario.get('scene_id') != 'scene_002' or not scenario.get('require_nurec'):
-        raise ValueError('the factory maintenance workcell requires the accepted scene_002 reconstruction')
+    scene_id = scenario.get('scene_id')
+    if scene_id not in ('scene_001','scene_002') or not scenario.get('require_nurec'):
+        raise ValueError('the factory maintenance workcell requires an accepted reconstruction')
     if not scenario.get('terrain_visible') or not scenario.get('gaussian_activity_exclusion'):
         raise ValueError('the factory maintenance workcell requires the shared visible road mesh')
     if scenario.get('collision_boxes'):
         raise ValueError('additional box colliders have not been evaluated at the maintenance workcell')
     surface = SurfaceMap.load(scenario['navigation_map'])
     showcase = scenario.get('maintenance_showcase', {})
-    origin, relief = select_site(surface, scenario['cooperation']['arena']['center'], showcase.get('worksite_xy'))
+    if scene_id == 'scene_001':
+        from .maintenance import PICKUP
+
+        vision = scenario['vision_maintenance']
+        point = np.asarray(vision['worksite_xy'], dtype=float)
+        station = vision['station_xy']
+        if point.shape != (2,) or not surface.is_safe(point) or not surface.body_is_clear(point):
+            raise ValueError('scene_001 fixture position is outside the clear road')
+        if not surface.is_safe(station) or not surface.body_is_clear(station):
+            raise ValueError('scene_001 observation station is outside the clear road')
+        origin = np.array([*point, surface.z(point, reference=True)])
+        # Check the same deployment footprint for the full fixture offset envelope.
+        for dx in (-.08, 0., .08):
+            plan_incident_site(surface, origin + PICKUP + [dx, 0., 0.],
+                               [station], lambda _: True)
+        relief = None
+    else:
+        origin, relief = select_site(surface, scenario['cooperation']['arena']['center'], showcase.get('worksite_xy'))
     info = {
-        'id': 'scene_002',
-        'label': 'scene_002 · 厂区现场清障',
+        'id': scene_id,
+        'label': f'{scene_id} · 厂区现场清障',
         'factory_origin_world': origin.tolist(),
         'ground_relief_m': relief,
+        'deployment_relief_limit_m': MAX_RELIEF,
         'metric_status': metric_status(scenario),
         'ground': 'shared_factory_road_mesh',
         'source_ply_sha256': scenario.get('source_ply_sha256'),

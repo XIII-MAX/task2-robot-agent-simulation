@@ -1,0 +1,17 @@
+{
+  "views": [
+    ["south_a", [-12, -43, -3], [12, -39, -3.5], "condition"],
+    ["south_b", [-12, -42, -2.8], [12, -39, -3.5], "consistency_only"],
+    ["south_c", [-12, -44, -2.8], [12, -39, -3.5], "consistency_only"],
+    ["east_a", [115, -54, 8], [130, -20, 1], "condition"],
+    ["east_b", [116, -54, 8.5], [130, -20, 1], "consistency_only"],
+    ["west_a", [-105, -53, 22], [-68, -22, 0], "condition"],
+    ["west_b", [-103, -53, 22], [-68, -22, 0], "consistency_only"]
+  ],
+  "roi_world_boxes": [
+    {"id": "south", "bounds": [[-8, -59, -12], [33, -26, 15]]},
+    {"id": "east", "bounds": [[119, -37, -10], [146, -4, 20]]},
+    {"id": "west", "bounds": [[-102, -54, -14], [-52, 3, 28]]}
+  ],
+  "consistency_pairs": [["south_a", "south_b"], ["south_a", "south_c"], ["east_a", "east_b"], ["west_a", "west_b"]]
+}

@@ -1,4 +1,4 @@
-"""Prepare a vision-inspected physical lane in the accepted scene_002 index."""
+"""Prepare a vision-inspected physical lane in an accepted scene index."""
 import argparse
 import hashlib
 import json
@@ -62,6 +62,9 @@ def prepare(source, output, clear_lane=False, paired_patrol=False):
     original = Path(index['scene_config'])
     scene = json.loads(original.read_text(encoding='utf-8'))
     nav = SurfaceMap.load(scene['navigation_map'])
+    if scene.get('scene_id') == 'scene_001':
+        configure_wide_patrol(scene, nav, clear_lane)
+        return write_index(index, original, scene, output)
     origin, _ = factory_site(scene)
     scout = 'G4'
     start = (origin + [.36,-2.70,0.])[:2]
@@ -78,6 +81,33 @@ def prepare(source, output, clear_lane=False, paired_patrol=False):
                  mission_seconds=180., wall_time_budget_seconds=720.)
     if paired_patrol:
         configure_paired_patrol(scene, nav, scout, station)
+    return write_index(index, original, scene, output)
+
+
+def configure_wide_patrol(scene, nav, clear_lane):
+    cooperation = scene['cooperation']
+    exploration = cooperation['exploration']
+    if not cooperation.get('patrol_only') or len(exploration.get('patrol_pairs', [])) != 5:
+        raise ValueError('scene_001 vision requires the full core patrol configuration')
+    scout = 'G2'
+    worksite = np.array([130.4, -18.8])
+    station = (worksite + [.36,-1.83]).tolist()
+    pair = next(row for row in exploration['patrol_pairs'] if row['ground'] == scout)
+    paired_point = next(row['position'] for row in exploration['sectors']
+                        if row['id'] == pair['ground_sector'])
+    nav.plan(paired_point, station, actor=scout)
+    exploration.update(reserved_scout=scout, scout_patrol_visits=3)
+    scene.update(
+        vision_maintenance=dict(scout=scout, station_xy=station, worksite_xy=worksite.tolist(),
+                                patrol_required=True, test_obstruction=not clear_lane),
+        scene_label='scene_001 · 空地全域巡检与视觉清障',
+        mission=('五组空地机器人互相回报并分区巡检。G2 完成配对复核和分区巡检后，用原生相机检查东侧通道。'
+                 '若视觉模型识别出异常，H1 到场复检，Franka 搬移同一物体，复拍确认后继续巡检。'),
+    )
+    factory_site(scene)
+
+
+def write_index(index, original, scene, output):
     output = Path(output).resolve()
     output.mkdir(parents=True,exist_ok=False)
     config = output/'scene_config.json'

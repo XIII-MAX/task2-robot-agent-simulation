@@ -68,7 +68,8 @@ def evaluate(source, candidate, manifest, baseline, generated, distilled, reload
     if not changed or any(not n.startswith('f_dc_') for n in changed):raise ValueError('unexpected PLY edits')
     geometry_equal=geometry_hash(original)==geometry_hash(saved)
     if not geometry_equal:raise ValueError('saved geometry changed')
-    views=json.loads(Path(manifest).read_text())['views'];baseline=Path(baseline);generated=Path(generated)
+    spec=json.loads(Path(manifest).read_text())
+    views=spec['views'];baseline=Path(baseline);generated=Path(generated)
     distilled=Path(distilled);reloaded=Path(reloaded);reload_checks=[]
     for view in views:
         name=view['id']+'.png';before=image(distilled/name);after=image(reloaded/name)
@@ -76,7 +77,7 @@ def evaluate(source, candidate, manifest, baseline, generated, distilled, reload
         if error>1/255+1e-6:raise ValueError('saved candidate render differs from optimized in-memory render')
         reload_checks.append({'view':view['id'],'max_reload_rgb_difference':error})
     pairs=[]
-    for a_id, b_id in [('courtyard_a','courtyard_b'),('courtyard_a','courtyard_c'),('ground_a','ground_b'),('north_a','north_b')]:
+    for a_id,b_id in spec.get('consistency_pairs',[('courtyard_a','courtyard_b'),('courtyard_a','courtyard_c'),('ground_a','ground_b'),('north_a','north_b')]):
         a=next(v for v in views if v['id']==a_id);b=next(v for v in views if v['id']==b_id)
         src, dst=projection_pairs(a,b,reloaded);row={'from':a_id,'to':b_id,'matched_pixels':len(src)}
         for label, folder in [('baseline',baseline),('candidate',reloaded)]:

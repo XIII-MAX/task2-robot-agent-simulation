@@ -6,8 +6,9 @@ from closed_loop_v8.geometry import camera_quaternion,quaternion_matrix
 from closed_loop_v8.physical_contract import environment_alignment
 
 
-def capture(config,raw_usdz,output):
+def capture(config,raw_usdz,output,experiment=None):
     from closed_loop_v8.isaac_adapter import IsaacAdapter
+    plan=json.loads(Path(experiment).read_text(encoding='utf-8')) if experiment else {}
     cfg=json.loads(Path(config).read_text());cfg.update(starts={},sectors={},follow_camera_agents=[],active_gpu=1,
         resolution=[768,512],require_surface_guard=False,render_aa=0,interactive_view=False)
     out=Path(output);out.mkdir(parents=True,exist_ok=False);adapter=IsaacAdapter(cfg,out)
@@ -25,6 +26,8 @@ def capture(config,raw_usdz,output):
             ('courtyard_c',[198,-130,20],[205,-70,1],'consistency_only'),
             ('ground_a',[272,225,-8],[279,229,-9.5],'condition'),('ground_b',[272.5,225,-8],[279,229,-9.5],'consistency_only'),
             ('north_a',[230,680,52],[230,710,34],'condition'),('north_b',[232,680,52],[230,710,34],'consistency_only')]
+        if plan:
+            cameras=plan['views']
         for mode in ('raw_native','hybrid_native'):
             for prim,visible in ((raw,mode=='raw_native'),(hybrid,mode=='hybrid_native'),(terrain,mode=='hybrid_native')):
                 if prim:UsdGeom.Imageable(prim).MakeVisible() if visible else UsdGeom.Imageable(prim).MakeInvisible()
@@ -46,10 +49,13 @@ def capture(config,raw_usdz,output):
             'camera_pose_origin':'designed virtual cameras; not recovered training poses','real_training_images_available':False,
             'real_camera_poses_available':False,'real_rgb_or_depth_gt_available':False,
             'scope':'fixed native raw/hybrid comparison; not independently measured reconstruction accuracy','model_calls':0}
+        if plan:
+            manifest.update(roi_world_boxes=plan['roi_world_boxes'],consistency_pairs=plan['consistency_pairs'])
         (out/'manifest.json').write_text(json.dumps(manifest,indent=2));print('BLUR_BASELINE_CAPTURE_COMPLETE',flush=True)
     finally:adapter.close()
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--config',required=True);p.add_argument('--raw-usdz',required=True);p.add_argument('--output',required=True)
-    a=p.parse_args();capture(a.config,a.raw_usdz,a.output)
+    p.add_argument('--experiment')
+    a=p.parse_args();capture(a.config,a.raw_usdz,a.output,a.experiment)
