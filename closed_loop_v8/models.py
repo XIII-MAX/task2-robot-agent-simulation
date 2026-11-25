@@ -5,6 +5,7 @@ No provider credentials or reasoning traces are written to event logs.
 from __future__ import annotations
 
 from dataclasses import dataclass,field
+from concurrent.futures import CancelledError
 import math
 import copy
 import json
@@ -90,6 +91,7 @@ class AgentModel:
             raise ValueError(f'{key_name} missing; live model not started')
         self.model, self.calls, self.successes = self.profile.model, 0, 0
         self.last_receipt=None
+        self.cancel_requested=None
 
     @staticmethod
     def content_json(content):
@@ -104,11 +106,14 @@ class AgentModel:
 
     def turn(self, messages, tools=None, *, layer='device', tick=None):
         profile = self.profile
+        cancel = self.cancel_requested
+        if cancel is not None and cancel.is_set():raise CancelledError()
         payload = profile.payload(messages, tools)
         # The bounded slot only gates inference, never the simulation thread.
         if not self._slots.acquire(timeout=profile.timeout): raise TimeoutError('model queue timeout')
         try:
             for attempt in range(1, profile.attempts+1):
+                if cancel is not None and cancel.is_set():raise CancelledError()
                 self.calls += 1
                 started = time.perf_counter()
                 try:
@@ -117,6 +122,7 @@ class AgentModel:
                         method='POST')
                     with urllib.request.urlopen(request, timeout=profile.timeout) as response:
                         result = json.loads(response.read(8*1024*1024).decode())
+                    if cancel is not None and cancel.is_set():raise CancelledError()
                     choice = result['choices'][0]
                     if choice.get('finish_reason') == 'length': raise ValueError('model response truncated')
                     message = choice['message']
@@ -138,6 +144,7 @@ class AgentModel:
                         latency_ms=round((time.perf_counter()-started)*1000,2),status='success')
                     # Keep the full assistant message for provider-required protocol fields.
                     return copy.deepcopy(message)
+                except CancelledError:raise
                 except Exception as exc:
                     code = getattr(exc,'code',None)
                     reasons={'model response truncated':'response_truncated','empty assistant response':'empty_response',

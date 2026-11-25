@@ -20,7 +20,7 @@ class IsaacEnvironment:
         self.policy=mission_policy or {};self.communication_range=float(self.policy.get('communication_range_m',12.))
         if not math.isfinite(self.communication_range) or self.communication_range<=0:raise ValueError('invalid communication range')
         self.inboxes={a:[] for a in gateway.epochs};self.seen=set();self.queue=queue.Queue(maxsize=64)
-        self.server=None;self.stop_requested=False
+        self.server=None;self.stop_requested=False;self.mission_stop=threading.Event()
         self.communication_calls={}
         self.restart_requested=None;self.restart_root=None;self.ready_to_restart=False
 
@@ -161,7 +161,15 @@ class IsaacEnvironment:
                             return {'jsonrpc':'2.0','id':body.get('id'),'result':result}
                         if self.path=='/rpc' and body.get('method')=='SendMessage':
                             return {'jsonrpc':'2.0','id':body.get('id'),'result':environment.send_message(actor,body['params']['message'])}
-                        if self.path=='/close':environment.stop_requested=True;return {'closed':True}
+                        if self.path=='/stop-mission' and method=='POST':
+                            if not environment.policy.get('cooperation',{}).get('patrol_only') or environment.restart_root is None:
+                                raise ValueError('resident mission stop is not enabled')
+                            environment.mission_stop.set()
+                            return {'accepted':True}
+                        if self.path=='/close':
+                            environment.stop_requested=True
+                            environment.mission_stop.set()
+                            return {'closed':True}
                         raise ValueError('unsupported route')
                     event=threading.Event();box={};deadline=time.monotonic()+10
                     environment.queue.put_nowait((execute,event,box,deadline))

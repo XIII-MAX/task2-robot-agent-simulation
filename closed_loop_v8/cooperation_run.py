@@ -59,6 +59,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     atomic_json(out/'manifest.json',manifest);adapter=None;environment=None;pool=ThreadPoolExecutor(max_workers=len(fleet));pending={};commands={};last_motion={};motion_retry_at={};decisions=0;errors=0;started=time.monotonic()
     faults=None;first_joint=None;initial_tracker=None;pause_observed=False;tracker_changed=False;completed=False;last_metrics={};evidence=[];last_frame=-1;last_views={};search_audit=None;discovery_evidence=None;director_mission=None
     maintenance = None
+    viewer_retained = False
     vision = None
     visual_finish_at = None
     visual_config = cfg.get('vision_maintenance')
@@ -119,11 +120,14 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             search_audit=SearchAudit(settings['exploration']['sectors'])
         gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg.get('sensor_radius',{'ground':2.,'aerial':6.}),mission_policy=cfg);environment.serve(port)
         if session is not None:environment.restart_root=Path(__file__).resolve().parents[1]/'runs'
+        if patrol_only:
+            for driver in drivers.values():
+                if driver.client:driver.client.cancel_requested=environment.mission_stop
         for a in fleet:log.write(event='task_received',agent_id=a,sim_time=0.,task=shared_task(a,patrol_only))
         for frame in count() if continuous_patrol else range(int(seconds*30)):
             now=frame/30;last_frame=frame;adapter.cooperation_time=now;adapter.sensor_time=now;gateway.now=now
             environment.process_requests()
-            if environment.stop_requested:break
+            if environment.stop_requested or environment.mission_stop.is_set():break
             states={a:adapter.state(a) for a in fleet};router.deliver(actors,states,now)
             if search_audit:adapter.camera_estimates={a:copy.deepcopy(x.known_target) for a,x in actors.items() if x.known_target}
             for a,future in list(pending.items()):
@@ -342,10 +346,12 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             if resumed_at is None and not (patrol_only and continuous_patrol) and time.monotonic()-started>cfg.get('wall_time_budget_seconds',2400.):raise TimeoutError('joint-task wall time exhausted')
             if mode=='mock' and frame%30==0:time.sleep(0)
         for a in fleet:adapter.stop(a)
+        stopped = environment.stop_requested or environment.mission_stop.is_set()
+        viewer_retained = bool(stopped and not environment.stop_requested and keep_viewer and session is not None and patrol_only)
         # Drain inference without advancing physics or altering the accepted result.
         inference_drained=True
         for a,future in list(pending.items()):
-            if environment.stop_requested and not future.done():
+            if stopped and not future.done():
                 inference_drained=future.cancel() and inference_drained
                 continue
             try:future.result(timeout=120);drivers[a].feedback({'status':'canceled','reason':'simulation ended'})
@@ -358,7 +364,12 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 receipts.extend({'actor': msg['sender'], 'receipt': msg['receipt']}
                                 for actor in MAINTENANCE_ACTORS for msg in maintenance.agents.outbox[actor])
         model_verified=mode=='live' and all(any(r['actor']==a and r['receipt'].get('mode')=='live' for r in receipts) for a in expected)
-        result={'completed':completed,'stopped_by_user':bool(environment.stop_requested),'mode':mode,'native_physics':bool(adapter.native_physics),'model_live_verified':model_verified,'inference_drained':inference_drained,
+        if viewer_retained:
+            # Model-only tasks have no physics access. Calls already sent to the provider
+            # may finish, while queued calls and retries are canceled for this mission.
+            pool.shutdown(wait=False,cancel_futures=True)
+            environment.ready_to_restart=True
+        result={'completed':completed,'stopped_by_user':stopped,'mode':mode,'native_physics':bool(adapter.native_physics),'model_live_verified':model_verified,'inference_drained':inference_drained,'viewer_retained':viewer_retained,
                 'sim_time':(last_frame+1)/30,'wall_time':time.monotonic()-started,'agent_decision_failures':errors,
                 'cooperation':{'metrics':last_metrics,'fault':faults,'pause_observed':bool(pause_observed),'tracker_changed':bool(tracker_changed),'actors':last_views,'evidence':evidence},
                 'model_action_receipts':receipts,'model_decisions':{a:d.decisions for a,d in drivers.items()},'surface_guard':copy.deepcopy(adapter.surface_audit),
@@ -387,7 +398,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     except BaseException as error:
         atomic_json(out/'failure.json',{'type':type(error).__name__,'error':str(error)});raise
     finally:
-        pool.shutdown(wait=True,cancel_futures=True)
+        pool.shutdown(wait=not viewer_retained,cancel_futures=True)
         if environment:environment.close()
         if maintenance:
             maintenance.close()

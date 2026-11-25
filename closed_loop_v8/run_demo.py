@@ -25,8 +25,11 @@ class EventLog:
         import threading
         self.handle=Path(path).open('w',encoding='utf-8');self.lock=threading.Lock()
     def write(self,**event):
-        with self.lock:self.handle.write(json.dumps(event,ensure_ascii=False)+'\n');self.handle.flush()
-    def close(self):self.handle.close()
+        with self.lock:
+            if self.handle.closed:return
+            self.handle.write(json.dumps(event,ensure_ascii=False)+'\n');self.handle.flush()
+    def close(self):
+        with self.lock:self.handle.close()
 
 
 def prepare_session(config,output,port,session):

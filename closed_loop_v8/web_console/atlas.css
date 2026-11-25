@@ -129,6 +129,7 @@ body[data-phase=failed] #phase, body[data-phase=incomplete] #phase { color: var(
 .director-caption { inset: auto auto 25px 10px; padding: 3px 6px; margin-right: 10px; max-width: 92%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
 #missionMiniMap { inset: auto 10px 27px auto; width: clamp(95px,13vw,152px); height: clamp(74px,10vw,110px); border-color: #5b748b; border-radius: 0; box-shadow: none; }
 .empty, .empty b { color: #e3eaf1; }
+.empty[data-startup-preview] { padding:14px 20px; border:1px solid var(--line-strong); background:var(--surface); }
 .loader { border-color: #567081; border-top-color: var(--cyan); }
 .view-foot { position: absolute; visibility: hidden; }
 .network { min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr) auto; background: #1a242d; border-left: 1px solid var(--line); padding-bottom: 20px; }
@@ -473,12 +474,6 @@ progress { height:3px; accent-color:var(--text); }
 .actor-metrics div { padding:5px 6px 6px; border:0; }
 .actor-metrics div+div { border-left:1px solid var(--line); }
 .actor-metrics dd { font-size:13px; }
-.autonomy-block { padding:7px 12px; border-bottom:1px solid var(--line); color:var(--muted); font-size:11px; }
-.autonomy-block>div:first-child { display:flex; justify-content:space-between; align-items:center; gap:3px; }
-.autonomy-block button { min-height:19px; padding:0 4px; font-size:11px; opacity:.6; }
-.autonomy-options { display:flex; margin-top:4px; }
-.autonomy-options button { flex:1; white-space:nowrap; }
-.autonomy-options button+button { margin-left:-1px; }
 .sensor-controls { display:none; }
 .compact-sensors { padding:5px 10px; }
 .compact-sensors #sensorToggle { margin-left:auto; }
@@ -613,6 +608,23 @@ body[data-replaying] #replay { display:none; }
 .robot-list .robot-card, .robot-list[data-filter=all] .robot-card { border-bottom-color:#292f35; }
 .robot-list .robot-card[aria-pressed=true] { background:#273039; border-left-color:#dfeaf1; }
 .robot-list .robot-card .robot-id { letter-spacing:.015em; }
-.agent-identification, .actor-metrics, .autonomy-block { border-color:var(--workbench-edge); }
+.agent-identification, .actor-metrics { border-color:var(--workbench-edge); }
 .agent-state { border-color:#343c45; background:#202830; }
 #opsTaskPhase[data-continuing] { color:#c5e1da; }
+
+.header-actions #start { white-space:nowrap; font-weight:650; }
+body[data-task-active] #start, body:not([data-replaying]) #runPause[disabled] { display:none; }
+.camera-tools .view-tools > button, .camera-tools .layer-menu > summary {
+  border-color:transparent;
+  background:transparent;
+}
+.camera-tools .view-tools > button:hover:enabled, .camera-tools .layer-menu > summary:hover { background:var(--raised); }
+.camera-tools .view-modes > button[aria-pressed=true] { color:var(--text); background:var(--selection); }
+.layer-tools button::before, .layer-tools button[aria-pressed=true]::before {
+  content:""; width:5px; height:5px; margin-right:5px; border-radius:50%; vertical-align:1px;
+}
+.layer-tools button[aria-pressed=true]::before { border-color:var(--text); background:var(--text); }
+.robot-list .robot-card[aria-pressed=true] { border-left-color:transparent; background:var(--selection); }
+.agent-state { background:transparent; border-color:transparent; }
+#overviewSection .stage-pulse { border:0; background:transparent; }
+#fleetPriority[aria-pressed=true] { color:var(--text); }

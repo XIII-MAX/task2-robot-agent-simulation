@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · 机器人 Agent 控制台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/console.css?v=20261123visual-lane"><script src="/console.js?v=20261125scene001" defer></script><link rel="stylesheet" href="/atlas.css?v=20261124viewselect"><script src="/atlas.js?v=20261124patrol3" defer></script></head>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · 机器人 Agent 控制台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/console.css?v=20261123visual-lane"><script src="/console.js?v=20261125warmui" defer></script><link rel="stylesheet" href="/atlas.css?v=20261125warmui"><script src="/atlas.js?v=20261124patrol3" defer></script></head>
 <body>
 <header class="page-header">
  <div class="topline">
@@ -16,10 +16,10 @@
   <div class="session"><span id="atlasMode" class="mode-chip">SIM</span><span id="phase">连接中</span><span id="clock">0.0 s</span><small id="service">模型服务待连接</small></div>
   <div class="header-actions">
    <button id="commandButton" type="button" aria-label="搜索设备、分区或指令">搜索设备、分区或指令 <kbd>Ctrl K</kbd></button>
+   <button id="start" class="primary" type="submit" form="taskForm" disabled>启动真实 Agent</button>
    <details id="opsMore" class="ops-more">
     <summary>更多</summary>
     <div class="ops-menu">
-     <button id="start" class="primary" type="submit" form="taskForm" disabled>启动真实 Agent</button>
      <button id="presentation" type="button" aria-pressed="false">投屏</button>
      <a href="#missionControl">任务设置</a>
     </div>
@@ -47,7 +47,7 @@
       <button type="button" data-filter="U" aria-pressed="false">空中</button>
       <button type="button" data-filter="G" aria-pressed="false">地面</button>
      </div>
-     <button id="fleetPriority" type="button" aria-pressed="true">异常优先 <span aria-hidden="true">▾</span></button>
+     <button id="fleetPriority" type="button" aria-pressed="true">异常优先</button>
     </div>
     <select id="fleetFilter" aria-label="筛选机器人" hidden><option value="all">全部机器人</option><option value="G">地面机器人</option><option value="U">无人机</option><option value="maintenance">现场增援</option></select>
     <input id="fleetSearch" type="search" aria-label="筛选 Agent 或任务" hidden>
@@ -95,10 +95,8 @@
    <span id="startupBadge" hidden></span>
   </section>
   <aside class="operator-dock agent-dock" aria-label="Agent 档案与通信">
-   <section class="inspector panel" aria-label="机器人感知数据"><div class="agent-identification"><label><span id="agentShape" aria-hidden="true"></span><select id="selectedRobot" aria-label="选择机器人"></select></label><span id="actorStatus" class="agent-state">等待任务</span></div><strong id="selectedTitle" class="sr-only">尚未选择</strong><dl id="actorDetails" class="actor-details"></dl><dl id="actorMetrics" class="actor-metrics"></dl><div class="autonomy-block" aria-label="自主档位">
-    <div><span>自主档位</span><button type="button" disabled title="仿真接口未提供人工接管">人工接管</button></div>
-    <div class="autonomy-options" title="仿真接口未提供自主档位切换"><button type="button" disabled>逐步确认</button><button type="button" disabled>关键点确认</button><button type="button" disabled>全自主</button></div>
-   </div><div id="dossierSensors"><div class="sensor-switch compact-sensors"><button id="rgbMode" type="button" aria-pressed="true">相机 RGB</button><button id="lidarMode" type="button" aria-pressed="false">激光雷达</button><button id="sensorToggle" type="button" aria-pressed="false">启用采集</button><button id="downloadSensor" type="button" disabled>导出</button></div><div id="sensorPanel"><div id="laneEvidenceSwitch" class="sensor-switch" hidden><button id="laneLive" type="button" aria-pressed="false" hidden>实时相机</button><button id="laneBefore" type="button" aria-pressed="false">识别帧</button><button id="laneLatest" type="button" aria-pressed="true">最新复核帧</button></div><div class="sensor-view"><img id="sensorImage" alt="所选机器人的实际相机图像" hidden><canvas id="lidarCanvas" hidden></canvas><span id="laneDetectionBox" aria-label="视觉模型定位框" hidden></span><span id="sensorSource" class="sensor-source" hidden></span><p id="sensorEmpty">等待所选机器人感知数据</p></div><div class="sensor-readings"><p id="sensorStamp" class="tiny">按需采集，切换视角不推进物理</p><p id="sensorRange" class="tiny"></p><p id="sensorPose" class="tiny"></p></div></div></div><div class="inspector-links"><button id="sensorTab" type="button">感知总览 ↑</button><button id="taskTab" type="button">任务与决策 ↓</button></div></section>
+   <section class="inspector panel" aria-label="机器人感知数据"><div class="agent-identification"><label><span id="agentShape" aria-hidden="true"></span><select id="selectedRobot" aria-label="选择机器人"></select></label><span id="actorStatus" class="agent-state">等待任务</span></div><strong id="selectedTitle" class="sr-only">尚未选择</strong><dl id="actorDetails" class="actor-details"></dl><dl id="actorMetrics" class="actor-metrics"></dl>
+   <div id="dossierSensors"><div class="sensor-switch compact-sensors"><button id="rgbMode" type="button" aria-pressed="true">相机 RGB</button><button id="lidarMode" type="button" aria-pressed="false">激光雷达</button><button id="sensorToggle" type="button" aria-pressed="false">启用采集</button><button id="downloadSensor" type="button" disabled>导出</button></div><div id="sensorPanel"><div id="laneEvidenceSwitch" class="sensor-switch" hidden><button id="laneLive" type="button" aria-pressed="false" hidden>实时相机</button><button id="laneBefore" type="button" aria-pressed="false">识别帧</button><button id="laneLatest" type="button" aria-pressed="true">最新复核帧</button></div><div class="sensor-view"><img id="sensorImage" alt="所选机器人的实际相机图像" hidden><canvas id="lidarCanvas" hidden></canvas><span id="laneDetectionBox" aria-label="视觉模型定位框" hidden></span><span id="sensorSource" class="sensor-source" hidden></span><p id="sensorEmpty">等待所选机器人感知数据</p></div><div class="sensor-readings"><p id="sensorStamp" class="tiny">按需采集，切换视角不推进物理</p><p id="sensorRange" class="tiny"></p><p id="sensorPose" class="tiny"></p></div></div></div><div class="inspector-links"><button id="sensorTab" type="button">感知总览 ↑</button><button id="taskTab" type="button">任务与决策 ↓</button></div></section>
    <section class="agent-receipts" aria-label="最近回执">
     <div class="receipt-heading"><h2>决策与回执</h2><button id="dossierTrace" type="button" aria-controls="dossierEvidence" aria-expanded="false">展开</button><button id="dossierSense" type="button" hidden>收起</button></div><div id="recentReceipts"></div><div id="dossierEvidence" class="dossier-evidence" hidden></div>
    </section>

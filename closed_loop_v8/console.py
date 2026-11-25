@@ -52,7 +52,7 @@ class RunController:
         self.stop_thread=None;self.view_lock=threading.Lock()
         self.pointer=self.project/'runs'/'console_current.json'
         self.catalog=catalog(self.project,self.index);self.cache=JsonlCache();self.sensor_cache={};self.active_config=None
-        self.active_config_hash=None
+        self.active_config_hash=None;self.startup_preview=None
         previous=read_json(self.pointer,{})
         if re.fullmatch(r'platform_[A-Za-z0-9_-]+',previous.get('run','')):
             path=self.project/'runs'/previous['run']
@@ -61,8 +61,9 @@ class RunController:
     def start(self,mission,scene_id=None,duration=None):
         if not isinstance(mission,str) or not 1<=len(mission.strip())<=2000:raise ValueError('请输入1～2000字的任务')
         with self.lock:
-            previous_complete=bool(self.current and (self.current/'recording'/'summary.json').is_file())
+            previous=self.current
             previous_alive=bool(self.process and self.process.poll() is None)
+            previous_complete=bool(previous and (previous/'recording'/'summary.json').is_file())
         selected=self.index
         if scene_id is not None:
             entry=next((e for e in self.catalog if e['id']==scene_id),None)
@@ -76,13 +77,19 @@ class RunController:
         if duration is not None and not mission_duration_allowed(duration,scenario):raise ValueError('任务时长需在5秒与场景配置上限之间')
         config_hash=hashlib.sha256(Path(config).read_bytes()).hexdigest()
         seconds=duration if duration is not None else scenario.get('mission_seconds',120)
-        drained=read_json(self.current/'recording'/'summary.json',{}).get('inference_drained',True) if self.current else True
-        warm=previous_alive and previous_complete and drained and self.active_config==config and self.active_config_hash==config_hash
+        summary=read_json(previous/'recording'/'summary.json',{}) if previous else {}
+        same_scene=self.active_config==config and self.active_config_hash==config_hash
+        warm=previous_alive and previous_complete and same_scene and (summary.get('inference_drained',True) or summary.get('viewer_retained'))
         if previous_alive and previous_complete and not warm:
-            self.stop()
+            self.stop(keep_scene=False)
             if self.stop_thread:self.stop_thread.join(16)
         with self.lock:
+            if self.current!=previous or (self.stop_thread and self.stop_thread.is_alive()):
+                raise RuntimeError('任务状态已改变，请稍候')
             if self.process and self.process.poll() is None and not warm:raise RuntimeError('已有仿真正在运行，请先停止')
+            preview='recording/frames/000000.jpg'
+            self.startup_preview=('/image?run='+quote(previous.name)+'&name='+quote(preview)
+                                  if same_scene and previous and (previous/preview).is_file() else None)
             run_id='platform_'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'_'+uuid.uuid4().hex[:6]
             out=self.project/'runs'/run_id;out.mkdir(parents=True,exist_ok=False)
             mission_file=out/'mission.json';mission_file.write_text(json.dumps({'mission':mission.strip()},ensure_ascii=False),encoding='utf-8')
@@ -118,16 +125,34 @@ class RunController:
             command=[sys.executable,'-u','-m','closed_loop_v8.run_demo','--config',config,'--output',str(out/'recording'),
                      '--llm-config',str(self.profiles),'--port',str(self.worker_port),'--keep-viewer','--persistent','--prepare-only']
             self.process=self.spawn(command,cwd=self.project,stdout=self.log_handle,stderr=subprocess.STDOUT)
-            self.current=out;self.active_config=config;self.stop_requested=False
+            self.current=out;self.active_config=config;self.stop_requested=False;self.startup_preview=None
             self.active_config_hash=hashlib.sha256(Path(config).read_bytes()).hexdigest()
             self.pointer.write_text(json.dumps({'run':run_id}))
 
-    def stop(self):
+    def stop(self, *, keep_scene=True):
         with self.lock:
             if not self.process or self.process.poll() is not None:return {'stopped':True}
             if self.stop_thread and self.stop_thread.is_alive():return {'stopping':True}
             process=self.process;self.stop_requested=True;current=self.current
+            root=current/'recording' if current else None
+            summary=read_json(root/'summary.json',{}) if root else {}
+            soft=keep_scene and root and read_json(root/'manifest.json',{}).get('scene',{}).get('cooperation',{}).get('patrol_only')
+            if soft and summary:
+                self.stop_requested=False
+                return {'stopped':True}
         def request_stop():
+            if soft:
+                try:
+                    req=Request(self.worker_url+'/stop-mission',data=b'{}',headers={'Content-Type':'application/json'})
+                    with urlopen(req,timeout=5) as response:
+                        accepted=json.load(response).get('accepted')
+                    deadline=time.monotonic()+5
+                    while accepted and process.poll() is None and time.monotonic()<deadline:
+                        if read_json(root/'summary.json',{}).get('viewer_retained'):
+                            with self.lock:self.stop_requested=False
+                            return
+                        time.sleep(.05)
+                except (OSError,ValueError):pass
             try:
                 with urlopen(Request(self.worker_url+'/close',data=b'{}',headers={'Content-Type':'application/json'}),timeout=2):pass
             except OSError:pass
@@ -143,7 +168,8 @@ class RunController:
         return {'stopping':True}
 
     def close(self):
-        self.stop()
+        if self.stop_thread:self.stop_thread.join(16)
+        self.stop(keep_scene=False)
         if self.stop_thread:self.stop_thread.join(16)
         if self.log_handle:self.log_handle.close()
 
@@ -173,7 +199,7 @@ class RunController:
     def state(self,at=None,recorded=False):
         from .atlas_recording import accepted_recording
         with self.lock:
-            parent=self.current;process=self.process;stopping=self.stop_requested
+            parent=self.current;process=self.process;stopping=self.stop_requested;preview=self.startup_preview
         archive=accepted_recording(self.project)
         if recorded:
             if archive is None:raise ValueError('已验收实录不可用')
@@ -181,7 +207,8 @@ class RunController:
             if at is None:at=0
         base={'phase':'idle','mode':'live','mission':DEFAULT_MISSION,'actors':{},'images':{},'frame':None,'run_id':None,'tasks':{},
               'scenes':public_catalog(self.catalog,self.index),'communications':[],'startup':{},
-              'accepted_recording':archive.name if archive else None,'recorded_view':recorded}
+              'accepted_recording':archive.name if archive else None,'recorded_view':recorded,
+              'startup_preview':preview if not recorded and at is None else None}
         if parent is None:return base
         root=parent/'recording';manifest=read_json(root/'manifest.json',{});summary=read_json(root/'summary.json',{})
         if manifest.get('scene',{}).get('cooperation'):

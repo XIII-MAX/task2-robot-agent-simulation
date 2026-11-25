@@ -1,20 +1,71 @@
-from concurrent.futures import Future
+from concurrent.futures import CancelledError, Future
+from io import BytesIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
 from closed_loop_v8.console import RunController
 from closed_loop_v8.cooperation_models import CooperativeModel
 from closed_loop_v8.exploration import SearchState
+from closed_loop_v8.models import AgentModel, ModelProfile
 from closed_loop_v8.patrol_maintenance import CONTINUE_PATROL, PATROL_CHECKPOINTS, PatrolMaintenance
 
 
 class ContinuousPatrolTest(unittest.TestCase):
+    def test_task_stop_retains_worker_and_next_start_reuses_it(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root/'scene.json'
+            scenario = {'cooperation':{'patrol_only':True}}
+            config.write_text(json.dumps(scenario))
+            index = root/'index.json'
+            index.write_text(json.dumps({'scene_config':str(config)}))
+            process = Mock()
+            process.poll.return_value = None
+            spawn = Mock(return_value=process)
+            controller = RunController(root,index,root/'private.json',process_factory=spawn)
+            controller.start('首次巡检')
+            recording = controller.current/'recording'
+            (recording/'frames').mkdir(parents=True)
+            (recording/'frames/000000.jpg').touch()
+            (recording/'manifest.json').write_text(json.dumps({'scene':scenario}))
+
+            def worker(request, timeout):
+                if request.full_url.endswith('/stop-mission'):
+                    (recording/'summary.json').write_text(json.dumps(dict(
+                        stopped_by_user=True, viewer_retained=True, inference_drained=False)))
+                return BytesIO(b'{"accepted":true}')
+
+            try:
+                with patch('closed_loop_v8.console.urlopen', side_effect=worker) as request:
+                    self.assertEqual(controller.stop(), {'stopping':True})
+                    controller.stop_thread.join(2)
+                    self.assertFalse(controller.stop_requested)
+                    self.assertEqual(controller.state()['phase'], 'stopped')
+                    next_run = controller.start('重新巡检')
+                self.assertEqual([call.args[0].full_url.rsplit('/',1)[1] for call in request.call_args_list],
+                                 ['stop-mission','mission'])
+                self.assertTrue(next_run['warm'])
+                self.assertIn(recording.parent.name, controller.state()['startup_preview'])
+                process.terminate.assert_not_called()
+                spawn.assert_called_once()
+            finally:
+                controller.log_handle.close()
+
+    def test_canceled_model_task_cannot_start_an_http_request(self):
+        model = AgentModel('G1',Mock(),ModelProfile('deepseek','live','test',api_key='unit-test'))
+        model.cancel_requested = Event()
+        model.cancel_requested.set()
+        with patch('urllib.request.urlopen') as request, self.assertRaises(CancelledError):
+            model.turn([])
+        request.assert_not_called()
+
     def test_previous_model_calls_are_evicted_with_their_tool_feedback(self):
         model = CooperativeModel('U1', {'U1':'aerial'}, None, Mock(), 'mock', history_turns=2)
         model.mode = 'live'
