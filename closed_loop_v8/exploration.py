@@ -50,6 +50,8 @@ class SearchState:
  def select(self,sector_id,receipt,now):
   if not receipt or receipt.get('owner')!=self.id:raise ValueError('search receipt identity denied')
   if sector_id not in {s['id'] for s in self.candidates(now)}:raise ValueError('search sector unavailable or leased')
+  self.claim_sector(sector_id,receipt,now)
+ def claim_sector(self,sector_id,receipt,now):
   self.goal=sector_id;self.receipt=copy.deepcopy(receipt)
   lease={'owner':self.id,'sector_id':sector_id,'issued_at':now,'expires_at':now+self.cfg.get('lease_seconds',30.)}
   self.leases[sector_id]=lease;self.emit('SEARCH_CLAIM',{'lease':copy.deepcopy(lease),'response_id':receipt.get('response_id'),'summary':self.id+'认领未知搜索区 '+sector_id})

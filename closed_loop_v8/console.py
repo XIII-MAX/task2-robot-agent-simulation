@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from urllib.parse import parse_qs,urlparse,quote
+from urllib.error import HTTPError
 from urllib.request import Request,urlopen
 import uuid
 from .presentation import ControlTimeline,DEFAULT_MISSION
@@ -196,6 +197,23 @@ class RunController:
         except OSError as exc:raise ValueError('传感器初始化中，请稍候') from exc
         finally:self.view_lock.release()
 
+    def command(self, body):
+        with self.lock:
+            if (not isinstance(body, dict) or not self.current or not self.process
+                    or self.process.poll() is not None or self.stop_requested
+                    or body.get('run_id') != self.current.name):
+                raise ValueError('任务已切换或已停止，请重新打开命令面板。')
+        request = Request(self.worker_url+'/operator-command', data=json.dumps(body).encode(),
+                          headers={'Content-Type':'application/json'})
+        try:
+            with urlopen(request, timeout=12) as response:
+                return json.load(response)
+        except HTTPError as error:
+            result = json.load(error)
+            raise ValueError(result.get('message', '仿真拒绝了本次指令。')) from error
+        except OSError as error:
+            raise ValueError('未收到仿真回执，请先查看该机器人的最新状态。') from error
+
     def state(self,at=None,recorded=False):
         from .atlas_recording import accepted_recording
         with self.lock:
@@ -291,6 +309,7 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
                 elif self.path=='/api/stop':result=controller.stop()
                 elif self.path=='/api/view':result=controller.view(body)
                 elif self.path=='/api/sensor':result=controller.sensor(body)
+                elif self.path=='/api/command':result=controller.command(body)
                 else:return self.respond(404,{'error':'操作不存在'})
                 self.respond(200,result)
             except (ValueError,RuntimeError,KeyError) as exc:self.respond(400,{'error':str(exc)})

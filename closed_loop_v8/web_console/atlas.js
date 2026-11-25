@@ -598,6 +598,7 @@ function renderMissionStages(frame) {
 
 window.atlasRefresh = () => {
   if (!state) return;
+  if ($('commandPalette').open) updateActorCommand();
   if (document.body.dataset.phase !== state.phase) document.body.dataset.phase = state.phase;
   updateArchiveButton();
   $('atlasMode').textContent = state.replay || archiveView ? 'SIM / 实录回放' : state.phase==='running' ? 'SIM / 在线任务' : state.phase==='completed' ? 'SIM / 已完成' : 'SIM / 待命';
@@ -730,16 +731,91 @@ document.addEventListener('keydown', event => {
   if (event.key==='Escape' && document.body.classList.contains('presentation-mode')) $('presentation').click();
 });
 
+let commandActor = null, commandRun = null, commandBusy = false, commandAck = null;
+const operatorStatus = {
+  queued:'已下发，等待导航', moving:'正在前往', yielding:'等待路线安全通行',
+  arrived:'已到达，原地待命', blocked:'行程中断，原地待命',
+  paused:'已暂停', resumed:'已恢复自主巡检'
+};
+
 function openCommandPalette() {
   if($('commandPalette').open)return;
+  commandActor=null;
   $('commandSearch').value='';
-  renderCommandResults();
+  showCommandResults();
   $('commandPalette').showModal();
+}
+
+function showCommandResults() {
+  commandActor=null;
+  $('actorCommand').hidden=true;
+  $('commandSearch').hidden=false;
+  $('commandResults').hidden=false;
+  renderCommandResults();
+  $('commandSearch').focus();
+}
+
+function showActorCommand(id) {
+  chooseActor(id);
+  commandActor=id;
+  commandRun=state?.run_id;
+  commandAck=null;
+  $('commandActorName').textContent=id+' · '+actorLabel(id);
+  $('commandError').textContent='';
+  const kind=id.startsWith('U')?'aerial':'ground';
+  const list=state?.scene?.cooperation?.exploration?.sectors||state?.frame?.search_mission?.sectors||[];
+  const sectors=list.filter(s=>s.kind===kind&&!s.patrol_pair&&(!s.eligible_actors||s.eligible_actors.includes(id)));
+  $('commandSector').replaceChildren(new Option('选择巡检分区',''),...sectors.map(s=>new Option(s.id,s.id)));
+  $('commandSearch').hidden=true;
+  $('commandResults').hidden=true;
+  $('actorCommand').hidden=false;
+  updateActorCommand();
+  $('commandBack').focus();
+}
+
+function updateActorCommand() {
+  if (!commandActor) return;
+  const actor=state?.actors?.[commandActor];
+  const order=commandAck?.actor===commandActor&&
+    (!actor?.operator_command||commandAck.issued_at>actor.operator_command.issued_at)
+    ?commandAck:actor?.operator_command;
+  const manual=order&&order.status!=='resumed';
+  const live=state?.phase==='running'&&state.run_id===commandRun&&replayAt===null&&!archiveView;
+  const reason=!live?'单机指令仅在实时巡检中可用。':
+    actor?.operator_available?'':actor?.operator_unavailable_reason||'当前机器人暂不可下发单机指令。';
+  $('commandAvailability').textContent=reason;
+  const disabled=Boolean(reason)||commandBusy;
+  $('commandPause').disabled=disabled||order?.status==='paused';
+  $('commandResume').disabled=disabled||!manual;
+  $('commandSector').disabled=disabled||$('commandSector').options.length<2;
+  $('commandVisit').disabled=disabled||!$('commandSector').value;
+  const receipt=order?(operatorStatus[order.status]||order.status)+(order.sector?' · '+order.sector:''):'';
+  if ($('commandReceipt').textContent!==receipt) $('commandReceipt').textContent=receipt;
+}
+
+async function sendActorCommand(action) {
+  if (!commandActor||commandBusy) return;
+  const actor=commandActor,run_id=commandRun;
+  const body={actor,run_id,action};
+  if(action==='visit')body.sector=$('commandSector').value;
+  $('commandError').textContent='';
+  commandBusy=true;
+  updateActorCommand();
+  try {
+    const receipt=await post('/api/command',body);
+    if(commandActor===actor&&commandRun===run_id)commandAck=receipt;
+    refresh();
+  } catch(error) {
+    if(commandActor===actor&&commandRun===run_id)$('commandError').textContent=error.message;
+  } finally {
+    commandBusy=false;
+    updateActorCommand();
+  }
 }
 
 function renderCommandResults() {
   const query=$('commandSearch').value.trim().toLowerCase();
-  const list=Object.keys(state?.actors||{}).map(id=>[id+' · '+actorLabel(id),()=>chooseActor(id)]);
+  const list=Object.keys(state?.actors||{}).map(id=>[id+' · '+actorLabel(id),()=>showActorCommand(id),true]);
   const ally=query.match(/^(?:跟随|聚焦)\s*([ughml]\d+)$/i)?.[1]?.toUpperCase();
   if(ally&&state?.actors[ally]){
     list.unshift([($('focusRobot').disabled?'选择 ':'跟随 ')+ally,()=>{
@@ -763,15 +839,24 @@ function renderCommandResults() {
   }
   const root=$('commandResults');
   const matched=list.filter(([name],index)=>(ally&&index===0)||name.toLowerCase().includes(query)).slice(0,10);
-  root.replaceChildren(...matched.map(([label,action])=>{
+  root.replaceChildren(...matched.map(([label,action,keepOpen])=>{
     const button=document.createElement('button');button.type='button';button.textContent=label;
-    button.onclick=()=>{$('commandPalette').close();action();};return button;
+    button.onclick=()=>{if(!keepOpen)$('commandPalette').close();action();};return button;
   }));
   if(!matched.length)root.textContent='没有匹配的设备、分区或指令';
 }
 $('commandButton').onclick=openCommandPalette;
 $('commandSearch').oninput=renderCommandResults;
 $('commandSearch').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();$('commandResults').querySelector('button')?.click();}};
+$('commandBack').onclick=showCommandResults;
+$('commandLocate').onclick=()=>{$('commandPalette').close();$('focusRobot').click();};
+$('commandPause').onclick=()=>sendActorCommand('pause');
+$('commandResume').onclick=()=>sendActorCommand('resume');
+$('commandSector').onchange=updateActorCommand;
+$('commandVisitForm').onsubmit=event=>{
+  event.preventDefault();
+  if(!$('commandVisit').disabled)sendActorCommand('visit');
+};
 
 $('stop').onclick=()=>{
   if(replayAt!==null||archiveView||$('stop').disabled)return;

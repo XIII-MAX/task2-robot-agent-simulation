@@ -23,6 +23,7 @@ class IsaacEnvironment:
         self.server=None;self.stop_requested=False;self.mission_stop=threading.Event()
         self.communication_calls={}
         self.restart_requested=None;self.restart_root=None;self.ready_to_restart=False
+        self.operator_command = None
 
     def sense(self,actor):
         state=self.gateway.physics.state(actor)
@@ -138,6 +139,11 @@ class IsaacEnvironment:
                         if self.path=='/view' and method=='POST':return environment.gateway.physics.inspect_view(body)
                         if self.path=='/sensor' and method=='POST':
                             return environment.gateway.physics.sensor_snapshot(body.get('actor'),getattr(environment.gateway.physics,'sensor_time',environment.gateway.now),body.get('camera_mode','onboard'))
+                        if self.path=='/operator-command' and method=='POST':
+                            if (environment.operator_command is None or environment.ready_to_restart
+                                    or environment.stop_requested or environment.mission_stop.is_set()):
+                                raise ValueError('单机指令仅在实时巡检任务运行期间可用。')
+                            return environment.operator_command(body)
                         if self.path=='/mission' and method=='POST':
                             from pathlib import Path
                             import re

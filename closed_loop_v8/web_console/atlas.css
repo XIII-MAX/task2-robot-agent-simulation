@@ -338,6 +338,12 @@ button[aria-pressed=true], .camera-tools button[aria-pressed=true], .sensor-swit
 #stopPreview form { display: flex; justify-content: flex-end; gap: 8px; }
 .command-results { display: grid; gap: 2px; }
 .command-results button { text-align: left; }
+.actor-command-bar, .actor-command-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.actor-command-bar strong, .actor-command-row select { flex: 1; min-width: 0; }
+.actor-command-row select { padding: 6px 8px; color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); }
+.actor-command p { margin: 8px 0 0; }
+.actor-command p:empty { display: none; }
+#commandError { color: #f58f86; }
 .presentation-mode #overviewSection { grid-template-columns: minmax(0,1fr); }
 .presentation-mode #overviewSection .view { grid-column: 1; }
 @media (max-width: 1500px) {

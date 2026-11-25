@@ -45,6 +45,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     from .exploration import patrol_pair_progress,supports_continuous_patrol
     from .isaac_environment import IsaacEnvironment
     from .patrol_maintenance import ACTORS as MAINTENANCE_ACTORS, PatrolMaintenance, enabled as maintenance_enabled
+    from .patrol_commands import PatrolCommands
+    from .scene_automation import NavigationError
     from .skills import SkillGateway
     config=Path(config);cfg=json.loads(config.read_text());validate_mission_assets(cfg);cfg['require_nurec']=True
     if gpu is not None:cfg['active_gpu']=int(gpu)
@@ -118,7 +120,16 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
         if settings.get('exploration'):
             from .exploration import SearchAudit
             search_audit=SearchAudit(settings['exploration']['sectors'])
-        gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg.get('sensor_radius',{'ground':2.,'aerial':6.}),mission_policy=cfg);environment.serve(port)
+        gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg.get('sensor_radius',{'ground':2.,'aerial':6.}),mission_policy=cfg)
+        operator = PatrolCommands(out.parent.name, actors, adapter, vision, pending, log) if patrol_only or vision else None
+        if operator:
+            def operator_command(body):
+                order = operator.dispatch(body, gateway.now)
+                last_motion.pop(order['actor'], None)
+                motion_retry_at.pop(order['actor'], None)
+                return order
+            environment.operator_command = operator_command
+        environment.serve(port)
         if session is not None:environment.restart_root=Path(__file__).resolve().parents[1]/'runs'
         if patrol_only:
             for driver in drivers.values():
@@ -136,6 +147,11 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             for a,future in list(pending.items()):
                 if not future.done():continue
                 pending.pop(a)
+                if operator and future in operator.invalidated:
+                    operator.invalidated.remove(future)
+                    if not future.cancelled() and future.exception() is None:
+                        drivers[a].feedback({'status':'canceled','reason':'operator took over this robot'})
+                    continue
                 try:
                     decision=future.result();decisions+=1;actors[a].last_explanation=decision['explanation'];actors[a].decision_time=now
                     model_failures.pop(a,None);model_retry_at.pop(a,None)
@@ -173,22 +189,37 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 if vision and not vision.passed and vision.phase!='patrolling':
                     if a == vision.scout:
                         command = vision.command(actor)
+                if operator:
+                    command = operator.override(a, command, states[a], now)
+                    if command.get('reason') == 'waiting_for_h1_passage_report':
+                        operator.motion_status(a, 'yielding', now)
                 commands[a] = command
                 if command['skill']=='move':
                     target=command['target'];previous=last_motion.get(a)
                     if now>=motion_retry_at.get(a,0.) and (previous is None or len(previous)!=len(target) or math.dist(previous,target)>.025):
-                        accepted=adapter.move_exact(a,target)
+                        try:
+                            accepted=adapter.move_exact(a,target)
+                        except NavigationError:
+                            if not operator or not operator.active(a):
+                                raise
+                            adapter.stop(a)
+                            actors[a].search.goal = None
+                            operator.motion_status(a, 'blocked', now)
+                            accepted = False
                         if accepted is False:
                             last_motion.pop(a,None);motion_retry_at[a]=now+.5
+                            if operator:operator.motion_status(a, 'yielding', now)
                             log.write(event='cooperation_control_blocked',agent_id=a,sim_time=now,target=target,retry_after=.5)
                         else:
                             last_motion[a]=list(target);motion_retry_at.pop(a,None)
+                            if operator:operator.motion_status(a, 'moving', now)
                             log.write(event='cooperation_control',agent_id=a,sim_time=now,target=target,role=command.get('role'),proposal_id=command.get('proposal_id'),model_receipt=command.get('origin'))
                 elif a in last_motion or a in motion_retry_at:
                     adapter.stop(a);last_motion.pop(a,None);motion_retry_at.pop(a,None)
                 router.publish(a,actor.drain_outbox(),states,now)
                 lane_busy = vision and a == vision.scout and actor.started and not vision.passed and vision.phase!='patrolling'
-                request = None if lane_busy or a in pending or now<model_retry_at.get(a,0.) else actor.model_request(now)
+                manual = operator and operator.active(a)
+                request = None if manual or lane_busy or a in pending or now<model_retry_at.get(a,0.) else actor.model_request(now)
                 if request:
                     if vision and a == vision.scout and not actor.started:
                         request['observation']['assigned_lane_inspection'] = {
@@ -328,6 +359,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                     public['frame']['cooperation_mission']['search']=search_proof
                     if search_audit.discovery and not proposal and not faults:public['frame']['cooperation_mission']['phase']='locking' if search_audit.lock is None else 'bidding'
                 public['frame']['camera']=adapter.camera_metadata()
+                if operator:
+                    operator.annotate(public['actors'])
                 if completed and not record:adapter.world.render() if hasattr(adapter,'world') else None;record=True
                 metadata={'frame':frame,'sim_time':timestamp,'agents':public['frame']['agents'],'actions':public['frame']['actions'],'objects':public['frame']['objects'],
                           'camera':adapter.camera_metadata(),'cooperation_mission':public['frame']['cooperation_mission'],'search_mission':public['frame'].get('search_mission'),'public_state':copy.deepcopy(public)}
@@ -351,6 +384,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 break
             if resumed_at is None and not (patrol_only and continuous_patrol) and time.monotonic()-started>cfg.get('wall_time_budget_seconds',2400.):raise TimeoutError('joint-task wall time exhausted')
             if mode=='mock' and frame%30==0:time.sleep(0)
+        environment.operator_command = None
         for a in fleet:adapter.stop(a)
         stopped = environment.stop_requested or environment.mission_stop.is_set()
         viewer_retained = bool(stopped and not environment.stop_requested and keep_viewer and session is not None and patrol_only)
