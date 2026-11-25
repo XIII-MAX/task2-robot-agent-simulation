@@ -679,7 +679,7 @@ $('graphCanvas').onclick = event => {
 function showRecordedScene(mode) {
   sceneMode=mode;
   if(!$('network').hidden)setGraph(false);
-  exploring=false;inspection=null;mapView=false;followedActor=null;
+  cancelInspection();mapView=false;
   $('overlay').hidden=false;$('worldMap').hidden=true;$('mapView').setAttribute('aria-pressed','false');
   const overview=$('overview');setImage('overview',window.atlasSceneBase?.()?.image||state?.images?.overview);if(overview.getAttribute('src'))overview.hidden=false;
   refresh();window.atlasRefresh();draw();
@@ -762,10 +762,14 @@ function showActorCommand(id) {
   commandAck=null;
   $('commandActorName').textContent=id+' · '+actorLabel(id);
   $('commandError').textContent='';
+  $('commandText').value='';
+  $('commandText').placeholder=id.startsWith('U')?'例如 飞低一些、下降 2 米':'例如 暂停巡检、继续巡检';
   const kind=id.startsWith('U')?'aerial':'ground';
   const list=state?.scene?.cooperation?.exploration?.sectors||state?.frame?.search_mission?.sectors||[];
   const sectors=list.filter(s=>s.kind===kind&&!s.patrol_pair&&(!s.eligible_actors||s.eligible_actors.includes(id)));
   $('commandSector').replaceChildren(new Option('选择巡检分区',''),...sectors.map(s=>new Option(s.id,s.id)));
+  $('commandVisitForm').hidden=maintenanceActor(id);
+  $('commandTextForm').hidden=id==='M1';
   $('commandSearch').hidden=true;
   $('commandResults').hidden=true;
   $('actorCommand').hidden=false;
@@ -782,14 +786,19 @@ function updateActorCommand() {
   const manual=order&&order.status!=='resumed';
   const live=state?.phase==='running'&&state.run_id===commandRun&&replayAt===null&&!archiveView;
   const reason=!live?'单机指令仅在实时巡检中可用。':
-    actor?.operator_available?'':actor?.operator_unavailable_reason||'当前机器人暂不可下发单机指令。';
+    actor?.operator_available?'':actor?.operator_unavailable_reason||
+    (maintenanceActor(commandActor)&&!actor?'待命 · 尚未部署到场景。':'当前机器人暂不可下发单机指令。');
   $('commandAvailability').textContent=reason;
+  $('commandLocate').disabled=!actor||$('focusRobot').disabled;
   const disabled=Boolean(reason)||commandBusy;
   $('commandPause').disabled=disabled||order?.status==='paused';
   $('commandResume').disabled=disabled||!manual;
   $('commandSector').disabled=disabled||$('commandSector').options.length<2;
   $('commandVisit').disabled=disabled||!$('commandSector').value;
-  const receipt=order?(operatorStatus[order.status]||order.status)+(order.sector?' · '+order.sector:''):'';
+  $('commandText').disabled=disabled;
+  $('commandSendText').disabled=disabled||!$('commandText').value.trim();
+  const height=order?.action==='altitude'&&order.target?' · 目标 Z '+order.target[2].toFixed(2)+' 米':'';
+  const receipt=order?(operatorStatus[order.status]||order.status)+(order.sector?' · '+order.sector:'')+height:'';
   if ($('commandReceipt').textContent!==receipt) $('commandReceipt').textContent=receipt;
 }
 
@@ -798,6 +807,7 @@ async function sendActorCommand(action) {
   const actor=commandActor,run_id=commandRun;
   const body={actor,run_id,action};
   if(action==='visit')body.sector=$('commandSector').value;
+  if(action==='text')body.instruction=$('commandText').value.trim();
   $('commandError').textContent='';
   commandBusy=true;
   updateActorCommand();
@@ -815,7 +825,11 @@ async function sendActorCommand(action) {
 
 function renderCommandResults() {
   const query=$('commandSearch').value.trim().toLowerCase();
-  const list=Object.keys(state?.actors||{}).map(id=>[id+' · '+actorLabel(id),()=>showActorCommand(id),true]);
+  const ids=new Set([...Object.keys(state?.actors||{}),'H1','M1']);
+  const list=[...ids].map(id=>[
+    id+' · '+actorLabel(id)+(maintenanceActor(id)&&!state?.actors?.[id]?' · 待命':''),
+    ()=>showActorCommand(id),true
+  ]);
   const ally=query.match(/^(?:跟随|聚焦)\s*([ughml]\d+)$/i)?.[1]?.toUpperCase();
   if(ally&&state?.actors[ally]){
     list.unshift([($('focusRobot').disabled?'选择 ':'跟随 ')+ally,()=>{
@@ -826,7 +840,8 @@ function renderCommandResults() {
   list.push(['只看等待模型',()=>{$('fleetFilter').value='all';$('fleetSearch').value='等待模型';renderActors();}],
             ['显示全部设备',()=>{$('fleetSearch').value='';$('fleetFilter').value='all';renderActors();}],
             ['显示导航图',()=>{if(!mapView)$('mapView').click();}],
-            ['返回导演镜头',()=>$('director').click()]);
+            ['返回导演镜头',()=>$('director').click()],
+            ['返回全局场景',()=>showRecordedScene('scene')]);
   if(query)for(const sector of (state?.frame?.search_mission?.sectors||state?.scene?.cooperation?.exploration?.sectors||[])){
     if(!sector.id.toLowerCase().includes(query))continue;
     list.push(['分区 '+sector.id,()=>{
@@ -838,7 +853,7 @@ function renderCommandResults() {
     }]);
   }
   const root=$('commandResults');
-  const matched=list.filter(([name],index)=>(ally&&index===0)||name.toLowerCase().includes(query)).slice(0,10);
+  const matched=list.filter(([name],index)=>(ally&&index===0)||name.toLowerCase().includes(query)).slice(0,16);
   root.replaceChildren(...matched.map(([label,action,keepOpen])=>{
     const button=document.createElement('button');button.type='button';button.textContent=label;
     button.onclick=()=>{if(!keepOpen)$('commandPalette').close();action();};return button;
@@ -850,12 +865,18 @@ $('commandSearch').oninput=renderCommandResults;
 $('commandSearch').onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();$('commandResults').querySelector('button')?.click();}};
 $('commandBack').onclick=showCommandResults;
 $('commandLocate').onclick=()=>{$('commandPalette').close();$('focusRobot').click();};
+$('commandOverview').onclick=()=>{$('commandPalette').close();showRecordedScene('scene');};
 $('commandPause').onclick=()=>sendActorCommand('pause');
 $('commandResume').onclick=()=>sendActorCommand('resume');
 $('commandSector').onchange=updateActorCommand;
 $('commandVisitForm').onsubmit=event=>{
   event.preventDefault();
   if(!$('commandVisit').disabled)sendActorCommand('visit');
+};
+$('commandText').oninput=updateActorCommand;
+$('commandTextForm').onsubmit=event=>{
+  event.preventDefault();
+  if(!$('commandSendText').disabled)sendActorCommand('text');
 };
 
 $('stop').onclick=()=>{
@@ -933,8 +954,7 @@ function loadMapInset(frame){
     if(first?.run_id!==state.run_id||!first.images?.overview)return;
     setImage('mapInsetImage',first.images.overview);
     const camera=first.frame?.camera;
-    if(!state.scene?.cooperation?.exploration?.mission_bounds||!camera?.eye||!camera.target||
-         camera.eye[2]-camera.target[2]<130)return;
+    if(!camera?.eye||!camera.target)return;
     overviewBase={run,image:first.images.overview,camera};
     if(window.atlasSceneBase())setImage('overview',overviewBase.image);
   }).catch(()=>{});

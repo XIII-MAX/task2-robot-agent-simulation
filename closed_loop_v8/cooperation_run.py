@@ -121,7 +121,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             from .exploration import SearchAudit
             search_audit=SearchAudit(settings['exploration']['sectors'])
         gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg.get('sensor_radius',{'ground':2.,'aerial':6.}),mission_policy=cfg)
-        operator = PatrolCommands(out.parent.name, actors, adapter, vision, pending, log) if patrol_only or vision else None
+        operator = PatrolCommands(out.parent.name, actors, adapter, vision, pending, log, maintenance) if patrol_only or vision else None
         if operator:
             def operator_command(body):
                 order = operator.dispatch(body, gateway.now)

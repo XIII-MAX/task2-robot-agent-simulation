@@ -150,6 +150,7 @@
    <button id="commandBack" type="button">返回</button>
    <strong id="commandActorName"></strong>
    <button id="commandLocate" type="button">定位</button>
+   <button id="commandOverview" type="button">返回全局</button>
   </div>
   <div class="actor-command-row">
    <button id="commandPause" type="button">暂停此机器人</button>
@@ -158,6 +159,10 @@
   <form id="commandVisitForm" class="actor-command-row">
    <select id="commandSector" aria-label="巡检分区"></select>
    <button id="commandVisit" type="submit">前往分区</button>
+  </form>
+  <form id="commandTextForm" class="actor-command-row">
+   <input id="commandText" type="text" aria-label="输入自然语言指令" maxlength="96" autocomplete="off">
+   <button id="commandSendText" type="submit">发送</button>
   </form>
   <p id="commandAvailability"></p>
   <p id="commandReceipt" role="status"></p>

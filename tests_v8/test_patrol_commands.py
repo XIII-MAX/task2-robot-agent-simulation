@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from closed_loop_v8.exploration import SearchState
-from closed_loop_v8.patrol_commands import PatrolCommands
+from closed_loop_v8.patrol_commands import PatrolCommands, parse_instruction
 
 
 @pytest.fixture
@@ -66,3 +66,37 @@ def test_rejects_stale_wrong_sector_and_unsafe_handoff(control):
         submit(control, 'pause')
     control.adapter.stop.assert_not_called()
     assert not control.orders
+
+
+def test_natural_height_command_reaches_safe_altitude(control):
+    control.adapter.scenario = {'aerial_flight_band': [8., 14.]}
+    control.adapter.state.return_value = {'position': [0., 0., 10.]}
+    control.adapter.surface_map.aerial_is_safe.return_value = True
+    control.adapter.surface_map.z.return_value = 1.
+    body = dict(run_id='platform_demo', actor='U1', action='text', instruction='请飞低一些。')
+    order = control.dispatch(body, 2.)
+    assert order['target'] == [0., 0., 9.]
+    assert control.override('U1', {}, control.adapter.state.return_value, 3.)['target'] == order['target']
+    settled = {'position': [0., 0., 9.04], 'velocity': [0., 0., .03]}
+    assert control.override('U1', {}, settled, 4.)['skill'] == 'hold'
+    assert control.orders['U1']['status'] == 'arrived'
+    assert control.actors['U1'].search.cruise_altitude == 9.
+
+
+def test_natural_language_stays_within_supported_actions():
+    assert parse_instruction('下降 ２ 米') == ('altitude', -2.)
+    assert parse_instruction('前往分区 g-1-001') == ('visit', 'G-1-001')
+    with pytest.raises(ValueError):
+        parse_instruction('升高 100 米')
+    with pytest.raises(ValueError):
+        parse_instruction('先停止再飞低一些')
+
+
+def test_h1_pause_preserves_maintenance_interlock(control):
+    control.maintenance = Mock(patrol_phase='standby')
+    with pytest.raises(ValueError, match='完成复检'):
+        submit(control, 'pause', actor='H1')
+    control.maintenance.patrol_phase = 'patrolling'
+    assert submit(control, 'pause', actor='H1')['status'] == 'paused'
+    control.maintenance.set_patrol_paused.assert_called_once_with(True, 2.)
+    control.adapter.stop.assert_not_called()

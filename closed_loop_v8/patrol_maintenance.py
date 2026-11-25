@@ -358,10 +358,17 @@ class PatrolMaintenance:
             self.patrol_error = f'{type(error).__name__}: {error}'
             self.log.write(event='h1_patrol_stopped', sim_time=now, actor='H1', reason=self.patrol_error)
 
+    def set_patrol_paused(self, paused, now):
+        self.patrol_phase = 'operator_paused' if paused else 'patrolling'
+        self.patrol_best_distance = math.inf
+        self.patrol_progress_at = now
+
     def _advance_patrol(self, now, tick, states):
         local, upright, _, _ = self._state()
         if local[2] < .70 or upright < .68:
             raise RuntimeError('H1 lost upright support during continued patrol')
+        if self.patrol_phase == 'operator_paused':
+            return
         if self.patrol_phase == 'standby':
             self.patrol_phase = 'awaiting_agent'
             self._request(CONTINUE_PATROL, {
@@ -517,7 +524,7 @@ class PatrolMaintenance:
             heading_error=math.atan2(math.sin(heading-yaw),math.cos(heading-yaw))
             speed=min(.38,.9*float(np.linalg.norm(delta))) if abs(heading_error)<.28 else 0.
             command=np.array([speed,0.,np.clip(1.7*heading_error,-.58,.58)])
-        elif self.patrol_phase in ('yielding','failed'):
+        elif self.patrol_phase in ('yielding','failed','operator_paused'):
             command=np.zeros(3)
         else:
             vx, vy = np.clip(1.5 * delta, (-.30, -.43), (.68, .43))
