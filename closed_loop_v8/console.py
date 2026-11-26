@@ -281,6 +281,12 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
                 if parsed.path in ('/console.js','/console.css','/atlas.js','/atlas.css'):
                     return self.respond(200,(static/parsed.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if parsed.path.endswith('.js') else 'text/css; charset=utf-8')
                 if parsed.path=='/health':return self.respond(200,{'ok':True,'service':'robot-console'})
+                if parsed.path=='/api/view/stream':
+                    if self.headers.get('Upgrade','').lower()!='websocket':return self.respond(400,{'error':'需要 WebSocket 连接'})
+                    try:
+                        from .view_stream import serve_view_stream
+                        return serve_view_stream(self,controller.view)
+                    except ImportError:return self.respond(503,{'error':'连续视角连接不可用'})
                 if parsed.path=='/api/state':return self.respond(200,controller.state(query.get('at',[None])[0],query.get('recorded',['0'])[0]=='1'))
                 if parsed.path=='/api/timeline':
                     from .atlas_recording import accepted_recording, timeline

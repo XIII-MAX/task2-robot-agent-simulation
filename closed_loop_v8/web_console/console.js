@@ -5,6 +5,8 @@ let mapView=false;let exploring=false,inspection=null,cameraBusy=false,cameraPen
 let inspectionSettle=0,lastInspectionAt=0;
 let hardwareView=typeof VideoDecoder==='function',viewDecoder=null,viewCodec='',viewOutput=null,viewTimestamp=0;
 let viewReference=null;
+let viewDecodeTail=Promise.resolve(),viewSocket=null,viewSocketDisabled=false;
+let viewSocketPending={};
 let sensorEnabled=true,sensorBusy=false,sensorData=null,sensorKind='rgb',sensorToken=0,lastSensorAt=0,lastMessages='',actorKey='',sceneKey='';
 let manualActor=false,followedActor=null;
 let laneEvidenceFrame='latest',patrolSensorMode=false;
@@ -363,18 +365,25 @@ async function postView(body){
     return data;
   }
   try{
-    const buffer=await response.arrayBuffer(),length=new DataView(buffer).getUint32(0);
-    if(length>=buffer.byteLength-4)throw Error('视角帧不完整');
-    const info=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,length)));
-    const frame=await decodeViewFrame(new Uint8Array(buffer,4+length),info.key_frame);
-    viewReference=info.frame_id;
-    return {...info,frame};
+    return await unpackView(await response.arrayBuffer());
   }catch{
     hardwareView=false;
     viewReference=null;
     if(viewDecoder&&viewDecoder.state!=='closed')viewDecoder.close();
     return post('/api/view',{quality:body.quality||'detail'});
   }
+}
+function unpackView(buffer){
+  const decoding=viewDecodeTail.then(async()=>{
+    const length=new DataView(buffer).getUint32(0);
+    if(length>=buffer.byteLength-4)throw Error('视角帧不完整');
+    const info=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,length)));
+    const frame=await decodeViewFrame(new Uint8Array(buffer,4+length),info.key_frame);
+    viewReference=info.frame_id;
+    return {...info,frame};
+  });
+  viewDecodeTail=decoding.catch(()=>{});
+  return decoding;
 }
 $('taskForm').onsubmit=async event=>{
  event.preventDefault();
@@ -405,9 +414,59 @@ function drawNow(){$('missionMiniMap').hidden=!state?.scene?.cooperation?.explor
  c.fill();c.stroke();
  canvas._actors.push({actor,x,y,width:labelWidth,point:p});
  c.fillStyle=actor===selected?'#e9ebed':'rgba(15,20,24,.91)';c.beginPath();c.roundRect(x,y,labelWidth,19,2);c.fill();c.fillStyle=actor===selected?'#0f1113':color;c.fillText(label,x+6,y+13);if(actor===selected){c.strokeStyle='#fff';c.beginPath();c.arc(...p,8,0,Math.PI*2);c.stroke();const a=state.actors[actor]?.action;if(['navigate','search','joint_control','track_target'].includes(a?.skill)&&a.status==='running'&&a.args?.target){const goal=a.args.target,q=project(goal.length===2?[...goal,s.position[2]]:goal);if(q){c.setLineDash([4,5]);c.beginPath();c.moveTo(...p);c.lineTo(...q);c.stroke();c.setLineDash([])}}}}}
-function mergeCamera(command){for(const [key,value] of Object.entries(command)){if(['orbit','pan'].includes(key)&&cameraPending[key])cameraPending[key]=value.map((n,i)=>n+cameraPending[key][i]);else if(key==='zoom'&&cameraPending[key])cameraPending[key]*=value;else cameraPending[key]=value}}
+function mergeCamera(command,pending=cameraPending){for(const [key,value] of Object.entries(command)){if(['orbit','pan'].includes(key)&&pending[key])pending[key]=value.map((n,i)=>n+pending[key][i]);else if(key==='zoom'&&pending[key])pending[key]*=value;else pending[key]=value}}
+function closeViewSocket(){
+  const socket=viewSocket;
+  viewSocket=null;
+  viewSocketPending={};
+  if(socket&&socket.readyState<2)socket.close();
+}
+function streamViewMotion(command){
+  if(!hardwareView||viewSocketDisabled||cameraBusy)return false;
+  if(!viewSocket){
+    const endpoint=new URL('/api/view/stream',location.href);
+    endpoint.protocol=location.protocol==='https:'?'wss:':'ws:';
+    const socket=new WebSocket(endpoint);
+    const run=state.run_id;
+    socket.binaryType='arraybuffer';
+    viewSocket=socket;
+    socket.onopen=()=>{
+      if(viewSocket!==socket)return;
+      socket.send(JSON.stringify({motion:viewSocketPending}));
+      viewSocketPending={};
+    };
+    socket.onmessage=async ({data})=>{
+      if(viewSocket!==socket)return;
+      try{
+        const result=await unpackView(data);
+        if(viewSocket===socket&&run===state?.run_id&&replayAt===null){
+          paintInspection(result);
+          socket.send(JSON.stringify({ack:result.frame_id}));
+        }else result.frame.close();
+      }catch{
+        if(viewSocket!==socket)return;
+        viewSocketDisabled=true;
+        closeViewSocket();
+        camera();
+      }
+    };
+    socket.onclose=event=>{
+      if(viewSocket!==socket)return;
+      const pending=viewSocketPending;
+      closeViewSocket();
+      if(event.code!==1000){
+        viewSocketDisabled=true;
+        camera(pending);
+      }
+    };
+  }
+  if(viewSocket.readyState===1)viewSocket.send(JSON.stringify({motion:command}));
+  else mergeCamera(command,viewSocketPending);
+  return true;
+}
 function cancelInspection(){
   cameraGeneration++;
+  closeViewSocket();
   clearTimeout(inspectionSettle);
   inspectionSettle=0;
   cameraPending={};
@@ -421,14 +480,42 @@ function cancelInspection(){
 function manipulateCamera(command){
   if(!state?.viewer_available||replayAt!==null)return;
   clearTimeout(inspectionSettle);
-  camera({...command,quality:'preview'});
+  const preview={...command,quality:'preview'};
+  if(!streamViewMotion(preview))camera(preview);
   inspectionSettle=setTimeout(()=>{
     inspectionSettle=0;
-    camera({quality:'detail'});
+    const detail={quality:'detail'};
+    if(!streamViewMotion(detail))camera(detail);
   },240);
+}
+function paintInspection(result){
+  inspection=result;
+  lastInspectionAt=performance.now();
+  mapView=false;
+  $('worldMap').hidden=true;
+  $('overlay').hidden=false;
+  $('mapView').setAttribute('aria-pressed','false');
+  exploring=true;
+  $('cameraDistance').hidden=false;
+  $('cameraDistance').textContent=Math.hypot(...result.camera.eye.map((v,i)=>v-result.camera.target[i])).toFixed(1)+' m';
+  if(result.frame){
+    const view=$('viewFrame'),frame=result.frame;
+    try{
+      if(view.width!==frame.displayWidth)view.width=frame.displayWidth;
+      if(view.height!==frame.displayHeight)view.height=frame.displayHeight;
+      view.getContext('2d',{alpha:false}).drawImage(frame,0,0,view.width,view.height);
+      $('overview')._wanted=null;
+      $('overview').hidden=true;
+      view.hidden=false;
+    }finally{frame.close();delete result.frame}
+  }else setImage('overview',result.image);
+  $('explore').setAttribute('aria-pressed','true');
+  $('error').textContent='';
+  draw();
 }
 async function camera(command={}){
   if(!state?.viewer_available||replayAt!==null)return;
+  closeViewSocket();
   mergeCamera(command);
   if(cameraBusy)return;
   cameraBusy=true;
@@ -440,29 +527,7 @@ async function camera(command={}){
       result.frame?.close();
       return;
     }
-    lastInspectionAt=performance.now();
-    inspection=result;
-    mapView=false;
-    $('worldMap').hidden=true;
-    $('overlay').hidden=false;
-    $('mapView').setAttribute('aria-pressed','false');
-    exploring=true;
-    $('cameraDistance').hidden=false;
-    $('cameraDistance').textContent=Math.hypot(...inspection.camera.eye.map((v,i)=>v-inspection.camera.target[i])).toFixed(1)+' m';
-    if(result.frame){
-      const view=$('viewFrame'),frame=result.frame;
-      try{
-        if(view.width!==frame.displayWidth)view.width=frame.displayWidth;
-        if(view.height!==frame.displayHeight)view.height=frame.displayHeight;
-        view.getContext('2d',{alpha:false}).drawImage(frame,0,0,view.width,view.height);
-        $('overview')._wanted=null;
-        $('overview').hidden=true;
-        view.hidden=false;
-      }finally{frame.close();delete result.frame}
-    }else setImage('overview',inspection.image);
-    $('explore').setAttribute('aria-pressed','true');
-    $('error').textContent='';
-    draw();
+    paintInspection(result);
   } catch(e) {
     if(generation===cameraGeneration)$('error').textContent=e.message;
   } finally {
@@ -505,7 +570,9 @@ setInterval(()=>{
   if(!inspectionSettle&&!cameraBusy){
     const sensorRect=$('sensorPanel').getBoundingClientRect();
     if(now-lastSensorAt>2000&&sensorRect.bottom>0&&sensorRect.top<innerHeight)requestSensor();
-    if(!sensorBusy&&exploring&&state?.phase==='running'&&now-lastInspectionAt>1000)camera(followedActor?{actor:followedActor}:{});
+    if(!sensorBusy&&exploring&&state?.phase==='running'&&now-lastInspectionAt>1000){
+      if(followedActor||!viewSocket||!streamViewMotion({quality:'detail'}))camera(followedActor?{actor:followedActor}:{});
+    }
   }
   refresh();
 },500);refresh();
