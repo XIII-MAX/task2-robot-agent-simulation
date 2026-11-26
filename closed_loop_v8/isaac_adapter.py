@@ -149,7 +149,7 @@ class IsaacAdapter:
         if scenario.get('incident'):
             UsdGeom.Imageable(target.GetPrim()).MakeInvisible();self._create_incident_box()
         self.camera=Camera('/World/Cameras/Overview',resolution=tuple(scenario.get('resolution',[1280,720])))
-        self.inspection_camera=None
+        self.inspection_cameras={}
         self.sensor_camera=None;self.sensor_actor=None
         from .view_camera import OrbitCamera
         self.orbit=OrbitCamera(scenario.get('camera_eye',[5,-7,5]),scenario.get('camera_target',[0,0,.5]))
@@ -172,11 +172,11 @@ class IsaacAdapter:
         # Isaac's accessor multiplies by 10 when authoring USD focalLength.
         # 1.8 here authors 18mm against the default 20.955mm sensor width.
         self.camera.initialize();self.camera.set_focal_length(1.8)
-        if self.inspection_camera:
-            self.inspection_camera.initialize();self.inspection_camera.set_focal_length(1.8)
-            self.inspection_camera.set_clipping_range(.03,10000.)
+        for camera,_ in self.inspection_cameras.values():
+            camera.initialize();camera.set_focal_length(1.8)
+            camera.set_clipping_range(.03,10000.)
             pose=self.orbit.pose()
-            self.inspection_camera.set_world_pose(position=np.array(pose['eye']),orientation=camera_quaternion(pose['eye'],pose['target']),camera_axes='usd')
+            camera.set_world_pose(position=np.array(pose['eye']),orientation=camera_quaternion(pose['eye'],pose['target']),camera_axes='usd')
         camera_distance=np.linalg.norm(np.array(scenario.get('camera_eye',[5,-7,5]))-scenario.get('camera_target',[0,0,.5]))
         self.camera.set_clipping_range(.05,max(500.,float(camera_distance)*3))
         for cam in self.follow_cameras.values():
@@ -454,12 +454,11 @@ class IsaacAdapter:
     def inspect_view(self,command=None):
         """Render a separate camera; never tick physics or alter the recording view."""
         if not self.scenario.get('interactive_view'):raise ValueError('interactive camera is not enabled')
-        if self.inspection_camera is None:
-            from isaacsim.sensors.camera import Camera
-            self.inspection_camera=Camera('/World/Cameras/Inspection',resolution=(1920,1080))
-            self.inspection_camera.initialize();self.inspection_camera.set_focal_length(1.8)
-            self.inspection_camera.set_clipping_range(.03,10000.)
         command=dict(command or {})
+        quality=command.pop('quality','detail')
+        if quality not in ('preview','detail'):raise ValueError('unknown camera quality')
+        preview=quality=='preview'
+        resolution=(960,540) if preview else (1920,1080)
         preset=command.pop('preset',None)
         if preset is not None:
             if preset!='scene':raise ValueError('unknown camera preset')
@@ -471,15 +470,48 @@ class IsaacAdapter:
             if actor not in self.robots:raise ValueError('unknown focus actor')
             command.update(reset=True,focus=self.state(actor)['position'],distance=4. if self.kinds[actor]=='ground' else .7,orbit=[-.6,-.65])
         pose=self.orbit.update(command)
-        self.inspection_camera.set_world_pose(position=np.array(pose['eye']),orientation=camera_quaternion(pose['eye'],pose['target']),camera_axes='usd')
-        # Accumulate the renderer at the requested pose, with physics frozen.
-        for _ in range(3):self.world.render()
-        rgba=np.asarray(self.inspection_camera.get_rgba())
-        if rgba.ndim!=3 or rgba.shape[2]<3:raise RuntimeError('inspection render not ready')
         import base64,io
         from PIL import Image
-        image=io.BytesIO();Image.fromarray(rgba[:,:,:3].astype(np.uint8)).save(image,format='JPEG',quality=95,subsampling=0)
-        return {'image':'data:image/jpeg;base64,'+base64.b64encode(image.getvalue()).decode(), 'camera':pose,
+
+        created=quality not in self.inspection_cameras
+        if created:
+            from isaacsim.sensors.camera import Camera
+            from omni.replicator.core import create
+            from pxr import UsdGeom
+            path='/World/Cameras/InspectionPreview' if preview else '/World/Cameras/Inspection'
+            UsdGeom.Camera.Define(self.stage,path)
+            product=create.render_product(path,resolution=resolution)
+            camera=Camera(path,resolution=resolution,render_product_path=product.path)
+            camera.initialize()
+            camera.set_focal_length(1.8)
+            camera.set_clipping_range(.03,10000.)
+            self.inspection_cameras[quality]=(camera,product)
+        camera,product=self.inspection_cameras[quality]
+        texture=product.hydra_texture
+        texture.set_updates_enabled(True)
+        try:
+            camera.set_world_pose(position=np.array(pose['eye']),orientation=camera_quaternion(pose['eye'],pose['target']),camera_axes='usd')
+            start=time.perf_counter()
+            passes=(2 if created else 1) if preview else 3
+            for _ in range(passes):self.world.render()
+            rgba=np.asarray(camera.get_rgba())
+            if rgba.shape!=(resolution[1],resolution[0],4):
+                self.world.render()
+                rgba=np.asarray(camera.get_rgba())
+            if rgba.shape!=(resolution[1],resolution[0],4):raise RuntimeError('inspection render not ready')
+            rendered=time.perf_counter()
+            rgb=np.ascontiguousarray(rgba[:,:,:3],dtype=np.uint8)
+        finally:
+            texture.set_updates_enabled(False)
+        captured=time.perf_counter()
+        pose['resolution']=list(resolution)
+        image=io.BytesIO()
+        Image.fromarray(rgb).save(image,format='JPEG',quality=78 if preview else 95,subsampling=2 if preview else 0)
+        encoded='data:image/jpeg;base64,'+base64.b64encode(image.getvalue()).decode()
+        timing_ms={'render_capture':round((rendered-start)*1000,1),
+                   'copy':round((captured-rendered)*1000,1),
+                   'encode':round((time.perf_counter()-captured)*1000,1)}
+        return {'image':encoded,'camera':pose,'quality':quality,'timing_ms':timing_ms,
                 'agents':{a:self.state(a) for a in self.robots}}
 
     def capture(self,path,agent_id=None):

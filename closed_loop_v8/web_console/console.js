@@ -2,6 +2,7 @@
 const $=id=>document.getElementById(id);
 let state=null,selected=null,edited=false,sceneEdited=false,lastRun=null,busy=false,replayAt=null,playing=false,lastTick=performance.now();
 let mapView=false;let exploring=false,inspection=null,cameraBusy=false,cameraPending={},cameraGeneration=0,pointer=null;
+let inspectionSettle=0,lastInspectionAt=0;
 let sensorEnabled=true,sensorBusy=false,sensorData=null,sensorKind='rgb',sensorToken=0,lastSensorAt=0,lastMessages='',actorKey='',sceneKey='';
 let manualActor=false,followedActor=null;
 let laneEvidenceFrame='latest',patrolSensorMode=false;
@@ -293,7 +294,7 @@ function renderIncident(){
  $('incidentMission').title='异常为仿真注入；发现依据相机视锥、PhysX视线与模拟语义标签，非VLM识别。隔离不是修复。';
  const coverage=state.patrol?.coverage;$('missionCoverage').textContent=coverage?'实际姿态名义足迹：地面 '+(coverage.ground.fraction*100).toFixed(1)+'% / 空中 '+(coverage.aerial.fraction*100).toFixed(1)+'%':'';
 }
-function renderState(data){const changed=lastRun!==data.run_id;if(changed){followedActor=null;window.atlasSectorFocus=null;if(data.scene?.cooperation)$('messageFilter').value=data.scene.cooperation.exploration?.factory_ground?'all':'contracts';manualActor=false;lastRun=data.run_id;exploring=false;inspection=null;sensorData=null;sensorToken++;lastMessages=''}state=data;window.consoleState=data;
+function renderState(data){const changed=lastRun!==data.run_id;if(changed){followedActor=null;window.atlasSectorFocus=null;if(data.scene?.cooperation)$('messageFilter').value=data.scene.cooperation.exploration?.factory_ground?'all':'contracts';manualActor=false;lastRun=data.run_id;cancelInspection();sensorData=null;sensorToken++;lastMessages=''}state=data;window.consoleState=data;
  const continued=data.phase==='running'&&!data.replay&&data.frame?.cooperation_mission?.continuous_patrol?.resumed_at!=null;
  if(changed||patrolSensorMode!==continued){patrolSensorMode=continued;laneEvidenceFrame=continued?'live':'latest';}
 const scenes=JSON.stringify(data.scenes||[]);if(sceneKey!==scenes){sceneKey=scenes;$('sceneSelect').replaceChildren(...(data.scenes||[]).map(s=>{const o=new Option(s.label+(s.available?'':' · 未准备'),s.id);o.disabled=!s.available;if(s.default)o.selected=true;return o}))}const entry=(data.scenes||[]).find(s=>s.id===$('sceneSelect').value);$('sceneDescription').textContent=entry?.description||'';const active=['starting','running','stopping'].includes(data.phase);document.body.toggleAttribute('data-task-active',active);const startupPreview=data.phase==='starting'&&!data.frame?data.startup_preview:null;$('phase').textContent=data.replay?'实录回放':phases[data.phase]||data.phase;$('clock').textContent=(data.frame?.sim_time||0).toFixed(1)+' s';$('service').textContent=(data.providers||[]).join(' / ')+(data.verified?' · 闭环已验证':'');$('start').disabled=launchPending||active||data.phase==='preparing'||data.replay||archiveView;
@@ -353,6 +354,8 @@ function drawNow(){$('missionMiniMap').hidden=!state?.scene?.cooperation?.explor
 function mergeCamera(command){for(const [key,value] of Object.entries(command)){if(['orbit','pan'].includes(key)&&cameraPending[key])cameraPending[key]=value.map((n,i)=>n+cameraPending[key][i]);else if(key==='zoom'&&cameraPending[key])cameraPending[key]*=value;else cameraPending[key]=value}}
 function cancelInspection(){
   cameraGeneration++;
+  clearTimeout(inspectionSettle);
+  inspectionSettle=0;
   cameraPending={};
   followedActor=null;
   inspection=null;
@@ -360,16 +363,26 @@ function cancelInspection(){
   $('explore').setAttribute('aria-pressed','false');
   $('cameraDistance').hidden=true;
 }
+function manipulateCamera(command){
+  if(!state?.viewer_available||replayAt!==null)return;
+  clearTimeout(inspectionSettle);
+  camera({...command,quality:'preview'});
+  inspectionSettle=setTimeout(()=>{
+    inspectionSettle=0;
+    camera({quality:'detail'});
+  },240);
+}
 async function camera(command={}){
   if(!state?.viewer_available||replayAt!==null)return;
   mergeCamera(command);
   if(cameraBusy)return;
   cameraBusy=true;
-  const body=cameraPending,generation=cameraGeneration;
+  const body=cameraPending,generation=cameraGeneration,run=state.run_id;
   cameraPending={};
   try {
     const result=await renderRequest('/api/view',body);
-    if(generation!==cameraGeneration)return;
+    if(generation!==cameraGeneration||run!==state?.run_id)return;
+    lastInspectionAt=performance.now();
     inspection=result;
     mapView=false;
     $('worldMap').hidden=true;
@@ -389,7 +402,20 @@ async function camera(command={}){
     if(Object.keys(cameraPending).length)camera();
   }
 }
-$('explore').onclick=()=>{if(exploring){cancelInspection();refresh()}else camera()};$('zoomIn').onclick=()=>camera({zoom:.75});$('zoomOut').onclick=()=>camera({zoom:1.33});$('rotateLeft').onclick=()=>camera({orbit:[.3,0]});$('focusRobot').onclick=()=>{followedActor=selected;camera({actor:selected});};$('wholeScene').onclick=()=>{cancelInspection();const d=state?.scene?.cooperation?.director;camera(state?.scene?.cooperation?.exploration?.clear_core&&d?{reset:true,focus:d.search_target,distance:Math.hypot(...d.search_eye.map((v,i)=>v-d.search_target[i]))}:{preset:'scene'})};$('resetCamera').onclick=()=>{followedActor=null;camera({reset:true});};const vp=$('viewport');vp.oncontextmenu=e=>e.preventDefault();vp.addEventListener('wheel',e=>{e.preventDefault();camera({zoom:Math.exp(Math.max(-300,Math.min(300,e.deltaY))*.002)})},{passive:false});vp.onpointerdown=e=>{if(mapView||e.target.closest('#missionMiniMap'))return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,pan:e.button===2||e.shiftKey,select:e.button===0&&!e.shiftKey};vp.setPointerCapture(e.pointerId)};vp.onpointermove=e=>{if(!pointer||pointer.id!==e.pointerId)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;pointer.travel+=Math.hypot(dx,dy);if(pointer.travel>4)followedActor=null;if(pointer.travel>4)camera(pointer.pan?{pan:[-dx/vp.clientWidth,dy/vp.clientHeight]}:{orbit:[-dx*.006,dy*.006]})};vp.onpointerup=e=>{
+$('explore').onclick=()=>{if(exploring){cancelInspection();refresh()}else camera()};$('zoomIn').onclick=()=>manipulateCamera({zoom:.75});$('zoomOut').onclick=()=>manipulateCamera({zoom:1.33});$('rotateLeft').onclick=()=>manipulateCamera({orbit:[.3,0]});$('focusRobot').onclick=()=>{followedActor=selected;camera({actor:selected,quality:'detail'});};$('wholeScene').onclick=()=>{cancelInspection();const d=state?.scene?.cooperation?.director;camera(state?.scene?.cooperation?.exploration?.clear_core&&d?{reset:true,focus:d.search_target,distance:Math.hypot(...d.search_eye.map((v,i)=>v-d.search_target[i]))}:{preset:'scene'})};$('resetCamera').onclick=()=>{followedActor=null;camera({reset:true,quality:'detail'});};
+const vp=$('viewport');
+vp.oncontextmenu=e=>e.preventDefault();
+vp.addEventListener('wheel',e=>{e.preventDefault();followedActor=null;manipulateCamera({zoom:Math.exp(Math.max(-300,Math.min(300,e.deltaY))*.002)})},{passive:false});
+vp.onpointerdown=e=>{if(mapView||e.target.closest('#missionMiniMap'))return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,pan:e.button===2||e.shiftKey,select:e.button===0&&!e.shiftKey};vp.setPointerCapture(e.pointerId)};
+vp.onpointermove=e=>{
+  if(!pointer||pointer.id!==e.pointerId)return;
+  const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
+  pointer.x=e.clientX;pointer.y=e.clientY;pointer.travel+=Math.hypot(dx,dy);
+  if(pointer.travel<=4||(!dx&&!dy))return;
+  followedActor=null;
+  manipulateCamera(pointer.pan?{pan:[-dx/vp.clientWidth,dy/vp.clientHeight]}:{orbit:[-dx*.006,dy*.006]});
+};
+vp.onpointerup=e=>{
  if(pointer?.id!==e.pointerId)return;
  if(pointer.select&&pointer.travel<=4){
   const rect=vp.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
@@ -399,7 +425,22 @@ $('explore').onclick=()=>{if(exploring){cancelInspection();refresh()}else camera
  }
  pointer=null;
 };vp.onpointercancel=()=>pointer=null;
-$('overview').onload=draw;$('sensorImage').onload=()=>{if(state?.images?.lane_evidence)renderLaneEvidence(state?.frame?.cooperation_mission?.vision)};window.onresize=()=>{draw();if(sensorKind==='lidar')drawLidar()};setInterval(()=>{if(document.hidden){lastTick=performance.now();return}const now=performance.now();if(playing&&replayAt!==null&&state){replayAt=Math.min(state.duration,replayAt+(now-lastTick)/1000*Number($('playRate')?.value||1));if(replayAt>=state.duration){playing=false;$('play').textContent='播放'}}lastTick=now;if(exploring&&state?.phase==='running'&&!cameraBusy)camera(followedActor?{actor:followedActor}:{});const sensorRect=$('sensorPanel').getBoundingClientRect();if(now-lastSensorAt>2000&&document.visibilityState==='visible'&&sensorRect.bottom>0&&sensorRect.top<innerHeight)requestSensor();refresh()},500);refresh();
+$('overview').onload=draw;$('sensorImage').onload=()=>{if(state?.images?.lane_evidence)renderLaneEvidence(state?.frame?.cooperation_mission?.vision)};window.onresize=()=>{draw();if(sensorKind==='lidar')drawLidar()};
+setInterval(()=>{
+  const now=performance.now();
+  if(document.hidden){lastTick=now;return}
+  if(playing&&replayAt!==null&&state){
+    replayAt=Math.min(state.duration,replayAt+(now-lastTick)/1000*Number($('playRate')?.value||1));
+    if(replayAt>=state.duration){playing=false;$('play').textContent='播放'}
+  }
+  lastTick=now;
+  if(!inspectionSettle&&!cameraBusy){
+    const sensorRect=$('sensorPanel').getBoundingClientRect();
+    if(now-lastSensorAt>2000&&sensorRect.bottom>0&&sensorRect.top<innerHeight)requestSensor();
+    if(!sensorBusy&&exploring&&state?.phase==='running'&&now-lastInspectionAt>1000)camera(followedActor?{actor:followedActor}:{});
+  }
+  refresh();
+},500);refresh();
 $('laneBefore').onclick=()=>{laneEvidenceFrame='incident';renderSensor()};
 $('laneLatest').onclick=()=>{laneEvidenceFrame='latest';renderSensor()};
 $('laneLive').onclick=()=>{laneEvidenceFrame='live';renderSensor();requestSensor();};
