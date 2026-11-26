@@ -3,6 +3,8 @@ const $=id=>document.getElementById(id);
 let state=null,selected=null,edited=false,sceneEdited=false,lastRun=null,busy=false,replayAt=null,playing=false,lastTick=performance.now();
 let mapView=false;let exploring=false,inspection=null,cameraBusy=false,cameraPending={},cameraGeneration=0,pointer=null;
 let inspectionSettle=0,lastInspectionAt=0;
+let hardwareView=typeof VideoDecoder==='function',viewDecoder=null,viewCodec='',viewOutput=null,viewTimestamp=0;
+let viewReference=null;
 let sensorEnabled=true,sensorBusy=false,sensorData=null,sensorKind='rgb',sensorToken=0,lastSensorAt=0,lastMessages='',actorKey='',sceneKey='';
 let manualActor=false,followedActor=null;
 let laneEvidenceFrame='latest',patrolSensorMode=false;
@@ -30,7 +32,7 @@ function actorStatus(s){
  const phase=s.action.reason;if(s.action.status==='failed')return '安全停步';
  return ({patrolling:'通道巡检中',yielding:'通道让行',awaiting_agent:'等待巡检授权'})[phase]||'通道巡检';
 }if(s?.action?.reason==='waiting_for_h1_passage_report'&&state?.phase==='running')return '等待 H1 放行';if(s?.cooperation){const v=s.cooperation;if((v.id?.startsWith('U')&&state?.scene?.cooperation?.exploration?.clear_core||v.id?.startsWith('G')&&state?.scene?.cooperation?.exploration?.factory_ground)&&!v.role&&!v.response_candidate&&v.search?.goal&&s.action?.status==='running'&&state?.phase!=='completed')return v.id.startsWith('G')?'道路搜索中':'全域搜索中';if(state?.phase==='completed'&&!state.replay)return v.role?'联合任务完成':'后备待命';return ({awaiting_model:'等待模型',searching:'搜索中',verifying_report:'前往报告位置复核',offering:'报价支援',awaiting_acceptance:'等待模型接受',preparing:'协同就位',synchronizing:'联合确认中',running:'联合执行中',paused:'观测中断 · 暂停',supporting:'后备支援',coordinating:'协商协调'})[v.phase]||v.phase}if(!s?.received)return '等待任务';if(s.error)return '模型响应失败';if(['stopped','failed'].includes(state?.phase)&&!state?.replay&&s.action?.status==='running')return '已中断';if(state?.phase==='incomplete'&&s.action?.status==='running')return '未完成 · 状态冻结';if(s.action?.status==='running')return (names[s.action.skill]||s.action.skill)+'中';if(s.pending)return '模型决策中';return s.action?(names[s.action.skill]||s.action.skill)+' · '+(statuses[s.action.status]||s.action.status):'已接收'}
-function setImage(id,url){const el=$(id);el._wanted=url;if(!url){el.hidden=true;el.removeAttribute('src');el.dataset.source='';return}if(el.dataset.source===url||el._loading)return;function load(){const requested=el._wanted;if(!requested||requested===el.dataset.source)return;el._loading=true;const preload=new Image();preload.onload=()=>{if(el._wanted===requested){el.src=requested;el.dataset.source=requested;el.hidden=id==='sensorImage'?sensorKind!=='rgb':id==='overview'?mapView:false}el._loading=false;if(el._wanted!==requested)load()};preload.onerror=()=>{el._loading=false};preload.src=requested}load()}
+function setImage(id,url){if(id==='overview')$('viewFrame').hidden=true;const el=$(id);el._wanted=url;if(!url){el.hidden=true;el.removeAttribute('src');el.dataset.source='';return}if(el.dataset.source===url||el._loading)return;function load(){const requested=el._wanted;if(!requested||requested===el.dataset.source)return;el._loading=true;const preload=new Image();preload.onload=()=>{if(el._wanted===requested){el.src=requested;el.dataset.source=requested;el.hidden=id==='sensorImage'?sensorKind!=='rgb':id==='overview'?mapView:false}el._loading=false;if(el._wanted!==requested)load()};preload.onerror=()=>{el._loading=false};preload.src=requested}load()}
 function chooseActor(actor,manual=true){if(manual)manualActor=true;if(!state?.actors[actor])return;selected=actor;if($('fleetFilter').value!=='all')$('fleetFilter').value=maintenanceActor(actor)?'maintenance':actor[0];$('selectedRobot').value=actor;sensorToken++;sensorData=null;setImage('sensorImage',null);lastSensorAt=0;renderActors();showActor();renderMessages();renderSensor();if(sensorEnabled)requestSensor();window.atlasRefresh?.()}
 function actorHealth(actor) {
  const phase=actor?.cooperation?.phase;
@@ -309,19 +311,71 @@ function renderRequest(route,body){
  const pending=renderTail.then(async()=>{
   if(route==='/api/view'){
    for(const delay of [160,320]){
-    try{return await post(route,body)}
+    try{return await postView(body)}
     catch(error){
      if(error.message!=='相机正在渲染，请稍候')throw error;
      await new Promise(resolve=>setTimeout(resolve,delay));
     }
    }
   }
-  return post(route,body);
+  return route==='/api/view'?postView(body):post(route,body);
  });
  renderTail=pending.catch(()=>{});
  return pending;
 }
 async function post(route,body){const response=await fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||'操作失败');return data}
+function decodeViewFrame(encoded,key){
+  let codec=viewCodec;
+  if(key){
+    let sps=-1;
+    for(let i=0;i+7<encoded.length;i++){
+      if(encoded[i]===0&&encoded[i+1]===0&&encoded[i+2]===0&&encoded[i+3]===1&&(encoded[i+4]&31)===7){sps=i+5;break}
+    }
+    if(sps<0)throw Error('H.264 参数缺失');
+    codec='avc1.'+Array.from(encoded.subarray(sps,sps+3),byte=>byte.toString(16).padStart(2,'0')).join('');
+  }
+  if(viewDecoder?.state!=='configured'||codec!==viewCodec){
+    if(!key)throw Error('等待 H.264 关键帧');
+    if(viewDecoder&&viewDecoder.state!=='closed')viewDecoder.close();
+    viewDecoder=new VideoDecoder({
+      output:frame=>{if(viewOutput)viewOutput.resolve(frame);else frame.close()},
+      error:error=>viewOutput?.reject(error)
+    });
+    viewDecoder.configure({codec,optimizeForLatency:true});
+    viewCodec=codec;
+  }
+  let timeout;
+  return new Promise((resolve,reject)=>{
+    viewOutput={resolve,reject};
+    timeout=setTimeout(()=>reject(Error('H.264 解码超时')),850);
+    viewDecoder.decode(new EncodedVideoChunk({type:key?'key':'delta',timestamp:++viewTimestamp,data:encoded}));
+  }).finally(()=>{clearTimeout(timeout);viewOutput=null});
+}
+async function postView(body){
+  if(!hardwareView)return post('/api/view',body);
+  const response=await fetch('/api/view',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,transport:'h264',reference:viewReference})
+  });
+  if(!response.ok||response.headers.get('Content-Type')!=='application/vnd.atlas.view'){
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'操作失败');
+    hardwareView=false;
+    return data;
+  }
+  try{
+    const buffer=await response.arrayBuffer(),length=new DataView(buffer).getUint32(0);
+    if(length>=buffer.byteLength-4)throw Error('视角帧不完整');
+    const info=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,length)));
+    const frame=await decodeViewFrame(new Uint8Array(buffer,4+length),info.key_frame);
+    viewReference=info.frame_id;
+    return {...info,frame};
+  }catch{
+    hardwareView=false;
+    viewReference=null;
+    if(viewDecoder&&viewDecoder.state!=='closed')viewDecoder.close();
+    return post('/api/view',{quality:body.quality||'detail'});
+  }
+}
 $('taskForm').onsubmit=async event=>{
  event.preventDefault();
  if(replayAt!==null||archiveView||launchPending)return;
@@ -362,6 +416,7 @@ function cancelInspection(){
   exploring=false;
   $('explore').setAttribute('aria-pressed','false');
   $('cameraDistance').hidden=true;
+  $('viewFrame').hidden=true;
 }
 function manipulateCamera(command){
   if(!state?.viewer_available||replayAt!==null)return;
@@ -381,7 +436,10 @@ async function camera(command={}){
   cameraPending={};
   try {
     const result=await renderRequest('/api/view',body);
-    if(generation!==cameraGeneration||run!==state?.run_id)return;
+    if(generation!==cameraGeneration||run!==state?.run_id||replayAt!==null){
+      result.frame?.close();
+      return;
+    }
     lastInspectionAt=performance.now();
     inspection=result;
     mapView=false;
@@ -391,7 +449,17 @@ async function camera(command={}){
     exploring=true;
     $('cameraDistance').hidden=false;
     $('cameraDistance').textContent=Math.hypot(...inspection.camera.eye.map((v,i)=>v-inspection.camera.target[i])).toFixed(1)+' m';
-    setImage('overview',inspection.image);
+    if(result.frame){
+      const view=$('viewFrame'),frame=result.frame;
+      try{
+        if(view.width!==frame.displayWidth)view.width=frame.displayWidth;
+        if(view.height!==frame.displayHeight)view.height=frame.displayHeight;
+        view.getContext('2d',{alpha:false}).drawImage(frame,0,0,view.width,view.height);
+        $('overview')._wanted=null;
+        $('overview').hidden=true;
+        view.hidden=false;
+      }finally{frame.close();delete result.frame}
+    }else setImage('overview',inspection.image);
     $('explore').setAttribute('aria-pressed','true');
     $('error').textContent='';
     draw();

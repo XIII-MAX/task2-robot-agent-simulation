@@ -119,8 +119,8 @@ body[data-phase=failed] #phase, body[data-phase=incomplete] #phase { color: var(
 .stage-content { position: relative; display: grid; min-height: 0; grid-template-columns: minmax(0,1fr); }
 .stage-content.split { grid-template-columns: minmax(0,1fr) minmax(148px,20%); }
 .viewport { background: #0d141a; }
-#overview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.viewport[data-fit=contain] #overview { object-fit: contain; }
+#overview, #viewFrame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.viewport[data-fit=contain] :is(#overview, #viewFrame) { object-fit: contain; }
 .stage-pulse, .director-caption { position: absolute; z-index: 4; background: var(--overlay); color: #f0f7ff; pointer-events: none; }
 .stage-pulse { inset: 8px auto auto 8px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 7px; padding: 3px 6px; border-left: 2px solid var(--cyan); }
 .stage-pulse span { font-size: 10px; }

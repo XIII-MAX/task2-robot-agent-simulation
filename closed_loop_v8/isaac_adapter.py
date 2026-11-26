@@ -150,6 +150,7 @@ class IsaacAdapter:
             UsdGeom.Imageable(target.GetPrim()).MakeInvisible();self._create_incident_box()
         self.camera=Camera('/World/Cameras/Overview',resolution=tuple(scenario.get('resolution',[1280,720])))
         self.inspection_cameras={}
+        self.view_encoders={}
         self.sensor_camera=None;self.sensor_actor=None
         from .view_camera import OrbitCamera
         self.orbit=OrbitCamera(scenario.get('camera_eye',[5,-7,5]),scenario.get('camera_target',[0,0,.5]))
@@ -457,6 +458,9 @@ class IsaacAdapter:
         command=dict(command or {})
         quality=command.pop('quality','detail')
         if quality not in ('preview','detail'):raise ValueError('unknown camera quality')
+        transport=command.pop('transport','jpeg')
+        if transport not in ('jpeg','h264'):raise ValueError('unknown camera transport')
+        reference=command.pop('reference',None)
         preview=quality=='preview'
         resolution=(960,540) if preview else (1920,1080)
         preset=command.pop('preset',None)
@@ -500,18 +504,34 @@ class IsaacAdapter:
                 rgba=np.asarray(camera.get_rgba())
             if rgba.shape!=(resolution[1],resolution[0],4):raise RuntimeError('inspection render not ready')
             rendered=time.perf_counter()
-            rgb=np.ascontiguousarray(rgba[:,:,:3],dtype=np.uint8)
+            frame={}
+            if transport=='h264':
+                from .view_transport import ViewEncoder
+                if quality not in self.view_encoders:
+                    try:
+                        self.view_encoders[quality]=ViewEncoder(resolution,int(self.scenario.get('active_gpu',0)),31 if preview else 23)
+                    except (OSError,RuntimeError,AttributeError) as error:
+                        print(f'ATLAS view H.264 unavailable: {error}',flush=True)
+                        self.view_encoders[quality]=None
+                encoder=self.view_encoders[quality]
+                if encoder:
+                    try:
+                        frame=encoder.encode(np.ascontiguousarray(rgba,dtype=np.uint8),reference)
+                    except RuntimeError as error:
+                        print(f'ATLAS view H.264 fallback: {error}',flush=True)
+                        encoder.close()
+                        self.view_encoders[quality]=None
+            if not frame:
+                rgb=np.ascontiguousarray(rgba[:,:,:3],dtype=np.uint8)
+                image=io.BytesIO()
+                Image.fromarray(rgb).save(image,format='JPEG',quality=78 if preview else 95,subsampling=2 if preview else 0)
+                frame['image']='data:image/jpeg;base64,'+base64.b64encode(image.getvalue()).decode()
         finally:
             texture.set_updates_enabled(False)
-        captured=time.perf_counter()
         pose['resolution']=list(resolution)
-        image=io.BytesIO()
-        Image.fromarray(rgb).save(image,format='JPEG',quality=78 if preview else 95,subsampling=2 if preview else 0)
-        encoded='data:image/jpeg;base64,'+base64.b64encode(image.getvalue()).decode()
         timing_ms={'render_capture':round((rendered-start)*1000,1),
-                   'copy':round((captured-rendered)*1000,1),
-                   'encode':round((time.perf_counter()-captured)*1000,1)}
-        return {'image':encoded,'camera':pose,'quality':quality,'timing_ms':timing_ms,
+                   'encode':round((time.perf_counter()-rendered)*1000,1)}
+        return {**frame,'camera':pose,'quality':quality,'timing_ms':timing_ms,
                 'agents':{a:self.state(a) for a in self.robots}}
 
     def capture(self,path,agent_id=None):
@@ -569,6 +589,8 @@ class IsaacAdapter:
     def close(self):
         if not self.closed:
             self.closed=True
+            for encoder in self.view_encoders.values():
+                if encoder:encoder.close()
             if self.surface_map:
                 import json
                 (self.output_dir/'surface_guard.json').write_text(json.dumps(self.surface_audit,indent=2))

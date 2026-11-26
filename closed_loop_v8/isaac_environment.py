@@ -12,6 +12,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from .agent import TOOLS
+from .view_transport import VIEW_MIME, pack_view
 
 
 class IsaacEnvironment:
@@ -127,6 +128,7 @@ class IsaacEnvironment:
             def do_GET(self):self.request_main('GET')
             def do_POST(self):self.request_main('POST')
             def request_main(self,method):
+                content_type='application/json'
                 try:
                     size=int(self.headers.get('Content-Length','0'))
                     if size>65536:raise ValueError('request too large')
@@ -181,10 +183,15 @@ class IsaacEnvironment:
                     environment.queue.put_nowait((execute,event,box,deadline))
                     if not event.wait(10):raise TimeoutError('simulation request timeout')
                     if 'error' in box:raise ValueError(box['error'])
-                    data=json.dumps(box['result']).encode();self.send_response(200)
+                    result=box['result']
+                    if self.path=='/view' and 'h264' in result:
+                        data=pack_view(result)
+                        content_type=VIEW_MIME
+                    else:data=json.dumps(result).encode()
+                    self.send_response(200)
                 except Exception as exc:
                     data=json.dumps({'error':type(exc).__name__,'message':str(exc)}).encode();self.send_response(400)
-                self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(data)
+                self.send_header('Content-Type',content_type);self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
             def log_message(self,*args):pass
         self.server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
         threading.Thread(target=self.server.serve_forever,daemon=True).start()

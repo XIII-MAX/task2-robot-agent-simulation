@@ -17,6 +17,7 @@ from urllib.request import Request,urlopen
 import uuid
 from .presentation import ControlTimeline,DEFAULT_MISSION
 from .telemetry import JsonlCache,communications
+from .view_transport import VIEW_MIME
 from .scene_catalog import catalog,public_catalog
 from tools_v8.launch_demo import resolve_scene_index
 
@@ -179,6 +180,7 @@ class RunController:
         if not self.view_lock.acquire(blocking=False):raise ValueError('相机正在渲染，请稍候')
         try:
             with urlopen(Request(self.worker_url+'/view',data=json.dumps(command,allow_nan=False).encode(),headers={'Content-Type':'application/json'}),timeout=12) as response:
+                if response.headers.get_content_type()==VIEW_MIME:return response.read()
                 return json.load(response)
         except OSError as exc:raise ValueError('相机尚未就绪，等待 Isaac 启动完成后重试') from exc
         finally:self.view_lock.release()
@@ -266,7 +268,7 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
     class Handler(BaseHTTPRequestHandler):
         def respond(self,status,data,content_type='application/json; charset=utf-8'):
             if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode('utf-8')
-            self.send_response(status);self.send_header('Content-Type',content_type);self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
+            self.send_response(status);self.send_header('Content-Type',content_type);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
         def do_GET(self):
             parsed=urlparse(self.path);query=parse_qs(parsed.query)
             try:
@@ -307,7 +309,9 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
                 body=json.loads(self.rfile.read(size) or b'{}')
                 if self.path=='/api/start':result=controller.start(body.get('mission'),body.get('scene'),body.get('seconds'))
                 elif self.path=='/api/stop':result=controller.stop()
-                elif self.path=='/api/view':result=controller.view(body)
+                elif self.path=='/api/view':
+                    result=controller.view(body)
+                    if isinstance(result,bytes):return self.respond(200,result,VIEW_MIME)
                 elif self.path=='/api/sensor':result=controller.sensor(body)
                 elif self.path=='/api/command':result=controller.command(body)
                 else:return self.respond(404,{'error':'操作不存在'})
