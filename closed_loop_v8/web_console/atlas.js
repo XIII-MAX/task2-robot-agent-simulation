@@ -181,6 +181,44 @@ window.atlasDrawDeployment = (context, project, [x,y,w,h]) => {
   context.restore();
 };
 
+function graphNodeKind(id) {
+  return maintenanceActor(id) ? 'reserve' : id.startsWith('U') ? 'air' : 'ground';
+}
+
+const graphNodeColor = {fault:'#f05d53',waiting:'#e9a53a',normal:'#e9ebed'};
+
+function renderGraphRoster(ids, rows, live) {
+  const roster=$('graphRoster');
+  const slots=rows ? rows.flat() : ids;
+  const key=JSON.stringify([slots,live,Boolean(rows)]);
+  if (key!==graphRosterKey) {
+    graphRosterKey=key;
+    roster.toggleAttribute('data-paired',Boolean(rows));
+    roster.replaceChildren(...slots.map(actor => {
+      if (!actor) return document.createElement('span');
+      const button=document.createElement('button');
+      button.type='button';
+      button.dataset.actor=actor;
+      button.disabled=!live.includes(actor);
+      button.title=actor+' · '+actorLabel(actor);
+      const symbol=document.createElement('span');
+      symbol.className='graph-node-symbol';
+      symbol.dataset.kind=graphNodeKind(actor);
+      symbol.setAttribute('aria-hidden','true');
+      button.append(symbol,actor);
+      button.onclick=()=>chooseActor(actor);
+      return button;
+    }));
+  }
+  for (const button of roster.querySelectorAll('button')) {
+    const actor=button.dataset.actor;
+    const pressed=String(actor===selected);
+    if (button.getAttribute('aria-pressed')!==pressed) button.setAttribute('aria-pressed',pressed);
+    const color=graphNodeColor[actorHealth(state.actors[actor])]||graphNodeColor.normal;
+    if (button.style.getPropertyValue('--node-stroke')!==color) button.style.setProperty('--node-stroke',color);
+  }
+}
+
 function drawGraph() {
   const canvas = $('graphCanvas');
   if ($('network').hidden || !visibleCanvas(canvas)) return;
@@ -190,20 +228,14 @@ function drawGraph() {
   const pairs = state?.scene?.cooperation?.exploration?.patrol_pairs ?? [];
   const waiting = ['dispatching','deploying'].includes(deployment?.phase);
   const ids = [...new Set([...live, ...(waiting ? Object.keys(deployment.deployment_anchors ?? {}) : [])])].sort();
-  const key = ids.join(',') + ':' + live.length + ':' + selected;
-  if (graphRosterKey !== key) {
-    graphRosterKey = key;
-    $('graphRoster').replaceChildren(...ids.map(actor => {
-      const button = document.createElement('button');
-      button.type = 'button';button.textContent = actor;
-      button.disabled = !state.actors[actor];
-      button.setAttribute('aria-pressed', String(actor === selected));
-      button.onclick = () => chooseActor(actor);
-      return button;
-    }));
-  }
+  const pairedActors=new Set(pairs.flatMap(({air,ground})=>[air,ground]));
+  const pairedLayout=pairs.length>0&&ids.every(id=>pairedActors.has(id)||maintenanceActor(id));
+  const rows=pairedLayout ? pairs.map(({air,ground})=>[air,ground].map(id=>ids.includes(id)?id:null))
+    .filter(row=>row.some(Boolean)) : null;
+  if (rows && ids.some(maintenanceActor)) rows.push(['H1','M1'].map(id=>ids.includes(id)?id:null));
+  renderGraphRoster(ids,rows,live);
   if (!ids.length) { graphPoints = {};return; }
-  if (pairs.length && h>=225) {
+  if (pairedLayout) {
     const reinforcements = ids.filter(id=>id==='H1'||id==='M1');
     const gap = (h-(reinforcements.length ? 104 : 59))/Math.max(1,pairs.length-1);
     graphPoints = {};
@@ -212,7 +244,7 @@ function drawGraph() {
       if (ids.includes(pair.air)) graphPoints[pair.air]=[w*.23,y];
       if (ids.includes(pair.ground)) graphPoints[pair.ground]=[w*.77,y];
     });
-    reinforcements.forEach((id,index)=>{graphPoints[id]=[w*(index ? .77 : .23),h-30];});
+    reinforcements.forEach(id=>{graphPoints[id]=[w*(id==='H1' ? .23 : .77),h-30];});
     context.setLineDash([3,4]);
     context.strokeStyle='#586e7e';
     for (const pair of pairs) {
@@ -254,14 +286,15 @@ function drawGraph() {
   }
   context.globalAlpha = 1;
   for (const [id,[x,y]] of Object.entries(graphPoints)) {
-    const air = id.startsWith('U'), r=id===selected ? 12 : 9;
+    const kind=graphNodeKind(id),r=id===selected ? 12 : 9;
     context.fillStyle = id === selected ? '#3a4047' : '#16191c';
     const health = actorHealth(state.actors[id]);
-    context.strokeStyle = health==='fault' ? '#f05d53' : health==='waiting' ? '#e9a53a' : '#e9ebed';
+    context.strokeStyle = graphNodeColor[health]||graphNodeColor.normal;
     context.lineWidth = id === selected ? 2.7 : 1.5;
     context.setLineDash(live.includes(id) ? [] : [3,3]);
     context.beginPath();
-    if (air) { context.moveTo(x,y-r);context.lineTo(x+r,y);context.lineTo(x,y+r);context.lineTo(x-r,y);context.closePath(); }
+    if (kind==='air') { context.moveTo(x,y-r);context.lineTo(x+r,y);context.lineTo(x,y+r);context.lineTo(x-r,y);context.closePath(); }
+    else if (kind==='reserve') context.arc(x,y,r,0,2*Math.PI);
     else context.rect(x-r,y-r,2*r,2*r);
     context.fill();context.stroke();
     context.setLineDash([]);
