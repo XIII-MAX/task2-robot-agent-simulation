@@ -595,15 +595,20 @@ body[data-replaying] #replay { display:none; }
 .sensor-readings #sensorStamp { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .camera-mode-option { display:grid; gap:3px; padding:4px 6px; color:var(--muted); white-space:nowrap; }
 
-/* Native dropdowns may use the desktop palette for transparent controls. */
-:is(#selectedRobot, #cameraMode) {
+/* Keep native dropdown menus legible under the desktop's light palette. */
+select {
   color-scheme: only dark;
+}
+:is(#selectedRobot, #cameraMode, #messageFilter) {
   color: var(--text);
   background-color: var(--raised);
 }
-:is(#selectedRobot, #cameraMode) option {
+select option {
   color: var(--text);
   background-color: var(--raised);
+}
+select option:disabled {
+  color: var(--muted);
 }
 
 /* Calm state feedback and cleaner boundaries in the measuring workspace. */
