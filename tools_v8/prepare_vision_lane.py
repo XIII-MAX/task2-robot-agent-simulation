@@ -56,15 +56,17 @@ def configure_paired_patrol(scene, nav, scout, station):
                         '五组完成后由 G4 复查通道。若视觉模型识别到异常，由 H1 到场测距，Franka 搬移同一物体，再复拍。')
 
 
-def prepare(source, output, clear_lane=False, paired_patrol=False):
+def prepare(source, output, clear_lane=False, paired_patrol=False, air_ground=False, fixture_seed=None):
     source = Path(source)
     index = json.loads(source.read_text(encoding='utf-8'))
     original = Path(index['scene_config'])
     scene = json.loads(original.read_text(encoding='utf-8'))
     nav = SurfaceMap.load(scene['navigation_map'])
     if scene.get('scene_id') == 'scene_001':
-        configure_wide_patrol(scene, nav, clear_lane)
+        configure_wide_patrol(scene, nav, clear_lane, air_ground, fixture_seed)
         return write_index(index, original, scene, output)
+    if air_ground or fixture_seed is not None:
+        raise ValueError('the controlled comparison is configured for scene_001')
     origin, _ = factory_site(scene)
     scout = 'G4'
     start = (origin + [.36,-2.70,0.])[:2]
@@ -84,7 +86,7 @@ def prepare(source, output, clear_lane=False, paired_patrol=False):
     return write_index(index, original, scene, output)
 
 
-def configure_wide_patrol(scene, nav, clear_lane):
+def configure_wide_patrol(scene, nav, clear_lane, air_ground=False, fixture_seed=None):
     cooperation = scene['cooperation']
     exploration = cooperation['exploration']
     if not cooperation.get('patrol_only') or len(exploration.get('patrol_pairs', [])) != 5:
@@ -104,6 +106,15 @@ def configure_wide_patrol(scene, nav, clear_lane):
         mission=('五组空地机器人互相回报并分区巡检。G2 完成配对复核和分区巡检后，用原生相机检查东侧通道。'
                  '若视觉模型识别出异常，H1 到场复检，Franka 搬移同一物体，复拍确认后继续巡检。'),
     )
+    if fixture_seed is not None:
+        scene['vision_maintenance']['fixture_seed'] = fixture_seed
+        exploration['observation_coverage'] = True
+    if air_ground:
+        scene['vision_maintenance']['air_scout'] = pair['air']
+        exploration['observation_coverage'] = True
+        scene['scene_label'] = 'scene_001 · 空地互补巡检与协作取证'
+        scene['mission'] = ('五组空地机器人分区巡检。U2 从空中扫描东侧通道并回报疑似异常，G2 用近景相机和测距复核。'
+                            '确认占道后由 H1 到场复检，Franka 搬移同一物体，复验后继续巡检。')
     factory_site(scene)
 
 
@@ -127,5 +138,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', required=True)
     parser.add_argument('--clear-lane', action='store_true')
     parser.add_argument('--paired-patrol', action='store_true')
+    parser.add_argument('--air-ground', action='store_true')
+    parser.add_argument('--fixture-seed', type=int)
     args = parser.parse_args()
-    print(prepare(args.source,args.output,args.clear_lane,args.paired_patrol))
+    print(prepare(args.source,args.output,args.clear_lane,args.paired_patrol,args.air_ground,args.fixture_seed))

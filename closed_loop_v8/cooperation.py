@@ -93,6 +93,7 @@ class CooperativeActor:
         self.own=None;self.initial=None;self.now=0.;self.last_emit={};self.last_reason='';self.go_count=0;self.pause_count=0
         self.last_explanation='';self._cooldown=0.;self.last_model_action=None;self.lock_since=None;self.lock_announced=False
         self.report_received_at=None;self.response_receipt=None;self._response_candidates_cache=[]
+        self.lane_evidence=None
         self.search=None
         if settings.get('exploration'):
             from .exploration import SearchState
@@ -131,7 +132,13 @@ class CooperativeActor:
         if key in self.seen:return
         self.seen.add(key);source=message['source'];kind=message['kind'];body=message.get('body',{})
         if self.search:self.search.receive(message,now)
-        if kind in ('CFP','SIGHTING'):
+        if kind=='LANE_EVIDENCE':
+            pair=self.search.pair if self.search else None
+            if (pair and pair['ground']==self.id and pair['air']==source
+                    and body.get('recipient')==self.id and body.get('patrol_pair')==pair['id']):
+                self.lane_evidence=dict(copy.deepcopy(body),received_at=now,message_id=message['id'])
+                self.event('lane_candidate_received',source=source,message_id=message['id'],evidence=self.lane_evidence)
+        elif kind in ('CFP','SIGHTING'):
             target=body.get('target')
             if target and self.report_received_at is None:self.report_received_at=now
             if target and (self.known_target is None or target['sim_time']>self.known_target['sim_time']):self.known_target=copy.deepcopy(target)

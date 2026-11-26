@@ -56,6 +56,17 @@ class LaneVisionTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse_observation({'status':'blocked','bbox':box,'reason':'占道'})
 
+    def test_aerial_evidence_is_accepted_only_from_the_ground_scout_own_pair(self):
+        pair = dict(id='P2', air='U2', ground='G2', air_sector='U-P2', ground_sector='G-P2')
+        settings = {'exploration': {'sectors': [], 'patrol_pairs': [pair]}}
+        actor = CooperativeActor('G2','ground',{'G2':'ground','U2':'aerial','U3':'aerial'},settings,Mock())
+        for source, recipient, message_id in [('U3','G2','wrong_peer'), ('U2','G3','wrong_recipient'), ('U2','G2','valid')]:
+            actor.receive(dict(id=message_id,source=source,kind='LANE_EVIDENCE',sent_at=1.,ttl=5,
+                               body={'recipient':recipient,'patrol_pair':'P2'}), 1.1)
+            if message_id != 'valid':
+                self.assertIsNone(actor.lane_evidence)
+        self.assertEqual(actor.lane_evidence['message_id'],'valid')
+
     def test_projected_ray_points_at_optical_axis_and_preserves_image_y(self):
         intrinsics = np.array([[10.,0.,50.],[0.,10.,40.],[0.,0.,1.]])
         np.testing.assert_allclose(pixel_ray((50.,40.),intrinsics,np.eye(3)),[0.,0.,-1.])

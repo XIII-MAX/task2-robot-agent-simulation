@@ -2,9 +2,9 @@
   "scenes": [
     {
       "id": "user_scene001_wide",
-      "label": "用户 scene_001 · 全域巡检与视觉清障",
-      "index": "/home/dataset-assist-0/datasets/derived/scene001_wide_patrol/vision_patrol_nov25/scene_index.json",
-      "description": "五组空地机器人分区巡检。G2 用原生相机检查东侧通道，识别到异常后调入 H1 和 Franka，复验后继续巡检。"
+      "label": "用户 scene_001 · 空地互补巡检与协作取证",
+      "index": "/home/dataset-assist-0/datasets/derived/scene001_wide_patrol/hercules_transfer_shared_20261126T141342Z/scene_index.json",
+      "description": "五组空地自主巡检。U2 空中取证并向 G2 报告，G2 近景复核后交接 H1 和 Franka。"
     },
     {
       "id": "user_scene001",

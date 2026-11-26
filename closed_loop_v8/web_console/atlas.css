@@ -352,6 +352,10 @@ button[aria-pressed=true], .camera-tools button[aria-pressed=true], .sensor-swit
 .actor-command p { margin: 8px 0 0; }
 .actor-command p:empty { display: none; }
 #commandError { color: #f58f86; }
+.synchronized-views { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.synchronized-views figure { min-width:0; margin:0; }
+.synchronized-views img { display:block; width:100%; height:auto; background:var(--bg); }
+.synchronized-views figcaption, #syncTime { font-size:10px; color:var(--muted); }
 .presentation-mode #overviewSection { grid-template-columns: minmax(0,1fr); }
 .presentation-mode #overviewSection .view { grid-column: 1; }
 @media (max-width: 1500px) {

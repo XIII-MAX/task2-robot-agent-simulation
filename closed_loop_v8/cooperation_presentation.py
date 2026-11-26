@@ -24,6 +24,11 @@ def cooperation_state(controller,base,parent,root,manifest,summary,process,stopp
     lane_incident = vision.get('incident') or {}
     if lane_incident.get('image'):
         images['lane_incident_evidence'] = url(lane_incident['image'])
+    bundle = (vision.get('air_ground') or {}).get('bundle') or {}
+    for side in ('air', 'ground'):
+        shot = bundle.get(side) or {}
+        if shot.get('image'):
+            images['lane_sync_'+side] = url(shot['image'])
     return dict(base,phase=phase,viewer_available=alive and bool(frame),worker_alive=alive,run_id=parent.name,mission=manifest.get('mission','联合围控'),
                 actors=snapshot.get('actors',{}),frame=frame,images=images,scene=manifest.get('scene',{}),tasks=snapshot.get('tasks',manifest.get('tasks',{})),
                 duration=duration,replay=at is not None,events=[],communications=snapshot.get('communications',[]),startup=read_json(root/'startup.json',{}),patrol={},

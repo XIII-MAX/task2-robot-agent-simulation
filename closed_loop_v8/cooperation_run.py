@@ -65,6 +65,7 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
     vision = None
     visual_finish_at = None
     visual_config = cfg.get('vision_maintenance')
+    observation_coverage = None
     if continuous_patrol and not supports_continuous_patrol(cfg):
         raise ValueError('continuous patrol requires a patrol scenario')
     if patrol_only and not settings.get('exploration'):
@@ -95,6 +96,14 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             vision = LaneVision(adapter, maintenance, out,
                                 profiles_config.for_vision(visual_config['scout'],mode),log)
             manifest['source_sha256']['lane_vision.py'] = hashlib.sha256(Path(__file__).with_name('lane_vision.py').read_bytes()).hexdigest()
+            if visual_config.get('air_scout'):
+                from .air_ground_evidence import AirGroundEvidence
+                air = visual_config['air_scout']
+                if not any(row['air']==air and row['ground']==vision.scout for row in patrol_pairs):
+                    raise ValueError('visual handoff requires a configured air-ground pair')
+                vision.air = AirGroundEvidence(vision, air, profiles_config.for_vision(air,mode))
+                path = Path(__file__).with_name('air_ground_evidence.py')
+                manifest['source_sha256'][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
         manifest['native_physics']=bool(adapter.native_physics);atomic_json(out/'manifest.json',manifest)
         atomic_json(out/'startup.json',{'ready':True,'warm':warm,'ready_seconds':time.monotonic()-started,'phase':'联合围控场景已就绪'})
         actor_settings={k:copy.deepcopy(v) for k,v in settings.items() if k not in ('arena','activate_at','target_id','director','fault_after_joint_seconds','observation_fault_duration')}
@@ -120,6 +129,9 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
         if settings.get('exploration'):
             from .exploration import SearchAudit
             search_audit=SearchAudit(settings['exploration']['sectors'])
+            if settings['exploration'].get('observation_coverage'):
+                from .observation_coverage import ObservationCoverage
+                observation_coverage = ObservationCoverage(adapter, search_audit.sectors)
         gateway=SkillGateway(adapter,{},cfg['bounds']);environment=IsaacEnvironment(gateway,cfg.get('sensor_radius',{'ground':2.,'aerial':6.}),mission_policy=cfg)
         operator = PatrolCommands(out.parent.name, actors, adapter, vision, pending, log, maintenance) if patrol_only or vision else None
         if operator:
@@ -136,6 +148,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 if driver.client:driver.client.cancel_requested=environment.mission_stop
             if vision:
                 vision.client.cancel_requested=environment.mission_stop
+                if vision.air:
+                    vision.air.client.cancel_requested=environment.mission_stop
                 maintenance.cancel_requested=environment.mission_stop
         for a in fleet:log.write(event='task_received',agent_id=a,sim_time=0.,task=shared_task(a,patrol_only))
         for frame in count() if continuous_patrol else range(int(seconds*30)):
@@ -253,13 +267,18 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                     log.write(event='paired_patrol_completed',sim_time=timestamp,**patrol_progress)
                     paired_patrol_logged = True
             if vision:
+                if vision.air and vision.phase=='patrolling' and actors[vision.air.robot].search.pair_arrival:
+                    vision.prepare_fixture()
+                    vision.air.advance(timestamp,frame,states,actors)
                 if patrol_pairs:
-                    if vision.phase=='patrolling' and all(actor.started for actor in actors.values()):
+                    air_ready = not vision.air or vision.air.phase in ('delivered','clear','uncertain')
+                    if vision.phase=='patrolling' and air_ready and all(actor.started for actor in actors.values()):
                         visits = len(actors[vision.scout].search.history)
                         if visits>=settings['exploration'].get('scout_patrol_visits',1) and any(
                                 row['ground']==vision.scout and row['ground_report'] for row in patrol_progress['pairs']):
                             vision.phase='approaching'
-                            log.write(event='lane_patrol_handoff',sim_time=timestamp,scout=vision.scout)
+                            log.write(event='lane_patrol_handoff',sim_time=timestamp,scout=vision.scout,
+                                      air_evidence=vision.air.phase if vision.air else None)
                 vision.advance(timestamp,frame,actors[vision.scout],states)
                 if continuous_patrol and vision.passed:
                     if resumed_at is None:
@@ -295,6 +314,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                              and (not patrol_pairs or paired_patrol_logged))
             if search_audit:
                 search_audit.update(timestamp,states,actors)
+                if observation_coverage and frame % 60 == 0:
+                    observation_coverage.update(states)
                 if patrol_only and not vision and not continuous_patrol:
                     completed = len(search_audit.visited)==len(search_audit.sectors) and (not patrol_pairs or paired_patrol_logged)
             if record or completed:
@@ -353,8 +374,15 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                         row['decision'] = dict(explanation=vision.last['reason'], sim_time=timestamp,
                                                model_receipt=vision.last['receipt'])
                         public['decision_count'] += len(vision.shots)
+                    if vision.air and vision.air.last and resumed_at is None:
+                        observation = vision.air.last
+                        public['actors'][vision.air.robot]['decision'] = {
+                            'explanation': observation['reason'], 'sim_time': observation['sim_time'],
+                            'model_receipt': observation['receipt']}
                 if search_audit:
                     search_proof=search_audit.snapshot()
+                    if observation_coverage:
+                        search_proof['observation_coverage'] = observation_coverage.snapshot()
                     public['frame']['search_mission']=search_proof
                     public['frame']['cooperation_mission']['search']=search_proof
                     if search_audit.discovery and not proposal and not faults:public['frame']['cooperation_mission']['phase']='locking' if search_audit.lock is None else 'bidding'
@@ -419,6 +447,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
                 'communication':{'maximum_fanout':router.maximum_fanout,'deliveries':router.deliveries,'drops':router.drops,'mode':'simulated bounded XY neighbors'},
                 'limitations':['simulated semantic detection, not VLM','geometric dynamic containment, not grasping or a sealed fence','absolute scene scale remains unverified']}
         if search_audit:result['search_mission']=dict(search_audit.snapshot(),discovery_evidence=discovery_evidence)
+        if observation_coverage:
+            result['search_mission']['observation_coverage'] = observation_coverage.snapshot()
         if patrol_only:
             result['continuous_patrol']=dict(enabled=continuous_patrol,resumed_at=None)
             if patrol_progress:result['paired_patrol']=patrol_progress

@@ -660,7 +660,10 @@ window.atlasRefresh = () => {
   $('pulsePercent').textContent = search?.total ? Math.round(search.visited_count/search.total*100)+'%' : '';
   $('pulseProgress').hidden=!search?.total;
   $('pulseProgress').max=search?.total||1;$('pulseProgress').value=search?.visited_count||0;
-  $('pulseFleet').textContent = search?.total ? '亮区为已搜索分区，暗区为待搜索分区' : Object.keys(state.actors).length+' 台在场';
+  const coverage = search?.observation_coverage;
+  $('pulseFleet').textContent = coverage
+    ? '估计可见探针 · 空中 '+coverage.aerial.observed+'/'+coverage.aerial.probes+' · 地面 '+coverage.ground.observed+'/'+coverage.ground.probes
+    : search?.total ? '亮区为已搜索分区，暗区为待搜索分区' : Object.keys(state.actors).length+' 台在场';
   const direction = sceneMode==='director' && !exploring && !mapView;
   $('director').setAttribute('aria-pressed', String(direction));
   $('sceneMode').setAttribute('aria-pressed',String(sceneMode==='scene'&&$('network').hidden));

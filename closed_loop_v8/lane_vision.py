@@ -86,6 +86,7 @@ class LaneVision:
         self.shots = []
         self.confirmation = None
         self.attempts = 0
+        self.air = None
         self.clear_frames = 0
         self.next_sample = 0.
         self.fixture = None
@@ -97,7 +98,7 @@ class LaneVision:
         self.camera.set_clipping_range(.025,90.)
         maintenance.prepare_worksite(self.origin)
         if config.get('test_obstruction', True):
-            offset = float(np.random.default_rng().uniform(-.08, .08))
+            offset = float(np.random.default_rng(config.get('fixture_seed')).uniform(-.08, .08))
             self.fixture = DynamicCuboid(FIXTURES+'/Item', name='lane_item',
                                         position=self.origin + [PICKUP[0]+offset, LANE_Y, PICKUP[2]],
                                         size=.0515, color=np.array([.98,.15,.03]), mass=.065)
@@ -113,13 +114,19 @@ class LaneVision:
             return dict(skill='move', target=self.station.tolist(), role='lane_inspection', origin=actor.start_receipt)
         return dict(skill='hold', reason='lane_camera_inspection')
 
-    def _sample(self, now, tick, state):
+    def prepare_fixture(self):
+        if self.fixture is not None and not self.fixture_initialized:
+            self.fixture.initialize()
+            self.fixture_initialized = True
+
+    def _sample(self, now, tick, state, states):
         # Mount the gimbal relative to the measured scout position. The aim is the
         # operator's lane center, independent of any fixture or previous result.
         eye = np.asarray(state['position'], dtype=float) + quaternion_matrix(state['orientation']) @ np.array([.29,0.,.54])
         lane = self.origin + [.36,LANE_Y,.015]
         orientation = camera_quaternion(eye, lane)
         self.camera.set_world_pose(position=eye, orientation=orientation, camera_axes='usd')
+        air_sample = self.air.pose(states[self.air.robot]) if self.air else None
         for _ in range(3):
             self.adapter.world.render()
         rgb = np.asarray(self.camera.get_rgba())[:, :, :3].astype(np.uint8)
@@ -127,9 +134,11 @@ class LaneVision:
             raise RuntimeError('lane camera did not render a native RGB frame')
         full_image = Image.fromarray(rgb)
         file = f'frames/{self.scout}_{900000+len(self.shots):06}.jpg'
-        self.current_sample = dict(image=file, sim_time=now, eye=eye.tolist(),
+        self.current_sample = dict(image=file, sim_time=now, tick=tick, eye=eye.tolist(),
                                    rotation=quaternion_matrix(orientation).tolist(),
-                                   intrinsics=np.asarray(self.camera.get_intrinsics_matrix()).tolist())
+                                   intrinsics=np.asarray(self.camera.get_intrinsics_matrix()).tolist(),
+                                   observer=self.scout, position=list(state['position']),
+                                   orientation=list(state['orientation']))
         image = full_image
         recheck = self.phase == 'verifying'
         if recheck:
@@ -150,24 +159,31 @@ class LaneVision:
         (self.output/file).write_bytes(raw)
         self.current_sample['sha256'] = hashlib.sha256(raw).hexdigest()
         self.shots.append(self.current_sample)
-        self.log.write(event='lane_camera_observation', observer=self.scout, **self.current_sample)
-        self.future = self.worker.submit(self._recognize, raw, tick, recheck)
+        self.log.write(event='lane_camera_observation', **self.current_sample)
+        if air_sample is not None:
+            self.air.save(air_sample, tick, now, 'synchronized')
+            self.air.synchronized(self.current_sample, air_sample, states)
+        candidate = self.air.candidate if self.air and self.air.phase == 'delivered' and not recheck else None
+        prompt = (PROMPT + ' The paired drone has reported a candidate. Confirm or reject it from your own RGB image. '
+                  'You must only use this image for the bounding box.' if candidate else None)
+        self.future = self.worker.submit(self._recognize, raw, tick, recheck, None, prompt)
 
-    def _recognize(self, image, tick, recheck):
-        response = self.client.turn(
+    def _recognize(self, image, tick, recheck, client=None, prompt=None):
+        client = client or self.client
+        response = client.turn(
             [{'role':'user','content':[
-                {'type':'text','text':RECHECK_PROMPT if recheck else PROMPT},
+                {'type':'text','text':prompt or (RECHECK_PROMPT if recheck else PROMPT)},
                 {'type':'image_url','image_url':{'url':'data:image/jpeg;base64,'+base64.b64encode(image).decode()}},
             ]}], layer='visual_inspection', tick=tick)
-        result = parse_observation(self.client.content_json(response.get('content')))
-        receipt = self.client.last_receipt
+        result = parse_observation(client.content_json(response.get('content')))
+        receipt = client.last_receipt
         if not receipt or not receipt.get('response_id'):
             raise ValueError('vision reply lacks a real model receipt')
         return result, receipt
 
-    def _first_external_hit(self, eye, direction):
+    def _first_external_hit(self, eye, direction, observer=None, ray_range=4.):
         nearest = None
-        owner = '/World/Robots/'+self.scout
+        owner = '/World/Robots/'+(observer or self.scout)
 
         def consider(hit):
             nonlocal nearest
@@ -178,7 +194,7 @@ class LaneVision:
                 nearest = dict(path=path,distance=hit.distance,position=(p.x,p.y,p.z))
             return True
 
-        self.query.raycast_all(tuple(eye),tuple(direction),4.,consider)
+        self.query.raycast_all(tuple(eye),tuple(direction),ray_range,consider)
         return nearest
 
     def _associate(self, box, sample):
@@ -197,7 +213,7 @@ class LaneVision:
         for u in np.linspace(max(0.,left-padding),min(logical_w-1.,right+padding),29):
             for v in np.linspace(max(0.,top-padding),min(logical_h-1.,bottom+padding),25):
                 direction = pixel_ray((u,v),intrinsics,rotation)
-                event = self._first_external_hit(eye, direction)
+                event = self._first_external_hit(eye, direction, sample.get('observer'), sample.get('ray_range',4.))
                 if event is None:
                     continue
                 path = event['path']
@@ -283,9 +299,21 @@ class LaneVision:
         if self.confirmation != hit['collider']:
             self.confirmation = hit['collider']
             return
+        air = getattr(self, 'air', None)
+        packet = getattr(actor, 'lane_evidence', None) if air else None
+        if packet and (packet['collider'] != hit['collider'] or math.dist(packet['position'],hit['position'])>.12):
+            self.log.write(event='air_ground_candidate_mismatch', air=packet['observer'], ground=self.scout,
+                           sim_time=now, ground_collider=hit['collider'], air_collider=packet['collider'])
+            return
         self.report = dict(hit, id='A1', observer=self.scout, source='vision_and_calibrated_range',
                            image=self.last['image'], bbox=result['bbox'], description=result['reason'],
                            vision_receipt=receipt, sim_time=now)
+        if air and air.bundle:
+            air.incident_bundle = dict(air.bundle, ground_receipt=receipt, ground_range=hit,
+                                       air_receipt=packet['receipt'] if packet else None,
+                                       message_id=packet['message_id'] if packet else None)
+            self.report['dual_view_confirmed'] = bool(packet)
+            self.log.write(event='air_ground_association', confirmed_at=now, **air.incident_bundle)
         self.log.write(event='lane_incident_confirmed', observation=self.report)
         self.maintenance.deploy(self.report, actor.start_receipt, states, now, tick)
         self.phase = 'responding'
@@ -295,9 +323,7 @@ class LaneVision:
             return
         if self.phase in ('clear_lane','verified','failed') or not actor.started:
             return
-        if self.fixture is not None and not self.fixture_initialized:
-            self.fixture.initialize()
-            self.fixture_initialized = True
+        self.prepare_fixture()
         state = states[self.scout]
         if self.phase == 'approaching':
             if math.dist(state['position'][:2],self.station) > .16 or np.linalg.norm(state['velocity'][:2]) > .14:
@@ -321,17 +347,22 @@ class LaneVision:
                 if self.attempts >= 6:
                     raise RuntimeError('vision inspection could not confirm the lane condition')
                 self.attempts += 1
-                self._sample(now,tick,state)
+                self._sample(now,tick,state,states)
         except (OSError, ValueError, RuntimeError, TimeoutError) as error:
             self.phase = 'failed'
             self.error = str(error)
             self.log.write(event='lane_vision_failed', observer=self.scout, reason=self.error)
 
     def snapshot(self):
-        return dict(phase=self.phase, scout=self.scout, last=self.last, error=self.error, incident=self.report,
-                    observations=len(self.shots))
+        snapshot = dict(phase=self.phase, scout=self.scout, last=self.last, error=self.error, incident=self.report,
+                        observations=len(self.shots))
+        if self.air:
+            snapshot['air_ground'] = self.air.snapshot()
+        return snapshot
 
     def close(self):
+        if self.air:
+            self.air.close()
         self.worker.shutdown(wait=True,cancel_futures=True)
         for path in (VISION_CAMERA,FIXTURES):
             if self.adapter.stage.GetPrimAtPath(path):
