@@ -719,7 +719,12 @@ function showRecordedScene(mode) {
   refresh();window.atlasRefresh();draw();
 }
 $('director').onclick=()=>showRecordedScene('director');
-$('sceneMode').onclick=()=>showRecordedScene('scene');
+$('sceneMode').onclick=()=>{
+  nativeViewSelected=false;
+  showRecordedScene('scene');
+  warmBrowserScene();
+};
+window.atlasWantsLiveScene=()=>sceneMode==='scene';
 $('runPause').onclick=()=>{$('play').click();window.atlasRefresh();};
 $('opsReserve').onclick=()=>{$('missionDetails').open=true;};
 $('presentation').onclick = () => {
@@ -997,9 +1002,10 @@ function loadMapInset(frame){
 function surveyGrid() {
   const exploration=state.scene?.cooperation?.exploration;
   if(!exploration)return null;
-  const sectors=(exploration.sectors||[]).filter(s=>s.kind==='aerial'&&s.id.startsWith('U-C'));
-  const key=state.run_id+':'+sectors.length;
+  const entries=exploration.sectors||[];
+  const key=state.run_id+':'+entries.length;
   if(sectorGrid?.key===key)return sectorGrid;
+  const sectors=entries.filter(s=>s.kind==='aerial'&&s.id.startsWith('U-C'));
   const xs=[...new Set(sectors.map(s=>s.position[0]))].sort((a,b)=>a-b);
   const spacing=Math.min(...xs.slice(1).map((x,i)=>x-xs[i]).filter(x=>x>1));
   sectorGrid={key,sectors,spacing,bounds:exploration.mission_bounds};
@@ -1016,29 +1022,29 @@ window.atlasDrawSceneLayers=(context,project,[x,y,w,h],cameraMeta)=>{
   const z=target[2],search=state.frame?.search_mission;
   const [x0,x1,y0,y1]=grid.bounds;
   const corners=(a,b,c,d)=>[[a,c,z],[b,c,z],[b,d,z],[a,d,z]].map(project);
-  const polygon=(path)=>{
-    if(path.some(p=>!p))return false;
-    context.beginPath();context.moveTo(...path[0]);for(const point of path.slice(1))context.lineTo(...point);
-    context.closePath();return true;
-  };
   context.save();context.beginPath();context.rect(x,y,w,h);context.clip();
   if(atlasLayerEnabled('coverageLayer')){
     const half=grid.spacing/2;
+    const unvisited=new Path2D(), visited=new Path2D();
     for(const sector of grid.sectors){
       const [sx,sy]=sector.position;
-      if(!polygon(corners(sx-half,sx+half,sy-half,sy+half)))continue;
-      if(!search?.visited?.[sector.id]){
-        context.fillStyle='rgb(13 19 23 / .28)';context.fill();
-      }else{
-        context.strokeStyle='rgb(241 243 244 / .70)';context.lineWidth=1;context.stroke();
-      }
+      const points=corners(sx-half,sx+half,sy-half,sy+half);
+      if(points.some(p=>!p))continue;
+      const path=search?.visited?.[sector.id]?visited:unvisited;
+      path.moveTo(...points[0]);
+      for(let i=1;i<points.length;i++)path.lineTo(...points[i]);
+      path.closePath();
     }
+    context.fillStyle='rgb(13 19 23 / .28)';context.fill(unvisited);
+    context.strokeStyle='rgb(241 243 244 / .70)';context.lineWidth=1;context.stroke(visited);
   }
   if(atlasLayerEnabled('gridLayer')){
     context.strokeStyle='rgb(230 235 240 / .16)';context.lineWidth=1;
-    const line=(a,b)=>{const p=project(a),q=project(b);if(!p||!q)return;context.beginPath();context.moveTo(...p);context.lineTo(...q);context.stroke();};
+    context.beginPath();
+    const line=(a,b)=>{const p=project(a),q=project(b);if(!p||!q)return;context.moveTo(...p);context.lineTo(...q);};
     for(let i=x0;i<=x1;i+=grid.spacing)line([i,y0,z],[i,y1,z]);
     for(let j=y0;j<=y1;j+=grid.spacing)line([x0,j,z],[x1,j,z]);
+    context.stroke();
   }
   if(atlasLayerEnabled('trailsLayer')){
     for(const [id,trail] of Object.entries(search?.trails||{})){
@@ -1051,6 +1057,7 @@ window.atlasDrawSceneLayers=(context,project,[x,y,w,h],cameraMeta)=>{
     context.setLineDash([]);
   }
   context.restore();
+  if(browserSceneActive&&browserSettle)return;
   const a=project(target), scale=$('mapScale');
   scale.hidden=true;
   for(const units of [50,25,10]){

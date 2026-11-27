@@ -1,6 +1,49 @@
 const radians = Math.PI / 180;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
+// Coordinates are metres relative to the corresponding Isaac articulation root.
+const robotParts = {
+  ground: [
+    ['box', 'shell', [0, 0, .07], [.59, .47, .24]],
+    ['box', 'trim', [.20, 0, .06], [.26, .46, .12]],
+    ['box', 'shell', [-.10, 0, .23], [.32, .36, .14]],
+    ['cylinder', 'trim', [-.10, 0, .35], [.13, .12, .13], [90, 0, 0]],
+    ...[-.26, .26].map(y => ['cylinder', 'dark', [0, y, -.01], [.48, .102, .48]]),
+  ],
+  aerial: [
+    ['box', 'shell', [0, 0, .009], [.048, .028, .021]],
+    ['box', 'dark', [0, 0, .006], [.090, .008, .005], [0, 0, 29]],
+    ['box', 'dark', [0, 0, .006], [.090, .008, .005], [0, 0, -29]],
+    ...[-.036, .036].flatMap(x => [-.020, .020].map(y =>
+      ['cylinder', x > 0 ? 'trim' : 'dark', [x, y, .022], [.036, .005, .036], [90, 0, 0]])),
+  ],
+  humanoid: [
+    ['box', 'dark', [0, 0, -.02], [.19, .29, .17]],
+    ['box', 'shell', [0, 0, .30], [.22, .37, .38]],
+    ['box', 'trim', [.10, 0, .37], [.044, .25, .18]],
+    ['sphere', 'shell', [.01, 0, .64], [.20, .22, .24]],
+    ['box', 'dark', [.105, 0, .65], [.041, .16, .080]],
+    ...[-1, 1].flatMap(side => [
+      ['box', 'shell', [0, side * .265, .25], [.13, .14, .29], [-side * 9, 0, 0]],
+      ['box', 'dark', [.01, side * .30, .018], [.11, .115, .23]],
+      ['box', 'shell', [0, side * .11, -.29], [.16, .15, .40]],
+      ['box', 'dark', [-.015, side * .11, -.69], [.12, .13, .37]],
+      ['box', 'shell', [.055, side * .11, -.865], [.24, .145, .09]],
+    ]),
+  ],
+  manipulator: [
+    ['cylinder', 'dark', [0, 0, .055], [.27, .11, .27], [90, 0, 0]],
+    ['cylinder', 'shell', [0, 0, .20], [.17, .24, .17], [90, 0, 0]],
+    ['sphere', 'trim', [0, 0, .31], [.17, .17, .17]],
+    ['box', 'shell', [.08, 0, .48], [.13, .13, .37], [0, 25, 0]],
+    ['sphere', 'dark', [.16, 0, .65], [.13, .13, .13]],
+    ['box', 'shell', [.30, 0, .67], [.30, .12, .11], [0, -6, 0]],
+    ['sphere', 'trim', [.43, 0, .66], [.12, .13, .13]],
+    ['box', 'dark', [.46, 0, .56], [.10, .12, .16]],
+    ...[-.045, .045].map(y => ['box', 'shell', [.46, y, .46], [.040, .025, .09]]),
+  ],
+};
+
 export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
   const url = name => baseUrl + name + '?v=' + manifest.assets[name];
   const pc = await import(url('engine.mjs'));
@@ -21,17 +64,24 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
   }
   const options = new pc.AppOptions();
   options.graphicsDevice = device;
-  options.componentSystems = [pc.CameraComponentSystem, pc.GSplatComponentSystem, pc.RenderComponentSystem];
+  options.componentSystems = [pc.CameraComponentSystem, pc.GSplatComponentSystem, pc.RenderComponentSystem, pc.LightComponentSystem];
   options.resourceHandlers = [pc.GSplatHandler, pc.ContainerHandler, pc.TextureHandler];
   const app = new pc.AppBase(canvas);
   app.init(options);
   app.autoRender = false;
+  app.scene.ambientLight.set(.54, .54, .54);
+  const sunlight = new pc.Entity('Preview lighting');
+  sunlight.addComponent('light', { type: 'directional', intensity: 1.05, castShadows: false });
+  sunlight.setLocalEulerAngles(45, 20, -40);
+  app.root.addChild(sunlight);
   let enabled = true, closed = false, tier = 'detail';
   let resizeFrame = 0, motionTimer = 0, resolutionScale = 1;
   let lastDraw = 0, slowFrames = 0, lastAdjustment = 0;
   let renderedFrames = 0;
-  let refinedAsset = null;
+  let coarseAsset = null, refinedAsset = null;
   let detailRequested = false;
+  const robots = new Map();
+  const materials = new Map();
   const requestFrame = () => {
     if (enabled) app.renderNextFrame = true;
   };
@@ -49,6 +99,45 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
       if (!resizeFrame) resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; resize(); });
     }
   });
+  function setActors(agents) {
+    for (const [id, entity] of robots) {
+      if (agents[id]?.position) continue;
+      entity.destroy();
+      robots.delete(id);
+    }
+    for (const [id, actor] of Object.entries(agents)) {
+      const parts = robotParts[actor.kind];
+      if (!parts || !actor.position?.every(Number.isFinite)) continue;
+      let root = robots.get(id);
+      if (!root) {
+        root = new pc.Entity(id);
+        for (const [type, color, position, scale, rotation] of parts) {
+          if (!materials.has(color)) {
+            const material = new pc.StandardMaterial();
+            material.diffuse.fromString({shell:'#d6dce0', trim:'#e4a03e', dark:'#30373e'}[color]);
+            material.emissive.copy(material.diffuse);
+            material.emissiveIntensity = .18;
+            material.update();
+            materials.set(color, material);
+          }
+          const part = new pc.Entity();
+          part.setLocalPosition(...position);
+          part.setLocalScale(...scale);
+          if (rotation) part.setLocalEulerAngles(...rotation);
+          part.addComponent('render', { type, material: materials.get(color), castShadows: false, receiveShadows: false });
+          root.addChild(part);
+        }
+        robots.set(id, root);
+        app.root.addChild(root);
+      }
+      root.setPosition(...actor.position);
+      if (actor.orientation?.length === 4 && actor.orientation.every(Number.isFinite)) {
+        const [w, x, y, z] = actor.orientation;
+        root.setRotation(x, y, z, w);
+      } else root.setEulerAngles(0, 0, (actor.yaw || 0) / radians);
+    }
+    requestFrame();
+  }
   const camera = new pc.Entity('ATLAS Camera');
   camera.addComponent('camera', {
     clearColor: new pc.Color(0.10, 0.13, 0.15),
@@ -99,10 +188,18 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
     if (interactive) {
       if (!motionTimer) { lastDraw = 0; slowFrames = 0; }
       clearTimeout(motionTimer);
-      motionTimer = setTimeout(settleMotion, 180);
+      motionTimer = setTimeout(settleMotion, 235);
+      if (coarseAsset && tier === 'detail' && distance > 45) {
+        content.gsplat.asset = coarseAsset;
+        tier = 'preview';
+      }
     }
     if (command.reset) setPose(initial);
     if (command.focus) target = command.focus.slice();
+    if (command.heading !== undefined) {
+      yaw = command.heading;
+      pitch = command.pitch ?? .24;
+    }
     if (command.orbit) {
       yaw += clamp(command.orbit[0], -Math.PI, Math.PI);
       pitch = clamp(pitch + command.orbit[1], -1.45, 1.55);
@@ -151,6 +248,7 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
     });
     const [site, terrain] = await Promise.all([loadFirst, load('terrain.glb', 'container')]);
     tier = site.name === 'coarse.sog' ? 'preview' : 'detail';
+    if (tier === 'preview') coarseAsset = site;
     content = new pc.Entity('Original reconstruction');
     const [w, x, y, z] = manifest.orientation;
     content.setLocalPosition(...manifest.translation);
@@ -187,6 +285,7 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
       tier: () => tier,
       pose,
       update,
+      setActors,
       align(view) {
         setPose(view);
         return update();
@@ -209,6 +308,7 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
         cancelAnimationFrame(resizeFrame);
         observer.disconnect();
         app.destroy();
+        for (const material of materials.values()) material.destroy();
       },
     };
   } catch (error) {
