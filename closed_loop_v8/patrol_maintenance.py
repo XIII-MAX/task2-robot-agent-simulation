@@ -431,6 +431,9 @@ class PatrolMaintenance:
                 self.markings_ready = True
             if now - self.dispatched_at < STAGING_SECONDS:
                 return
+            use_precision_physics = getattr(self.adapter, 'use_precision_physics', None)
+            if use_precision_physics and use_precision_physics():
+                self.log.write(event='maintenance_precision_physics', sim_time=now, physics_hz=120)
             self._mount()
             self.phase = 'deploying'
             self.deployed_at = now

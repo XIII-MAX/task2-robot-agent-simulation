@@ -23,7 +23,11 @@ class IsaacAdapter:
         self.output_dir.mkdir(parents=True,exist_ok=True)
         self._startup_started=time.perf_counter();self._startup_history=[]
         self._startup_phase('启动 Isaac 引擎')
-        self.dt=1/120;self.frame=0;self.closed=False
+        self.patrol_physics_steps=scenario.get('physics_steps_per_tick',4)
+        if type(self.patrol_physics_steps) is not int or self.patrol_physics_steps not in (2,4):
+            raise ValueError('physics_steps_per_tick must be 2 (60 Hz) or 4 (120 Hz)')
+        self.physics_steps_per_tick=self.patrol_physics_steps
+        self.dt=1/(30*self.physics_steps_per_tick);self.frame=0;self.closed=False
         self.surface_map=SurfaceMap.load(scenario['navigation_map']) if scenario.get('navigation_map') else None
         self.paths={};self.face_targets={};self.response_authorized=set();self.response_surface=None;self._inspection_samples={};self.wheel_rate_limiters={}
         self._initial_overview=(list(scenario.get('camera_eye',[5,-7,5])),list(scenario.get('camera_target',[0,0,.5])))
@@ -399,14 +403,15 @@ class IsaacAdapter:
                 self.bodies[a].apply_forces_and_torques_at_pos(forces=force.astype('float32')[None],torques=torque.astype('float32')[None],is_global=False)
 
     def tick(self,render=True):
-        for _ in range(4):
+        for _ in range(self.physics_steps_per_tick):
             self._control();self.world.step(render=False)
         self._update_cameras()
         if render:self.world.render()
         self.frame+=1
         if self.surface_map and self.scenario.get('require_surface_guard'):
-            for actor in self.robots:
-                state=self.state(actor);position=state['position']
+            states={actor:self.state(actor) for actor in self.robots}
+            for actor,state in states.items():
+                position=state['position']
                 # Compare the physical foot with the actual visible mesh, not
                 # with the old invisible plane or an agent-reported position.
                 try:clearance=position[2]-self.surface_map.z(position[:2],reference=True,kind=state['kind'])
@@ -430,7 +435,7 @@ class IsaacAdapter:
                     raise RuntimeError(f'visible surface penetration/support guard failed for {actor}: '
                                        f'clearance={clearance:.3f}, position={position}')
             for kind,prefix in [('ground','ground'),('aerial','aerial')]:
-                peers=[self.state(a)['position'] for a in self.robots if self.kinds[a]==kind]
+                peers=[state['position'] for state in states.values() if state['kind']==kind]
                 for i,a in enumerate(peers):
                     for b in peers[i+1:]:
                         distance=float(np.linalg.norm(np.array(a)-b));key=prefix+'_minimum_separation_m';old=self.peer_audit[key]
@@ -566,11 +571,24 @@ class IsaacAdapter:
             'target_world_m':target.tolist(),'source':'isaac_native_rgb','generative_repair_applied':False,'external_observer':camera_mode!='onboard',
             'image':'data:image/jpeg;base64,'+base64.b64encode(buffer.getvalue()).decode()},'lidar':scan}
 
+    def _set_physics_steps(self, steps):
+        if self.physics_steps_per_tick == steps:
+            return False
+        dt = 1 / (30 * steps)
+        self.world.set_simulation_dt(physics_dt=dt)
+        self.dt = dt
+        self.physics_steps_per_tick = steps
+        return True
+
+    def use_precision_physics(self):
+        return self._set_physics_steps(4)
+
     def reset_episode(self):
         if self.scenario.get('incident'):self.set_incident_state('inactive')
         for limiter in self.wheel_rate_limiters.values():limiter.reset()
         self.face_targets={};self.response_authorized=set();self._inspection_samples={}
         self.scenario['camera_eye'],self.scenario['camera_target']=map(list,self._initial_overview)
+        self._set_physics_steps(self.patrol_physics_steps)
         self.world.reset()
         self.paths={}
         self.surface_audit.update(checked_frames=0,violations=0,minimum_ground_clearance_m=None,maximum_ground_clearance_m=None,gaussian_body_violations=0)

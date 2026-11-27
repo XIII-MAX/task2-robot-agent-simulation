@@ -18,9 +18,7 @@ let graphRosterKey = '';
 
 function seekAtlas(time, play = false) {
   if (!state?.frame && !archiveView) return;
-  exploring = false;
-  inspection = null;
-  followedActor = null;
+  cancelInspection();
   replayAt = Math.max(0, time);
   playing = play;
   lastTick = performance.now();

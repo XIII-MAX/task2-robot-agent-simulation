@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -278,9 +279,21 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
                     self.send_header('Location','/')
                     self.end_headers()
                     return
-                if parsed.path in ('/console.js','/console.css','/atlas.js','/atlas.css'):
+                if parsed.path in ('/console.js','/console.css','/atlas.js','/atlas.css','/browser_scene.js'):
                     return self.respond(200,(static/parsed.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if parsed.path.endswith('.js') else 'text/css; charset=utf-8')
                 if parsed.path=='/health':return self.respond(200,{'ok':True,'service':'robot-console'})
+                asset=re.fullmatch(r'/browser-scene/(scene_[0-9]+)/(engine\.mjs|site\.sog|terrain\.glb|manifest\.json)',parsed.path)
+                if asset:
+                    from os import environ
+                    root=Path(environ.get('ATLAS_BROWSER_SCENES',project.parent/'runtime'/'atlas-browser-scenes')).resolve()
+                    name=asset.group(2);path=(root/asset.group(1)/name).resolve()
+                    if not path.is_relative_to(root) or not path.is_file():return self.respond(404,{'error':'浏览器场景尚未准备'})
+                    media={'engine.mjs':'text/javascript; charset=utf-8','manifest.json':'application/json','terrain.glb':'model/gltf-binary','site.sog':'application/octet-stream'}
+                    with path.open('rb') as stream:
+                        self.send_response(200);self.send_header('Content-Type',media[name]);self.send_header('Content-Length',str(path.stat().st_size))
+                        self.send_header('Cache-Control','private, max-age=86400' if 'v' in query else 'no-store')
+                        self.end_headers();shutil.copyfileobj(stream,self.wfile)
+                    return
                 if parsed.path=='/api/view/stream':
                     if self.headers.get('Upgrade','').lower()!='websocket':return self.respond(400,{'error':'需要 WebSocket 连接'})
                     try:
