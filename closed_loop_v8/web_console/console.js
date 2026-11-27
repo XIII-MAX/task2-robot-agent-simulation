@@ -7,8 +7,8 @@ let hardwareView=typeof VideoDecoder==='function',viewDecoder=null,viewCodec='',
 let viewReference=null;
 let viewDecodeTail=Promise.resolve(),viewSocket=null,viewSocketDisabled=false;
 let viewSocketPending={};
-let browserSceneRuntime=null,browserSceneId=null,browserSceneActive=false,browserSceneRequest=0;
-let browserScenePrefetch=null;
+let browserSceneRuntime=null,browserSceneId=null,browserSceneActive=false,browserSceneLoad=null;
+let browserActivation=null,browserMotionFrame=0,browserMotionPending={},nativeViewSelected=false;
 let sensorEnabled=true,sensorBusy=false,sensorData=null,sensorKind='rgb',sensorToken=0,lastSensorAt=0,lastMessages='',actorKey='',sceneKey='';
 let manualActor=false,followedActor=null;
 let laneEvidenceFrame='latest',patrolSensorMode=false;
@@ -310,7 +310,7 @@ function renderIncident(){
  $('incidentMission').title='异常为仿真注入；发现依据相机视锥、PhysX视线与模拟语义标签，非VLM识别。隔离不是修复。';
  const coverage=state.patrol?.coverage;$('missionCoverage').textContent=coverage?'实际姿态名义足迹：地面 '+(coverage.ground.fraction*100).toFixed(1)+'% / 空中 '+(coverage.aerial.fraction*100).toFixed(1)+'%':'';
 }
-function renderState(data){const changed=lastRun!==data.run_id;if(changed){followedActor=null;window.atlasSectorFocus=null;if(data.scene?.cooperation)$('messageFilter').value=data.scene.cooperation.exploration?.factory_ground?'all':'contracts';manualActor=false;lastRun=data.run_id;cancelInspection();sensorData=null;sensorToken++;lastMessages=''}state=data;window.consoleState=data;if(browserSceneActive){inspection.agents=data.frame?.agents||{};const follow=inspection.agents[followedActor];inspection.camera=follow?browserSceneRuntime.update({focus:follow.position}):browserSceneRuntime.pose();}
+function renderState(data){const changed=lastRun!==data.run_id;if(changed){nativeViewSelected=false;followedActor=null;window.atlasSectorFocus=null;if(data.scene?.cooperation)$('messageFilter').value=data.scene.cooperation.exploration?.factory_ground?'all':'contracts';manualActor=false;lastRun=data.run_id;cancelInspection();sensorData=null;sensorToken++;lastMessages=''}state=data;window.consoleState=data;if(browserSceneActive){inspection.agents=data.frame?.agents||{};const follow=inspection.agents[followedActor];inspection.camera=follow?browserSceneRuntime.update({focus:follow.position}):browserSceneRuntime.pose();}
  const continued=data.phase==='running'&&!data.replay&&data.frame?.cooperation_mission?.continuous_patrol?.resumed_at!=null;
  if(changed||patrolSensorMode!==continued){patrolSensorMode=continued;laneEvidenceFrame=continued?'live':'latest';}
 const scenes=JSON.stringify(data.scenes||[]);if(sceneKey!==scenes){sceneKey=scenes;$('sceneSelect').replaceChildren(...(data.scenes||[]).map(s=>{const o=new Option(s.label+(s.available?'':' · 未准备'),s.id);o.disabled=!s.available;if(s.default)o.selected=true;return o}))}const entry=(data.scenes||[]).find(s=>s.id===$('sceneSelect').value);$('sceneDescription').textContent=entry?.description||'';const active=['starting','running','stopping'].includes(data.phase);document.body.toggleAttribute('data-task-active',active);const startupPreview=data.phase==='starting'&&!data.frame?data.startup_preview:null;$('phase').textContent=data.replay?'实录回放':phases[data.phase]||data.phase;$('clock').textContent=(data.frame?.sim_time||0).toFixed(1)+' s';$('service').textContent=(data.providers||[]).join(' / ')+(data.verified?' · 闭环已验证':'');$('start').disabled=launchPending||active||data.phase==='preparing'||data.replay||archiveView;
@@ -436,7 +436,10 @@ function moveBrowserScene(command){
   draw(false);
 }
 function deactivateBrowserScene(){
-  browserSceneRequest++;
+  browserActivation=null;
+  cancelAnimationFrame(browserMotionFrame);
+  browserMotionFrame=0;
+  browserMotionPending={};
   browserSceneActive=false;
   browserSceneRuntime?.setActive(false);
   $('browserSceneFrame').hidden=true;
@@ -453,83 +456,104 @@ function browserSceneMatches(manifest,scene){
     JSON.stringify(manifest.translation)===JSON.stringify(scene.scene_translation)&&
     JSON.stringify(manifest.orientation)===JSON.stringify(scene.scene_orientation);
 }
-function prefetchBrowserScene(){
-  const configuration=state?.scene,scene=configuration?.scene_id,key=browserSceneKey(configuration);
-  if(!scene||!state?.viewer_available||key===browserScenePrefetch||document.hidden||navigator.connection?.saveData)return;
-  browserScenePrefetch=key;
-  const base='/browser-scene/'+encodeURIComponent(scene)+'/';
-  const warm=async()=>{
-    try{
-      const response=await fetch(base+'manifest.json',{priority:'low'});
-      if(!response.ok)return;
-      const manifest=await response.json();
-      if(!browserSceneMatches(manifest,configuration))return;
-      const first=manifest.assets['coarse.sog']?'coarse.sog':'site.sog';
-      for(const name of ['engine.mjs',first,'terrain.glb']){
-        const link=document.createElement('link');
-        link.rel='prefetch';
-        link.href=base+name+'?v='+manifest.assets[name];
-        document.head.append(link);
-      }
-    }catch{}
-  };
-  if('requestIdleCallback' in window)requestIdleCallback(warm,{timeout:2500});
-  else setTimeout(warm,1000);
+function visibleScenePose(){
+  return inspection?.camera||window.atlasSceneBase?.()?.camera||state?.frame?.camera;
 }
-async function toggleBrowserScene(){
-  if(browserSceneActive){showRecordedScene('scene');return}
-  if(replayAt!==null)return;
-  const configuration=state?.scene,scene=configuration?.scene_id,key=browserSceneKey(configuration);
-  const pose=inspection?.camera||window.atlasSceneBase?.()?.camera||state?.frame?.camera;
-  if(!scene||!pose?.eye||!pose?.target)return;
-  cancelInspection();
-  const generation=browserSceneRequest;
+function prepareBrowserScene(configuration,pose){
+  const key=browserSceneKey(configuration);
+  if(browserSceneLoad?.key===key)return browserSceneLoad;
+  const loading={key,error:null};
+  browserSceneLoad=loading;
+  browserSceneRuntime?.close();
+  browserSceneRuntime=null;
+  browserSceneId=null;
+  const old=$('browserSceneFrame'),canvas=old.cloneNode(false);
+  old.replaceWith(canvas);
+  loading.result=(async()=>{
+    const base='/browser-scene/'+encodeURIComponent(configuration.scene_id)+'/';
+    const response=await fetch(base+'manifest.json');
+    if(!response.ok)throw Error('此场景的快速漫游资产尚未准备');
+    const manifest=await response.json();
+    if(!browserSceneMatches(manifest,configuration))throw Error('当前场景配置与快速漫游资产不匹配');
+    const {loadBrowserScene}=await import('/browser_scene.js?v=4');
+    const runtime=await loadBrowserScene(canvas,manifest,base,pose);
+    if(browserSceneLoad!==loading){runtime.close();return null}
+    runtime.setActive(false);
+    browserSceneRuntime=runtime;
+    browserSceneId=key;
+    return runtime;
+  })().catch(error=>{loading.error=error;return null});
+  return loading;
+}
+function warmBrowserScene(){
+  const configuration=state?.scene,pose=visibleScenePose();
+  if(!state?.viewer_available||!configuration?.scene_id||!pose?.eye||!pose?.target||browserSceneActive||
+     archiveView||replayAt!==null||document.hidden||navigator.connection?.saveData)return;
+  prepareBrowserScene(configuration,pose);
+}
+function activateBrowserView(pose,command){
+  discardNativeView();
+  browserSceneRuntime.align(pose);
+  browserSceneRuntime.setActive(true);
+  browserSceneActive=true;
+  exploring=true;
+  mapView=false;
+  $('overview')._wanted=null;
+  $('overview').hidden=true;
+  $('viewFrame').hidden=true;
+  $('worldMap').hidden=true;
+  $('overlay').hidden=false;
+  $('browserSceneFrame').hidden=false;
+  $('cameraDistance').hidden=false;
+  $('viewMode').textContent='浏览器三维 · '+browserSceneRuntime.device;
+  const button=$('browserSceneToggle');
+  button.textContent='返回原生';
+  button.setAttribute('aria-pressed','true');
+  button.disabled=false;
+  $('error').textContent='';
+  moveBrowserScene(command);
+}
+function requestBrowserView(command={},explicit=false){
+  const configuration=state?.scene,pose=visibleScenePose();
+  if(!state?.viewer_available||!configuration?.scene_id||!pose?.eye||!pose?.target||archiveView||replayAt!==null)return false;
+  if(browserSceneId===browserSceneKey(configuration)){
+    activateBrowserView(pose,command);
+    return true;
+  }
+  if(browserActivation){
+    mergeCamera(command,browserActivation.motion);
+    return true;
+  }
+  let load=prepareBrowserScene(configuration,pose);
+  if(load.error){
+    if(!explicit)return false;
+    browserSceneLoad=null;
+    load=prepareBrowserScene(configuration,pose);
+  }
+  const activation={motion:{},run:state.run_id};
+  mergeCamera(command,activation.motion);
+  browserActivation=activation;
   const button=$('browserSceneToggle');
   button.textContent='加载三维场景…';
   button.disabled=true;
-  try{
-    if(browserSceneId!==key){
-      browserSceneRuntime?.close();
-      browserSceneRuntime=null;
-      browserSceneId=null;
-      const old=$('browserSceneFrame'),canvas=old.cloneNode(false);
-      old.replaceWith(canvas);
-      const base='/browser-scene/'+encodeURIComponent(scene)+'/';
-      const response=await fetch(base+'manifest.json');
-      if(!response.ok)throw Error('此场景的快速漫游资产尚未准备');
-      const manifest=await response.json();
-      if(!browserSceneMatches(manifest,configuration))throw Error('当前场景配置与快速漫游资产不匹配');
-      const {loadBrowserScene}=await import('/browser_scene.js?v=3');
-      const runtime=await loadBrowserScene(canvas,manifest,base,pose);
-      if(generation!==browserSceneRequest){runtime.close();return}
-      browserSceneRuntime=runtime;
-      browserSceneId=key;
+  load.result.then(runtime=>{
+    if(browserActivation!==activation||state?.run_id!==activation.run)return;
+    browserActivation=null;
+    button.disabled=false;
+    if(runtime&&browserSceneRuntime===runtime){
+      activateBrowserView(pose,activation.motion);
+    }else{
+      button.textContent='快速漫游';
+      if(explicit)$('error').textContent=load.error?.message||'快速漫游暂不可用';
+      if(Object.keys(activation.motion).length)manipulateNativeView(activation.motion);
     }
-    if(generation!==browserSceneRequest)return;
-    browserSceneRuntime.align(pose);
-    browserSceneRuntime.setActive(true);
-    browserSceneActive=true;
-    exploring=true;
-    mapView=false;
-    $('overview')._wanted=null;
-    $('overview').hidden=true;
-    $('viewFrame').hidden=true;
-    $('worldMap').hidden=true;
-    $('overlay').hidden=false;
-    $('browserSceneFrame').hidden=false;
-    $('cameraDistance').hidden=false;
-    $('viewMode').textContent='浏览器三维 · '+browserSceneRuntime.device;
-    button.textContent='返回原生';
-    button.setAttribute('aria-pressed','true');
-    moveBrowserScene({});
-  }catch(error){
-    if(generation===browserSceneRequest)$('error').textContent=error.message;
-  }finally{
-    if(generation===browserSceneRequest){
-      button.disabled=false;
-      if(!browserSceneActive)button.textContent='快速漫游';
-    }
-  }
+  });
+  return true;
+}
+function toggleBrowserScene(){
+  nativeViewSelected=browserSceneActive;
+  if(browserSceneActive){showRecordedScene('scene');return}
+  requestBrowserView({},true);
 }
 $('browserSceneToggle').onclick=toggleBrowserScene;
 function mergeCamera(command,pending=cameraPending){for(const [key,value] of Object.entries(command)){if(['orbit','pan'].includes(key)&&pending[key])pending[key]=value.map((n,i)=>n+pending[key][i]);else if(key==='zoom'&&pending[key])pending[key]*=value;else pending[key]=value}}
@@ -582,13 +606,16 @@ function streamViewMotion(command){
   else mergeCamera(command,viewSocketPending);
   return true;
 }
-function cancelInspection(){
+function discardNativeView(){
   cameraGeneration++;
-  deactivateBrowserScene();
   closeViewSocket();
   clearTimeout(inspectionSettle);
   inspectionSettle=0;
   cameraPending={};
+}
+function cancelInspection(){
+  discardNativeView();
+  deactivateBrowserScene();
   followedActor=null;
   inspection=null;
   exploring=false;
@@ -596,8 +623,7 @@ function cancelInspection(){
   $('cameraDistance').hidden=true;
   $('viewFrame').hidden=true;
 }
-function manipulateCamera(command){
-  if(browserSceneActive){moveBrowserScene(command);return}
+function manipulateNativeView(command){
   if(!state?.viewer_available||replayAt!==null)return;
   clearTimeout(inspectionSettle);
   const preview={...command,quality:'preview'};
@@ -607,6 +633,20 @@ function manipulateCamera(command){
     const detail={quality:'detail'};
     if(!streamViewMotion(detail))camera(detail);
   },240);
+}
+function manipulateCamera(command){
+  if(browserSceneActive){
+    mergeCamera(command,browserMotionPending);
+    if(!browserMotionFrame)browserMotionFrame=requestAnimationFrame(()=>{
+      browserMotionFrame=0;
+      const batch=browserMotionPending;
+      browserMotionPending={};
+      if(browserSceneActive)moveBrowserScene(batch);
+    });
+    return;
+  }
+  if(!nativeViewSelected&&!mapView&&requestBrowserView(command))return;
+  manipulateNativeView(command);
 }
 function paintInspection(result){
   inspection=result;
@@ -656,11 +696,12 @@ async function camera(command={}){
     if(Object.keys(cameraPending).length)camera();
   }
 }
-$('explore').onclick=()=>{if(exploring){cancelInspection();refresh()}else camera()};$('zoomIn').onclick=()=>manipulateCamera({zoom:.75});$('zoomOut').onclick=()=>manipulateCamera({zoom:1.33});$('rotateLeft').onclick=()=>manipulateCamera({orbit:[.3,0]});$('focusRobot').onclick=()=>{followedActor=selected;camera({actor:selected,quality:'detail'});};$('wholeScene').onclick=()=>{if(!browserSceneActive)cancelInspection();const d=state?.scene?.cooperation?.director;camera(state?.scene?.cooperation?.exploration?.clear_core&&d?{reset:true,focus:d.search_target,distance:Math.hypot(...d.search_eye.map((v,i)=>v-d.search_target[i]))}:{preset:'scene'})};$('resetCamera').onclick=()=>{followedActor=null;camera({reset:true,quality:'detail'});};
+$('explore').onclick=()=>{nativeViewSelected=true;if(exploring){cancelInspection();refresh()}else camera()};$('zoomIn').onclick=()=>manipulateCamera({zoom:.75});$('zoomOut').onclick=()=>manipulateCamera({zoom:1.33});$('rotateLeft').onclick=()=>manipulateCamera({orbit:[.3,0]});$('focusRobot').onclick=()=>{followedActor=selected;camera({actor:selected,quality:'detail'});};$('wholeScene').onclick=()=>{if(!browserSceneActive)cancelInspection();const d=state?.scene?.cooperation?.director;camera(state?.scene?.cooperation?.exploration?.clear_core&&d?{reset:true,focus:d.search_target,distance:Math.hypot(...d.search_eye.map((v,i)=>v-d.search_target[i]))}:{preset:'scene'})};$('resetCamera').onclick=()=>{followedActor=null;camera({reset:true,quality:'detail'});};
 const vp=$('viewport');
 vp.oncontextmenu=e=>e.preventDefault();
+vp.ondragstart=e=>e.preventDefault();
 vp.addEventListener('wheel',e=>{e.preventDefault();followedActor=null;manipulateCamera({zoom:Math.exp(Math.max(-300,Math.min(300,e.deltaY))*.002)})},{passive:false});
-vp.onpointerdown=e=>{if(mapView||e.target.closest('#missionMiniMap'))return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,pan:e.button===2||e.shiftKey,select:e.button===0&&!e.shiftKey};vp.setPointerCapture(e.pointerId)};
+vp.onpointerdown=e=>{if(mapView||e.target.closest('#missionMiniMap'))return;e.preventDefault();pointer={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,pan:e.button===1||e.button===2||e.shiftKey,select:e.button===0&&!e.shiftKey};vp.setPointerCapture(e.pointerId)};
 vp.onpointermove=e=>{
   if(!pointer||pointer.id!==e.pointerId)return;
   const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
@@ -695,7 +736,7 @@ setInterval(()=>{
       if(followedActor||!viewSocket||!streamViewMotion({quality:'detail'}))camera(followedActor?{actor:followedActor}:{});
     }
   }
-  prefetchBrowserScene();
+  warmBrowserScene();
   refresh();
 },500);refresh();
 $('laneBefore').onclick=()=>{laneEvidenceFrame='incident';renderSensor()};

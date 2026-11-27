@@ -31,6 +31,7 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
   let lastDraw = 0, slowFrames = 0, lastAdjustment = 0;
   let renderedFrames = 0;
   let refinedAsset = null;
+  let detailRequested = false;
   const requestFrame = () => {
     if (enabled) app.renderNextFrame = true;
   };
@@ -133,6 +134,14 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
       else resolve(asset);
     });
   });
+  function requestDetail() {
+    if (detailRequested || tier !== 'preview') return;
+    detailRequested = true;
+    load('site.sog', 'gsplat').then(asset => {
+      refinedAsset = asset;
+      applyDetail();
+    }).catch(() => {});
+  }
   let observer;
   try {
     const firstName = manifest.assets['coarse.sog'] ? 'coarse.sog' : 'site.sog';
@@ -172,12 +181,6 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
     });
     app.start();
     await visibleFrame;
-    if (tier === 'preview') {
-      load('site.sog', 'gsplat').then(asset => {
-        refinedAsset = asset;
-        applyDetail();
-      }).catch(() => {});
-    }
     return {
       device: device.deviceType,
       renderedFrames: () => renderedFrames,
@@ -191,6 +194,7 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
       setActive(active) {
         enabled = active;
         if (active) {
+          requestDetail();
           applyDetail();
           requestFrame();
         } else {
