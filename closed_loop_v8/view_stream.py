@@ -1,6 +1,8 @@
 """Keep camera input and frame delivery independent on the console's loopback socket."""
 import json
+from math import ceil
 from select import select
+from socket import IPPROTO_TCP, TCP_NODELAY
 import struct
 from time import monotonic
 
@@ -35,6 +37,7 @@ def serve_view_stream(handler, view):
     handler.close_connection = True
     socket = handler.connection
     socket.settimeout(3)
+    socket.setsockopt(IPPROTO_TCP, TCP_NODELAY, 1)
 
     def flush():
         for chunk in protocol.data_to_send():
@@ -47,12 +50,21 @@ def serve_view_stream(handler, view):
         if response.status_code != 101:
             return
         pending = {}
-        outstanding = set()
+        outstanding = {}
+        outstanding_bytes = 0
+        ack_delay = .075
         reference = None
         last_activity = monotonic()
+        def can_render():
+            if not pending:
+                return False
+            window = max(3, min(7, ceil(ack_delay / .033) + 1))
+            oldest = next(iter(outstanding.values()), None)
+            return (len(outstanding) < window and outstanding_bytes < 192 * 1024
+                    and (oldest is None or monotonic() - oldest[0] < .24))
+
         while monotonic() - last_activity < 30:
-            # Deliver a few frames before an acknowledgement returns over SSH.
-            emit = pending and len(outstanding) < 3
+            emit = can_render()
             ready, _, _ = select([socket], [], [], 0.015 if emit else 1)
             if ready:
                 data = socket.recv(32768)
@@ -68,10 +80,14 @@ def serve_view_stream(handler, view):
                     last_activity = monotonic()
                     message = json.loads(event.data)
                     if 'ack' in message:
-                        outstanding.discard(message['ack'])
+                        acknowledged = outstanding.pop(message['ack'], None)
+                        if acknowledged:
+                            sent, size = acknowledged
+                            outstanding_bytes -= size
+                            ack_delay = .8 * ack_delay + .2 * min(.4, last_activity - sent)
                     elif 'motion' in message:
                         merge_motion(pending, message['motion'])
-            if not pending or len(outstanding) >= 3:
+            if not can_render():
                 continue
             try:
                 payload = view({**pending, 'transport': 'h264', 'reference': reference})
@@ -85,7 +101,8 @@ def serve_view_stream(handler, view):
                 return
             end = 4 + struct.unpack_from('!I', payload)[0]
             reference = json.loads(payload[4:end])['frame_id']
-            outstanding.add(reference)
+            outstanding[reference] = (monotonic(), len(payload))
+            outstanding_bytes += len(payload)
             pending.clear()
             protocol.send_binary(payload)
             flush()

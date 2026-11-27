@@ -464,7 +464,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
         atomic_json(out/'summary.json',result);print('JOINT_SUMMARY',json.dumps({k:result[k] for k in ('completed','mode','native_physics','model_live_verified','sim_time','wall_time')}),flush=True)
         if keep_viewer and not environment.stop_requested:
             environment.ready_to_restart=True
-            while not environment.stop_requested and environment.restart_requested is None:environment.process_requests();time.sleep(.015)
+            while not environment.stop_requested and environment.restart_requested is None:
+                environment.process_requests(idle_wait=.02)
             if session is not None:session['next_job']=environment.restart_requested
         return result
     except BaseException as error:

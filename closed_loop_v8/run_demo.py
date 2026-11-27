@@ -65,7 +65,7 @@ def prepare_session(config,output,port,session):
     print('SCENE_PREPARED_NO_MODEL_CALLS',flush=True)
     try:
         while not environment.stop_requested and environment.restart_requested is None:
-            environment.process_requests();time.sleep(.015)
+            environment.process_requests(idle_wait=.02)
         return environment.restart_requested
     finally:environment.close()
 
@@ -249,7 +249,7 @@ def run(config,output,mode='live',seconds=60.,profiles=None,port=31850,mission=N
             environment.ready_to_restart=True
             print('INSPECTION_READY physics frozen at final recorded state',flush=True)
             while not environment.stop_requested and environment.restart_requested is None:
-                environment.process_requests();time.sleep(.015)
+                environment.process_requests(idle_wait=.02)
             if session is not None:session['next_job']=environment.restart_requested
         return summary
     except BaseException as exc:

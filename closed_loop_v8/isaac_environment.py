@@ -111,9 +111,10 @@ class IsaacEnvironment:
         self.inboxes[destination]=self.inboxes[destination][-32:]
         return {'received':True}
 
-    def process_requests(self):
-        for _ in range(16):
-            try:job=self.queue.get_nowait()
+    def process_requests(self, *, idle_wait=0):
+        for index in range(16):
+            try:
+                job=self.queue.get(timeout=idle_wait) if index==0 and idle_wait else self.queue.get_nowait()
             except queue.Empty:break
             fn,event,box,deadline=job
             try:

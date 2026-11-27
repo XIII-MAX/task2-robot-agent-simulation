@@ -6,7 +6,7 @@ let inspectionSettle=0,lastInspectionAt=0;
 let hardwareView=typeof VideoDecoder==='function',viewDecoder=null,viewCodec='',viewOutput=null,viewTimestamp=0;
 let viewReference=null;
 let viewDecodeTail=Promise.resolve(),viewSocket=null,viewSocketDisabled=false;
-let viewSocketPending={};
+let viewSocketPending={},viewInputFrame=0,viewPaintFrame=0,viewPaintPending=null;
 let browserSceneRuntime=null,browserSceneId=null,browserSceneActive=false,browserSceneLoad=null;
 let browserActivation=null,browserMotionFrame=0,browserMotionPending={},nativeViewSelected=false;
 let sensorEnabled=true,sensorBusy=false,sensorData=null,sensorKind='rgb',sensorToken=0,lastSensorAt=0,lastMessages='',actorKey='',sceneKey='';
@@ -552,7 +552,11 @@ function requestBrowserView(command={},explicit=false){
 }
 function toggleBrowserScene(){
   nativeViewSelected=browserSceneActive;
-  if(browserSceneActive){showRecordedScene('scene');return}
+  if(browserSceneActive){
+    showRecordedScene('scene');
+    if(state?.viewer_available)streamViewMotion();
+    return;
+  }
   requestBrowserView({},true);
 }
 $('browserSceneToggle').onclick=toggleBrowserScene;
@@ -561,9 +565,32 @@ function closeViewSocket(){
   const socket=viewSocket;
   viewSocket=null;
   viewSocketPending={};
+  cancelAnimationFrame(viewInputFrame);
+  cancelAnimationFrame(viewPaintFrame);
+  viewInputFrame=0;viewPaintFrame=0;
+  viewPaintPending?.frame.close();
+  viewPaintPending=null;
   if(socket&&socket.readyState<2)socket.close();
 }
-function streamViewMotion(command){
+function sendSocketMotion(socket){
+  viewInputFrame=0;
+  if(viewSocket!==socket||socket.readyState!==1||!Object.keys(viewSocketPending).length)return;
+  const motion=viewSocketPending;
+  viewSocketPending={};
+  socket.send(JSON.stringify({motion}));
+}
+function paintLatestSocketFrame(result){
+  viewPaintPending?.frame.close();
+  viewPaintPending=result;
+  if(viewPaintFrame)return;
+  viewPaintFrame=requestAnimationFrame(()=>{
+    viewPaintFrame=0;
+    const next=viewPaintPending;
+    viewPaintPending=null;
+    if(next)paintInspection(next);
+  });
+}
+function streamViewMotion(command={}){
   if(!hardwareView||viewSocketDisabled||cameraBusy)return false;
   if(!viewSocket){
     const endpoint=new URL('/api/view/stream',location.href);
@@ -572,17 +599,13 @@ function streamViewMotion(command){
     const run=state.run_id;
     socket.binaryType='arraybuffer';
     viewSocket=socket;
-    socket.onopen=()=>{
-      if(viewSocket!==socket)return;
-      socket.send(JSON.stringify({motion:viewSocketPending}));
-      viewSocketPending={};
-    };
+    socket.onopen=()=>sendSocketMotion(socket);
     socket.onmessage=async ({data})=>{
       if(viewSocket!==socket)return;
       try{
         const result=await unpackView(data);
         if(viewSocket===socket&&run===state?.run_id&&replayAt===null){
-          paintInspection(result);
+          paintLatestSocketFrame(result);
           socket.send(JSON.stringify({ack:result.frame_id}));
         }else result.frame.close();
       }catch{
@@ -602,8 +625,9 @@ function streamViewMotion(command){
       }
     };
   }
-  if(viewSocket.readyState===1)viewSocket.send(JSON.stringify({motion:command}));
-  else mergeCamera(command,viewSocketPending);
+  const socket=viewSocket;
+  mergeCamera(command,viewSocketPending);
+  if(socket.readyState===1&&!viewInputFrame)viewInputFrame=requestAnimationFrame(()=>sendSocketMotion(socket));
   return true;
 }
 function discardNativeView(){
@@ -671,7 +695,7 @@ function paintInspection(result){
   }else setImage('overview',result.image);
   $('explore').setAttribute('aria-pressed','true');
   $('error').textContent='';
-  draw();
+  draw(false);
 }
 async function camera(command={}){
   if(browserSceneActive){moveBrowserScene(command);return}

@@ -152,7 +152,8 @@ class IsaacAdapter:
         UsdShade.MaterialBindingAPI.Apply(target.GetPrim()).Bind(self._materials['target'])
         if scenario.get('incident'):
             UsdGeom.Imageable(target.GetPrim()).MakeInvisible();self._create_incident_box()
-        self.camera=Camera('/World/Cameras/Overview',resolution=tuple(scenario.get('resolution',[1280,720])))
+        self.camera,overview_product=self._render_camera('/World/Cameras/Overview',tuple(scenario.get('resolution',[1280,720])))
+        self.recording_products=[overview_product]
         self.inspection_cameras={}
         self.view_encoders={}
         self.sensor_camera=None;self.sensor_product=None
@@ -457,6 +458,14 @@ class IsaacAdapter:
         if rgba.ndim!=3 or rgba.shape[2]<3:raise RuntimeError('render not ready')
         return rgba[:,:,:3].astype(np.uint8)
 
+    def _render_camera(self,path,resolution):
+        from isaacsim.sensors.camera import Camera
+        from omni.replicator.core import create
+        from pxr import UsdGeom
+        UsdGeom.Camera.Define(self.stage,path)
+        product=create.render_product(path,resolution=resolution)
+        return Camera(path,resolution=resolution,render_product_path=product.path),product
+
     def inspect_view(self,command=None):
         """Render a separate camera; never tick physics or alter the recording view."""
         if not self.scenario.get('interactive_view'):raise ValueError('interactive camera is not enabled')
@@ -467,7 +476,7 @@ class IsaacAdapter:
         if transport not in ('jpeg','h264'):raise ValueError('unknown camera transport')
         reference=command.pop('reference',None)
         preview=quality=='preview'
-        resolution=(960,540) if preview else (1920,1080)
+        resolution=(768,432) if preview else (1920,1080)
         preset=command.pop('preset',None)
         if preset is not None:
             if preset!='scene':raise ValueError('unknown camera preset')
@@ -484,21 +493,22 @@ class IsaacAdapter:
 
         created=quality not in self.inspection_cameras
         if created:
-            from isaacsim.sensors.camera import Camera
-            from omni.replicator.core import create
-            from pxr import UsdGeom
             path='/World/Cameras/InspectionPreview' if preview else '/World/Cameras/Inspection'
-            UsdGeom.Camera.Define(self.stage,path)
-            product=create.render_product(path,resolution=resolution)
-            camera=Camera(path,resolution=resolution,render_product_path=product.path)
+            camera,product=self._render_camera(path,resolution)
             camera.initialize()
             camera.set_focal_length(1.8)
             camera.set_clipping_range(.03,10000.)
             self.inspection_cameras[quality]=(camera,product)
         camera,product=self.inspection_cameras[quality]
         texture=product.hydra_texture
-        texture.set_updates_enabled(True)
+        paused=[]
         try:
+            # Operator-only draws should not render the recording cameras.
+            for recording in self.recording_products:
+                other=recording.hydra_texture
+                other.set_updates_enabled(False)
+                paused.append(other)
+            texture.set_updates_enabled(True)
             camera.set_world_pose(position=np.array(pose['eye']),orientation=camera_quaternion(pose['eye'],pose['target']),camera_axes='usd')
             start=time.perf_counter()
             passes=(2 if created else 1) if preview else 3
@@ -533,6 +543,7 @@ class IsaacAdapter:
                 frame['image']='data:image/jpeg;base64,'+base64.b64encode(image.getvalue()).decode()
         finally:
             texture.set_updates_enabled(False)
+            for other in paused:other.set_updates_enabled(True)
         pose['resolution']=list(resolution)
         timing_ms={'render_capture':round((rendered-start)*1000,1),
                    'encode':round((time.perf_counter()-rendered)*1000,1)}
@@ -546,19 +557,14 @@ class IsaacAdapter:
 
     def sensor_snapshot(self,actor,sim_time,camera_mode='onboard'):
         if actor not in self.robots or camera_mode not in ('onboard','follow'):raise ValueError('unknown robot or camera mode')
-        from isaacsim.sensors.camera import Camera
         from omni.physx import get_physx_scene_query_interface
         from .sensors import lidar_scan,sensor_camera_pose
         import base64,io
         from PIL import Image
         first=self.sensor_camera is None
         if first:
-            from omni.replicator.core import create
-            from pxr import UsdGeom
             path='/World/Cameras/SelectedRobot'
-            UsdGeom.Camera.Define(self.stage,path)
-            self.sensor_product=create.render_product(path,resolution=(960,540))
-            self.sensor_camera=Camera(path,resolution=(960,540),render_product_path=self.sensor_product.path)
+            self.sensor_camera,self.sensor_product=self._render_camera(path,(960,540))
             self.sensor_camera.initialize();self.sensor_camera.set_focal_length(1.5);self.sensor_camera.set_clipping_range(.02,float(self.scenario.get('sensor_far_clip',150.)))
         state=self.state(actor)
         focal=float(self.scenario.get('aerial_camera_focal_mm',15.)) if state['kind']=='aerial' else 15.

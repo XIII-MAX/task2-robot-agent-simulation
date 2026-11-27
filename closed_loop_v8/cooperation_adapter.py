@@ -56,14 +56,15 @@ class CooperationAdapter(IsaacAdapter):
         self.target_audit={'runtime_pose_writes':0,'force_steps':0,'distance_m':0.,'maximum_speed_mps':0.,'support_violations':0}
         self._previous_target=None;self._heading=.3;self._move_requests={};self._long_approach_anchors={};self._visibility_state=False;self.camera_mode='search';self.camera_estimates={};self.tracker_id=None;self.search_focal= float(scenario.get('cooperation',{}).get('exploration',{}).get('search_focal_mm',scenario.get('aerial_camera_focal_mm',600.)))
         super().__init__(scenario,output)
-        from isaacsim.sensors.camera import Camera
         self.target_body = None
         self.target_path = None
         self.visual_inspection = bool(scenario.get('vision_maintenance'))
         self.patrol_only = bool(scenario['cooperation'].get('patrol_only'))
         if not self.visual_inspection and not self.patrol_only:
             self._initialize_mobile_target()
-        self.observer_camera=Camera('/World/Cameras/CooperationObserver',resolution=(960,540));self.observer_camera.initialize()
+        self.observer_camera,product=self._render_camera('/World/Cameras/CooperationObserver',(960,540))
+        self.recording_products.append(product)
+        self.observer_camera.initialize()
         self.observer_camera.set_focal_length(float(scenario.get('aerial_camera_focal_mm',600.))/10);self.observer_camera.set_clipping_range(.02,5000.)
         self.observer_actor=next(a for a in self.robots if a.startswith('U'))
         self._update_cameras()
