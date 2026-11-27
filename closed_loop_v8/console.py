@@ -282,15 +282,21 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
                 if parsed.path in ('/console.js','/console.css','/atlas.js','/atlas.css','/browser_scene.js'):
                     return self.respond(200,(static/parsed.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if parsed.path.endswith('.js') else 'text/css; charset=utf-8')
                 if parsed.path=='/health':return self.respond(200,{'ok':True,'service':'robot-console'})
-                asset=re.fullmatch(r'/browser-scene/(scene_[0-9]+)/(engine\.mjs|site\.sog|terrain\.glb|manifest\.json)',parsed.path)
+                asset=re.fullmatch(r'/browser-scene/(scene_[0-9]+)/(engine\.mjs|(?:site|coarse)\.sog|terrain\.glb|manifest\.json)',parsed.path)
                 if asset:
                     from os import environ
                     root=Path(environ.get('ATLAS_BROWSER_SCENES',project.parent/'runtime'/'atlas-browser-scenes')).resolve()
                     name=asset.group(2);path=(root/asset.group(1)/name).resolve()
                     if not path.is_relative_to(root) or not path.is_file():return self.respond(404,{'error':'浏览器场景尚未准备'})
-                    media={'engine.mjs':'text/javascript; charset=utf-8','manifest.json':'application/json','terrain.glb':'model/gltf-binary','site.sog':'application/octet-stream'}
+                    media={'engine.mjs':'text/javascript; charset=utf-8','manifest.json':'application/json','terrain.glb':'model/gltf-binary'}
+                    accepts_gzip=any(token.strip().lower()=='gzip' for token in self.headers.get('Accept-Encoding','').split(','))
+                    packed=path.with_suffix('.mjs.gz').resolve()
+                    gzip_encoded=name=='engine.mjs' and accepts_gzip and packed.is_relative_to(root) and packed.is_file()
+                    if gzip_encoded:path=packed
                     with path.open('rb') as stream:
-                        self.send_response(200);self.send_header('Content-Type',media[name]);self.send_header('Content-Length',str(path.stat().st_size))
+                        self.send_response(200);self.send_header('Content-Type',media.get(name,'application/octet-stream'));self.send_header('Content-Length',str(path.stat().st_size))
+                        if name=='engine.mjs':self.send_header('Vary','Accept-Encoding')
+                        if gzip_encoded:self.send_header('Content-Encoding','gzip')
                         self.send_header('Cache-Control','private, max-age=86400' if 'v' in query else 'no-store')
                         self.end_headers();shutil.copyfileobj(stream,self.wfile)
                     return

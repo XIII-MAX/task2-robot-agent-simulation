@@ -25,9 +25,29 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
   options.resourceHandlers = [pc.GSplatHandler, pc.ContainerHandler, pc.TextureHandler];
   const app = new pc.AppBase(canvas);
   app.init(options);
-  app.autoRender = true;
+  app.autoRender = false;
+  let enabled = true, closed = false, tier = 'detail';
+  let resizeFrame = 0, motionTimer = 0, resolutionScale = 1;
+  let lastDraw = 0, slowFrames = 0, lastAdjustment = 0;
   let renderedFrames = 0;
-  app.on('postrender', () => { renderedFrames++; });
+  let refinedAsset = null;
+  const requestFrame = () => {
+    if (enabled) app.renderNextFrame = true;
+  };
+  app.systems.gsplat.on('frame:request', requestFrame);
+  app.on('postrender', () => {
+    renderedFrames++;
+    const now = performance.now();
+    if (enabled && motionTimer && lastDraw && now - lastDraw > 21) slowFrames++;
+    else slowFrames = 0;
+    lastDraw = now;
+    if (slowFrames >= 3 && resolutionScale > .65 && now - lastAdjustment >= 180) {
+      resolutionScale = Math.max(.65, resolutionScale - .15);
+      lastAdjustment = now;
+      slowFrames = 0;
+      if (!resizeFrame) resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; resize(); });
+    }
+  });
   const camera = new pc.Entity('ATLAS Camera');
   camera.addComponent('camera', {
     clearColor: new pc.Color(0.10, 0.13, 0.15),
@@ -39,6 +59,13 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
   app.root.addChild(camera);
   const up = new pc.Vec3(0, 0, 1);
   let target, distance, yaw, pitch;
+  let content;
+  function applyDetail() {
+    if (closed || !enabled || motionTimer || !refinedAsset || tier === 'detail') return;
+    content.gsplat.asset = refinedAsset;
+    tier = 'detail';
+    requestFrame();
+  }
   function setPose(pose) {
     target = pose.target.slice();
     const d = pose.eye.map((v, i) => v - target[i]);
@@ -61,13 +88,18 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
   }
   function resize() {
     const viewport = canvas.parentElement;
-    const ratio = Math.min(devicePixelRatio || 1, 1.5, 1600 / Math.max(1, viewport.clientWidth));
+    const ratio = resolutionScale * Math.min(devicePixelRatio || 1, 1.5, 1600 / Math.max(1, viewport.clientWidth));
     const width = Math.max(2, Math.round(viewport.clientWidth * ratio));
     const height = Math.max(2, Math.round(viewport.clientHeight * ratio));
     if (canvas.width !== width || canvas.height !== height) device.resizeCanvas(width, height);
-    app.renderNextFrame = true;
+    requestFrame();
   }
-  function update(command = {}) {
+  function update(command = {}, interactive = false) {
+    if (interactive) {
+      if (!motionTimer) { lastDraw = 0; slowFrames = 0; }
+      clearTimeout(motionTimer);
+      motionTimer = setTimeout(settleMotion, 180);
+    }
     if (command.reset) setPose(initial);
     if (command.focus) target = command.focus.slice();
     if (command.orbit) {
@@ -84,8 +116,16 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
     const current = pose();
     camera.setPosition(...current.eye);
     camera.lookAt(new pc.Vec3(...target), up);
-    app.renderNextFrame = true;
+    requestFrame();
     return current;
+  }
+  function settleMotion() {
+    motionTimer = 0;
+    if (resolutionScale !== 1) {
+      resolutionScale = 1;
+      resize();
+    }
+    applyDetail();
   }
   const load = (name, type) => new Promise((resolve, reject) => {
     app.assets.loadFromUrlAndFilename(url(name), name, type, (error, asset) => {
@@ -95,8 +135,14 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
   });
   let observer;
   try {
-    const [site, terrain] = await Promise.all([load('site.sog', 'gsplat'), load('terrain.glb', 'container')]);
-    const content = new pc.Entity('Original reconstruction');
+    const firstName = manifest.assets['coarse.sog'] ? 'coarse.sog' : 'site.sog';
+    const loadFirst = load(firstName, 'gsplat').catch(error => {
+      if (firstName === 'site.sog') throw error;
+      return load('site.sog', 'gsplat');
+    });
+    const [site, terrain] = await Promise.all([loadFirst, load('terrain.glb', 'container')]);
+    tier = site.name === 'coarse.sog' ? 'preview' : 'detail';
+    content = new pc.Entity('Original reconstruction');
     const [w, x, y, z] = manifest.orientation;
     content.setLocalPosition(...manifest.translation);
     content.setLocalRotation(x, y, z, w);
@@ -109,10 +155,33 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
     resize();
     observer = new ResizeObserver(resize);
     observer.observe(canvas.parentElement);
+    const visibleFrame = new Promise((resolve, reject) => {
+      const system = app.systems.gsplat;
+      const onReady = (camera, layer, ready) => {
+        if (!ready) return;
+        clearTimeout(timeout);
+        system.off('frame:ready', onReady);
+        app.once('postrender', resolve);
+        requestFrame();
+      };
+      const timeout = setTimeout(() => {
+        system.off('frame:ready', onReady);
+        reject(Error('浏览器三维首帧绘制超时'));
+      }, 8000);
+      system.on('frame:ready', onReady);
+    });
     app.start();
+    await visibleFrame;
+    if (tier === 'preview') {
+      load('site.sog', 'gsplat').then(asset => {
+        refinedAsset = asset;
+        applyDetail();
+      }).catch(() => {});
+    }
     return {
       device: device.deviceType,
       renderedFrames: () => renderedFrames,
+      tier: () => tier,
       pose,
       update,
       align(view) {
@@ -120,9 +189,20 @@ export async function loadBrowserScene(canvas, manifest, baseUrl, initial) {
         return update();
       },
       setActive(active) {
-        app.autoRender = active;
+        enabled = active;
+        if (active) {
+          applyDetail();
+          requestFrame();
+        } else {
+          clearTimeout(motionTimer);
+          settleMotion();
+          app.renderNextFrame = false;
+        }
       },
       close() {
+        closed = true;
+        clearTimeout(motionTimer);
+        cancelAnimationFrame(resizeFrame);
         observer.disconnect();
         app.destroy();
       },

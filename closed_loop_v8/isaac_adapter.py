@@ -155,7 +155,7 @@ class IsaacAdapter:
         self.camera=Camera('/World/Cameras/Overview',resolution=tuple(scenario.get('resolution',[1280,720])))
         self.inspection_cameras={}
         self.view_encoders={}
-        self.sensor_camera=None;self.sensor_actor=None
+        self.sensor_camera=None;self.sensor_product=None
         from .view_camera import OrbitCamera
         self.orbit=OrbitCamera(scenario.get('camera_eye',[5,-7,5]),scenario.get('camera_target',[0,0,.5]))
         self.follow_cameras={a:Camera(f'/World/Cameras/{a}',resolution=tuple(scenario.get('follow_resolution',[640,360]))) for a in scenario.get('follow_camera_agents',list(self.robots)) if a in self.robots}
@@ -553,17 +553,27 @@ class IsaacAdapter:
         from PIL import Image
         first=self.sensor_camera is None
         if first:
-            self.sensor_camera=Camera('/World/Cameras/SelectedRobot',resolution=(960,540))
+            from omni.replicator.core import create
+            from pxr import UsdGeom
+            path='/World/Cameras/SelectedRobot'
+            UsdGeom.Camera.Define(self.stage,path)
+            self.sensor_product=create.render_product(path,resolution=(960,540))
+            self.sensor_camera=Camera(path,resolution=(960,540),render_product_path=self.sensor_product.path)
             self.sensor_camera.initialize();self.sensor_camera.set_focal_length(1.5);self.sensor_camera.set_clipping_range(.02,float(self.scenario.get('sensor_far_clip',150.)))
         state=self.state(actor)
         focal=float(self.scenario.get('aerial_camera_focal_mm',15.)) if state['kind']=='aerial' else 15.
         self.sensor_camera.set_focal_length(focal/10.)
         eye,target=sensor_camera_pose(state,camera_mode,nadir=bool(self.scenario.get('aerial_camera_nadir')),ground_mount=self.scenario.get('ground_camera_mount'))
         self.sensor_camera.set_world_pose(position=eye,orientation=camera_quaternion(eye,target),camera_axes='usd')
-        for _ in range(8 if first else 3):self.world.render()
-        rgba=np.asarray(self.sensor_camera.get_rgba())
-        if rgba.ndim!=3 or rgba.shape[2]<3:raise RuntimeError('selected camera not ready')
-        buffer=io.BytesIO();Image.fromarray(rgba[:,:,:3].astype(np.uint8)).save(buffer,format='JPEG',quality=95,subsampling=0)
+        texture=self.sensor_product.hydra_texture
+        texture.set_updates_enabled(True)
+        try:
+            for _ in range(8 if first else 3):self.world.render()
+            rgba=np.asarray(self.sensor_camera.get_rgba())
+            if rgba.ndim!=3 or rgba.shape[2]<3:raise RuntimeError('selected camera not ready')
+            buffer=io.BytesIO();Image.fromarray(rgba[:,:,:3].astype(np.uint8)).save(buffer,format='JPEG',quality=95,subsampling=0)
+        finally:
+            texture.set_updates_enabled(False)
         scan=lidar_scan(state,get_physx_scene_query_interface().raycast_closest,sim_time,
             max_range=float(self.scenario.get('lidar_max_range',{}).get(state['kind'],40.)),nadir=bool(self.scenario.get('aerial_camera_nadir')))
         return {'actor':actor,'sim_time':sim_time,'state':state,'camera':{'mode':camera_mode,'resolution':[960,540],

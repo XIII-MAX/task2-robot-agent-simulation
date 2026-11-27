@@ -15,10 +15,20 @@ let laneEvidenceFrame='latest',patrolSensorMode=false;
 let archiveView=false;
 let launchPending=false;
 let renderTail=Promise.resolve();
-let lastStatePayload=null,lastExploring=false,drawQueued=false;
+let lastStatePayload=null,lastExploring=false,drawQueued=false,drawMapsQueued=false;
 function visibleCanvas(canvas){const r=canvas.getBoundingClientRect();return !canvas.hidden&&r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth}
 function canvasContext(canvas,width,height){const ratio=Math.min(devicePixelRatio||1,2),w=Math.round(width*ratio),h=Math.round(height*ratio);if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;const c=canvas.getContext('2d');c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,width,height);c.setLineDash([]);c.lineWidth=1;return c}
-function draw(){if(drawQueued||document.hidden)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;drawNow()})}
+function draw(redrawMaps=true){
+  if(document.hidden)return;
+  drawMapsQueued ||= Boolean(redrawMaps);
+  if(drawQueued)return;
+  drawQueued=true;
+  requestAnimationFrame(()=>{
+    const redraw=drawMapsQueued;
+    drawQueued=false;drawMapsQueued=false;
+    drawNow(redraw);
+  });
+}
 function jointRoleDetail(actor,role){const v=state?.actors[actor]?.cooperation,p=state?.frame?.agents[actor]?.position,target=state?.frame?.cooperation_mission?.target?.position;if(!actor)return '等待报价';if(v?.ready)return '物理到位 ✓';if(role!=='tracker'&&p&&target)return '沿道路集合 · 距目标 '+Math.hypot(p[0]-target[0],p[1]-target[1]).toFixed(0)+' m';return '前往目标并持续复核'}
 const roleNames={tracker:'持续跟踪',blocker_0:'围控 · 东侧',blocker_1:'围控 · 西北',blocker_2:'围控 · 西南'};
 const names={track_target:'目标跟踪',joint_control:'联合围控',search:'搜索/支援',assign_response:'指派响应',isolate:'隔离标记',navigate:'导航',verify:'现场复核',mark_safe:'标记安全',stop:'保持',communicate:'共享信息'};
@@ -405,7 +415,7 @@ $('taskForm').onsubmit=async event=>{
 $('mission').oninput=()=>edited=true;$('sceneSelect').onchange=()=>{sceneEdited=true;const entry=state?.scenes.find(s=>s.id===$('sceneSelect').value);$('sceneDescription').textContent=entry?.description||''};$('fleetFilter').onchange=renderActors;$('selectedRobot').onchange=e=>chooseActor(e.target.value);$('messageFilter').onchange=()=>{lastMessages='';renderMessages()};
 $('sensorTab').onclick=()=>document.querySelector('.inspector').scrollIntoView({behavior:'smooth',block:'start'});$('taskTab').onclick=()=>$('taskPanel').scrollIntoView({behavior:'smooth',block:'start'});$('sensorToggle').onclick=()=>{sensorEnabled=!sensorEnabled;renderSensor();if(sensorEnabled)requestSensor()};$('cameraMode').onchange=()=>{sensorToken++;sensorData=null;lastSensorAt=0;renderSensor();requestSensor()};for(const kind of ['rgb','lidar'])$(kind+'Mode').onclick=()=>{sensorKind=kind;$('rgbMode').setAttribute('aria-pressed',String(kind==='rgb'));$('lidarMode').setAttribute('aria-pressed',String(kind==='lidar'));renderSensor()};$('downloadSensor').onclick=()=>{if(!sensorData)return;const data=structuredClone(sensorData);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download=selected+'_sensors_'+sensorData.sim_time.toFixed(2)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('replay').onclick=()=>{cancelInspection();replayAt=0;playing=true;$('play').textContent='暂停';refresh()};$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'暂停':'播放'};$('seek').oninput=e=>{cancelInspection();replayAt=Number(e.target.value);playing=false;$('play').textContent='播放';refresh()};$('live').onclick=()=>{archiveView=false;replayAt=null;playing=false;refresh()};
-function drawNow(){$('missionMiniMap').hidden=!state?.scene?.cooperation?.exploration;if(!$('missionMiniMap').hidden)drawMap($('missionMiniMap'));drawMap($('miniMap'));if(mapView)drawMap($('worldMap'));const el=$('viewport'),canvas=$('overlay');if(!visibleCanvas(canvas)||!state?.frame)return;const w=el.clientWidth,h=el.clientHeight,c=canvasContext(canvas,w,h),base=window.atlasSceneBase?.(),viewCamera=exploring&&inspection?inspection.camera:base?.camera||state.frame.camera,eye=viewCamera?.eye||state.scene.camera_eye,target=viewCamera?.target||state.scene.camera_target;if(!eye||!target)return;const sub=(a,b)=>a.map((x,i)=>x-b[i]),dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>a.map(x=>x/Math.hypot(...a));const f=norm(sub(target,eye));let up=[0,0,1];if(Math.hypot(...cross(f,up))<1e-6)up=[1,0,0];const right=norm(cross(f,up)),top=cross(right,f),res=viewCamera?.resolution||state.scene.resolution||[1920,1080],fit=(el.dataset.fit==='cover'?Math.max:Math.min)(w/res[0],h/res[1]),vw=res[0]*fit,vh=res[1]*fit,ox=(w-vw)/2,oy=(h-vh)/2;const bounds=[Math.max(0,ox),Math.max(0,oy),Math.min(w,vw),Math.min(h,vh)];function project(p){const v=sub(p,eye),z=dot(v,f),focal=viewCamera?.focal_mm||18;return z>0?[ox+vw/2+dot(v,right)/z*vw*focal/20.955,oy+vh/2-dot(v,top)/z*vw*focal/20.955]:null}window.atlasDrawSceneLayers?.(c,project,bounds,viewCamera);const joint=state.frame.cooperation_mission;if(joint?.target){const q=project(joint.target.position);if(q){const pending=joint.vision?.phase!=='verified'&&joint.phase!=='completed';const label=(joint.target.id||'T1')+(pending?' 待处置':' 已复验');c.strokeStyle=pending?'#E667D6':'#E9EBED';c.lineWidth=2;c.beginPath();c.arc(...q,5,0,Math.PI*2);c.stroke();c.font='12px sans-serif';c.fillStyle='#16191c';c.fillRect(q[0]+8,q[1]-21,c.measureText(label).width+8,16);c.fillStyle=c.strokeStyle;c.fillText(label,q[0]+12,q[1]-9)}const polygon=['blocker_0','blocker_1','blocker_2'].map(r=>state.frame.agents[joint.roles?.[r]]?.position).filter(Boolean).map(project);if(polygon.length===3&&polygon.every(Boolean)){c.strokeStyle=joint.metrics?.enclosed?'#008477':'#c17727';c.fillStyle='rgba(0,132,119,.09)';c.lineWidth=2;c.beginPath();c.moveTo(...polygon[0]);for(const v of polygon.slice(1))c.lineTo(...v);c.closePath();c.fill();c.stroke()}}const anomaly3d=state.frame.incident_mission?.incident;if(anomaly3d?.position){const p=project(anomaly3d.position);if(p){c.fillStyle="#fff6e8";c.fillRect(p[0]+8,p[1]-26,100,22);c.strokeStyle="#bc4b32";c.strokeRect(p[0]-6,p[1]-6,12,12);c.fillStyle="#873723";c.font="11px sans-serif";c.fillText(anomaly3d.status==="contained"?"A1 已标记隔离":"A1 待复核异常",p[0]+12,p[1]-11)}}window.atlasDrawLinks?.(c,project,exploring&&inspection?inspection.agents:state.frame.agents,bounds);window.atlasDrawDeployment?.(c,project,bounds);const occupied=[];canvas._actors=[];for(const [actor,s] of Object.entries(exploring&&inspection?inspection.agents:state.frame.agents)){const pair=!exploring&&state.frame.camera?.director_pair,projected=(base||!!joint&&!joint.vision||pair)&&actor.startsWith('U'),projectionZ=base?target[2]:pair?(state.frame.agents['G'+actor.slice(1)]?.position[2]??target[2]):joint?.target?.position?.[2]||0,displayPosition=projected?[s.position[0],s.position[1],projectionZ]:s.position,p=project(displayPosition);if(projected&&!base&&joint?.target&&actor!==joint.roles?.tracker&&actor!==selected)continue;if(!p||p[0]<bounds[0]||p[0]>bounds[0]+bounds[2]||p[1]<bounds[1]||p[1]>bounds[1]+bounds[3])continue;const health=actorHealth(state.actors[actor]);const color=health==='fault'?'#F05D53':health==='waiting'?'#E9A53A':'#E9EBED';let x=p[0]+(projected?25:-15),y=p[1]+(projected?30:-27);for(let i=0;i<12;i++){if(!occupied.some(b=>Math.abs(x-b[0])<35&&Math.abs(y-b[1])<23))break;x=p[0]-15+(i%3-1)*38;y=p[1]-27-Math.floor(i/3)*23}occupied.push([x,y]);const intent=actor===selected?actorStatus(state.actors[actor]):'';const label=actor+(intent?' · '+intent:'');c.font='12px sans-serif';const labelWidth=c.measureText(label).width+13;
+function drawNow(redrawMaps=true){if(redrawMaps){$('missionMiniMap').hidden=!state?.scene?.cooperation?.exploration;if(!$('missionMiniMap').hidden)drawMap($('missionMiniMap'));drawMap($('miniMap'));if(mapView)drawMap($('worldMap'));}const el=$('viewport'),canvas=$('overlay');if(!visibleCanvas(canvas)||!state?.frame)return;const w=el.clientWidth,h=el.clientHeight,c=canvasContext(canvas,w,h),base=window.atlasSceneBase?.(),viewCamera=exploring&&inspection?inspection.camera:base?.camera||state.frame.camera,eye=viewCamera?.eye||state.scene.camera_eye,target=viewCamera?.target||state.scene.camera_target;if(!eye||!target)return;const sub=(a,b)=>a.map((x,i)=>x-b[i]),dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>a.map(x=>x/Math.hypot(...a));const f=norm(sub(target,eye));let up=[0,0,1];if(Math.hypot(...cross(f,up))<1e-6)up=[1,0,0];const right=norm(cross(f,up)),top=cross(right,f),res=viewCamera?.resolution||state.scene.resolution||[1920,1080],fit=(el.dataset.fit==='cover'?Math.max:Math.min)(w/res[0],h/res[1]),vw=res[0]*fit,vh=res[1]*fit,ox=(w-vw)/2,oy=(h-vh)/2;const bounds=[Math.max(0,ox),Math.max(0,oy),Math.min(w,vw),Math.min(h,vh)];function project(p){const v=sub(p,eye),z=dot(v,f),focal=viewCamera?.focal_mm||18;return z>0?[ox+vw/2+dot(v,right)/z*vw*focal/20.955,oy+vh/2-dot(v,top)/z*vw*focal/20.955]:null}window.atlasDrawSceneLayers?.(c,project,bounds,viewCamera);const joint=state.frame.cooperation_mission;if(joint?.target){const q=project(joint.target.position);if(q){const pending=joint.vision?.phase!=='verified'&&joint.phase!=='completed';const label=(joint.target.id||'T1')+(pending?' 待处置':' 已复验');c.strokeStyle=pending?'#E667D6':'#E9EBED';c.lineWidth=2;c.beginPath();c.arc(...q,5,0,Math.PI*2);c.stroke();c.font='12px sans-serif';c.fillStyle='#16191c';c.fillRect(q[0]+8,q[1]-21,c.measureText(label).width+8,16);c.fillStyle=c.strokeStyle;c.fillText(label,q[0]+12,q[1]-9)}const polygon=['blocker_0','blocker_1','blocker_2'].map(r=>state.frame.agents[joint.roles?.[r]]?.position).filter(Boolean).map(project);if(polygon.length===3&&polygon.every(Boolean)){c.strokeStyle=joint.metrics?.enclosed?'#008477':'#c17727';c.fillStyle='rgba(0,132,119,.09)';c.lineWidth=2;c.beginPath();c.moveTo(...polygon[0]);for(const v of polygon.slice(1))c.lineTo(...v);c.closePath();c.fill();c.stroke()}}const anomaly3d=state.frame.incident_mission?.incident;if(anomaly3d?.position){const p=project(anomaly3d.position);if(p){c.fillStyle="#fff6e8";c.fillRect(p[0]+8,p[1]-26,100,22);c.strokeStyle="#bc4b32";c.strokeRect(p[0]-6,p[1]-6,12,12);c.fillStyle="#873723";c.font="11px sans-serif";c.fillText(anomaly3d.status==="contained"?"A1 已标记隔离":"A1 待复核异常",p[0]+12,p[1]-11)}}window.atlasDrawLinks?.(c,project,exploring&&inspection?inspection.agents:state.frame.agents,bounds);window.atlasDrawDeployment?.(c,project,bounds);const occupied=[];canvas._actors=[];for(const [actor,s] of Object.entries(exploring&&inspection?inspection.agents:state.frame.agents)){const pair=!exploring&&state.frame.camera?.director_pair,projected=(base||!!joint&&!joint.vision||pair)&&actor.startsWith('U'),projectionZ=base?target[2]:pair?(state.frame.agents['G'+actor.slice(1)]?.position[2]??target[2]):joint?.target?.position?.[2]||0,displayPosition=projected?[s.position[0],s.position[1],projectionZ]:s.position,p=project(displayPosition);if(projected&&!base&&joint?.target&&actor!==joint.roles?.tracker&&actor!==selected)continue;if(!p||p[0]<bounds[0]||p[0]>bounds[0]+bounds[2]||p[1]<bounds[1]||p[1]>bounds[1]+bounds[3])continue;const health=actorHealth(state.actors[actor]);const color=health==='fault'?'#F05D53':health==='waiting'?'#E9A53A':'#E9EBED';let x=p[0]+(projected?25:-15),y=p[1]+(projected?30:-27);for(let i=0;i<12;i++){if(!occupied.some(b=>Math.abs(x-b[0])<35&&Math.abs(y-b[1])<23))break;x=p[0]-15+(i%3-1)*38;y=p[1]-27-Math.floor(i/3)*23}occupied.push([x,y]);const intent=actor===selected?actorStatus(state.actors[actor]):'';const label=actor+(intent?' · '+intent:'');c.font='12px sans-serif';const labelWidth=c.measureText(label).width+13;
  x=Math.max(bounds[0]+2,Math.min(x,bounds[0]+bounds[2]-labelWidth-2));
  y=Math.max(bounds[1]+2,Math.min(y,bounds[1]+bounds[3]-21));
  c.lineWidth=1;c.strokeStyle='rgba(230,237,242,.58)';
@@ -420,9 +430,10 @@ function moveBrowserScene(command){
   const agents=state?.frame?.agents||{},actor=agents[command.actor];
   if(actor)command={...command,focus:actor.position,distance:actor.kind==='ground'?4:5,orbit:[-.6,-.55]};
   if(command.preset==='scene')command={reset:true};
-  inspection={camera:browserSceneRuntime.update(command),agents};
+  const interactive=Boolean(command.zoom||command.orbit||command.pan);
+  inspection={camera:browserSceneRuntime.update(command,interactive),agents};
   $('cameraDistance').textContent=Math.hypot(...inspection.camera.eye.map((v,i)=>v-inspection.camera.target[i])).toFixed(1)+' m';
-  draw();
+  draw(false);
 }
 function deactivateBrowserScene(){
   browserSceneRequest++;
@@ -434,20 +445,30 @@ function deactivateBrowserScene(){
   button.setAttribute('aria-pressed','false');
   button.disabled=false;
 }
+function browserSceneKey(scene){
+  return JSON.stringify([scene?.scene_id,scene?.scene_usd,scene?.scene_scale,scene?.scene_translation,scene?.scene_orientation]);
+}
+function browserSceneMatches(manifest,scene){
+  return manifest.scene===scene?.scene_id&&manifest.scale===scene.scene_scale&&
+    JSON.stringify(manifest.translation)===JSON.stringify(scene.scene_translation)&&
+    JSON.stringify(manifest.orientation)===JSON.stringify(scene.scene_orientation);
+}
 function prefetchBrowserScene(){
-  const scene=state?.scene?.scene_id;
-  if(!scene||!state?.viewer_available||scene===browserScenePrefetch||document.hidden||navigator.connection?.saveData)return;
-  browserScenePrefetch=scene;
+  const configuration=state?.scene,scene=configuration?.scene_id,key=browserSceneKey(configuration);
+  if(!scene||!state?.viewer_available||key===browserScenePrefetch||document.hidden||navigator.connection?.saveData)return;
+  browserScenePrefetch=key;
   const base='/browser-scene/'+encodeURIComponent(scene)+'/';
   const warm=async()=>{
     try{
       const response=await fetch(base+'manifest.json',{priority:'low'});
       if(!response.ok)return;
       const manifest=await response.json();
-      for(const [name,version] of Object.entries(manifest.assets)){
+      if(!browserSceneMatches(manifest,configuration))return;
+      const first=manifest.assets['coarse.sog']?'coarse.sog':'site.sog';
+      for(const name of ['engine.mjs',first,'terrain.glb']){
         const link=document.createElement('link');
         link.rel='prefetch';
-        link.href=base+name+'?v='+version;
+        link.href=base+name+'?v='+manifest.assets[name];
         document.head.append(link);
       }
     }catch{}
@@ -458,7 +479,7 @@ function prefetchBrowserScene(){
 async function toggleBrowserScene(){
   if(browserSceneActive){showRecordedScene('scene');return}
   if(replayAt!==null)return;
-  const scene=state?.scene?.scene_id;
+  const configuration=state?.scene,scene=configuration?.scene_id,key=browserSceneKey(configuration);
   const pose=inspection?.camera||window.atlasSceneBase?.()?.camera||state?.frame?.camera;
   if(!scene||!pose?.eye||!pose?.target)return;
   cancelInspection();
@@ -467,7 +488,7 @@ async function toggleBrowserScene(){
   button.textContent='加载三维场景…';
   button.disabled=true;
   try{
-    if(browserSceneId!==scene){
+    if(browserSceneId!==key){
       browserSceneRuntime?.close();
       browserSceneRuntime=null;
       browserSceneId=null;
@@ -477,11 +498,12 @@ async function toggleBrowserScene(){
       const response=await fetch(base+'manifest.json');
       if(!response.ok)throw Error('此场景的快速漫游资产尚未准备');
       const manifest=await response.json();
-      const {loadBrowserScene}=await import('/browser_scene.js?v=2');
+      if(!browserSceneMatches(manifest,configuration))throw Error('当前场景配置与快速漫游资产不匹配');
+      const {loadBrowserScene}=await import('/browser_scene.js?v=3');
       const runtime=await loadBrowserScene(canvas,manifest,base,pose);
       if(generation!==browserSceneRequest){runtime.close();return}
       browserSceneRuntime=runtime;
-      browserSceneId=scene;
+      browserSceneId=key;
     }
     if(generation!==browserSceneRequest)return;
     browserSceneRuntime.align(pose);
