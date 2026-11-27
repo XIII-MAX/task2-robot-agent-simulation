@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · 机器人 Agent 控制台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/console.css?v=20261123visual-lane"><script src="/console.js?v=20261127browser" defer></script><link rel="stylesheet" href="/atlas.css?v=20261127browser"><script src="/atlas.js?v=20261127browser" defer></script></head>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · 机器人 Agent 控制台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/console.css?v=20261123visual-lane"><script src="/console.js?v=20261127browser" defer></script><link rel="stylesheet" href="/atlas.css?v=20261127workbench"><script src="/atlas.js?v=20261127workbench" defer></script></head>
 <body>
 <header class="page-header">
  <div class="topline">
@@ -36,7 +36,7 @@
   <a href="#missionStageDetails" id="opsReserve">H1 / Franka 待命</a>
  </section>
  <section id="overviewSection" class="workspace" aria-label="实时总览">
-  <aside class="operator-dock fleet-dock" aria-label="机队">
+  <aside id="fleetDock" class="operator-dock fleet-dock" aria-label="机队">
    <section class="robot-rail panel" aria-label="机器人状态">
     <div class="panel-heading fleet-heading"><div class="flat-tabs">
      <button id="fleetTab" type="button" aria-pressed="true">机队</button><button id="assignmentTab" type="button" aria-pressed="false">任务分配</button>
@@ -58,24 +58,27 @@
     <p class="fleet-foot">电量与新鲜度取自单机遥测。当前没有上报时显示「—」。</p>
    </section>
   </aside>
-  <section class="view panel" aria-label="场景与机器人"><div class="bar"><h2 id="sceneTitle">场景待加载</h2><span id="viewMode" class="tiny">实际仿真相机</span><span class="right tiny" id="counts"></span></div>
+  <section class="view panel" aria-label="场景与机器人"><div class="bar"><h2 id="sceneTitle">场景待加载</h2><span class="right tiny" id="counts"></span></div>
    <div class="camera-tools">
-    <div class="view-tools layer-tools" aria-label="图层"><span>图层</span>
-     <button id="coverageLayer" aria-pressed="true" type="button">覆盖</button>
-     <button id="trailsLayer" aria-pressed="true" type="button">轨迹</button>
-     <button id="gridLayer" aria-pressed="true" type="button">网格</button>
-     <button id="pairsLayer" aria-pressed="true" type="button">配对链路</button>
-     <button id="linksToggle" aria-pressed="false" type="button">通信链路</button>
-    </div>
     <div class="view-tools view-modes" aria-label="场景视图">
+     <button id="fleetDockToggle" class="fleet-dock-toggle" type="button" aria-expanded="true" aria-controls="fleetDock" title="显示或收起机队">机队栏</button>
      <button id="sceneMode" type="button" aria-pressed="true">场景</button>
      <button id="graphToggle" type="button" aria-pressed="false" aria-controls="network">协作分屏</button>
      <button id="director" type="button" aria-pressed="false">导演镜头</button>
     </div>
+    <span id="viewMode" class="viewport-source">实际仿真相机</span>
     <div class="view-tools camera-actions" aria-label="镜头控制">
-     <button id="browserSceneToggle" type="button" aria-pressed="false">快速漫游</button><button id="focusRobot" type="button">跟随所选</button>
+     <button id="browserSceneToggle" type="button" aria-pressed="false" title="使用本机 GPU 渲染场景">快速漫游</button>
+     <button id="focusRobot" type="button">跟随</button>
      <button id="wholeScene" type="button">俯视</button>
      <button id="resetCamera" type="button">重置</button>
+     <details class="layer-menu stage-layer-menu"><summary>图层</summary><div class="ops-menu layer-tools" aria-label="图层显示">
+      <button id="coverageLayer" aria-pressed="true" type="button">覆盖</button>
+      <button id="trailsLayer" aria-pressed="true" type="button">轨迹</button>
+      <button id="gridLayer" aria-pressed="true" type="button">网格</button>
+      <button id="pairsLayer" aria-pressed="true" type="button">配对链路</button>
+      <button id="linksToggle" aria-pressed="false" type="button">通信链路</button>
+     </div></details>
      <details class="layer-menu camera-menu"><summary aria-label="更多镜头工具">…</summary><div class="ops-menu">
       <button id="explore" type="button" aria-pressed="false">自由镜头</button>
       <button id="zoomIn" type="button">拉近</button><button id="zoomOut" type="button">拉远</button>
@@ -100,7 +103,7 @@
    <section class="agent-receipts" aria-label="最近回执">
     <div class="receipt-heading"><h2>决策与回执</h2><button id="dossierTrace" type="button" aria-controls="dossierEvidence" aria-expanded="false">展开</button><button id="dossierSense" type="button" hidden>收起</button></div><div id="recentReceipts"></div><div id="dossierEvidence" class="dossier-evidence" hidden></div>
    </section>
-   <details id="agentComms" class="agent-comms"><summary>通信 <span id="opsCommsCount"></span></summary>
+   <details id="agentComms" class="agent-comms" open><summary>Agent 通信 <span id="opsCommsCount"></span></summary>
    <section class="messages panel" aria-label="Agent通信侧栏"><div class="panel-heading"><h2>Agent 通信</h2><select id="messageFilter" aria-label="筛选通信消息"><option value="all">全部消息</option><option value="contracts">搜索、协商与故障</option><option value="handoff">现场增援</option><option value="selected">所选机器人</option></select></div><div class="message-meta tiny"><span id="messageCount">尚无消息</span><span id="communicationChannel">实际邻域投递</span></div><div id="messageList" class="message-list" aria-live="polite"><p class="muted">尚无实际通信消息</p></div></section>
    </details>
    <details class="agent-comms agent-network"><summary>协作网络 <span id="opsNeighborHint"></span></summary><button id="openAgentGraph" type="button">打开协作分屏</button></details>

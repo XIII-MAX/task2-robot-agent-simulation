@@ -652,3 +652,134 @@ body[data-task-active] #start, body:not([data-replaying]) #runPause[disabled] { 
 .agent-state { background:transparent; border-color:transparent; }
 #overviewSection .stage-pulse { border:0; background:transparent; }
 #fleetPriority[aria-pressed=true] { color:var(--text); }
+
+/* The scene is the workspace. Controls and telemetry share its edge. */
+.viewport-source {
+  color: #aebdc9;
+  font-size: 11px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.viewport-source::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-inline-end: 6px;
+  vertical-align: 2px;
+  border-radius: 50%;
+  background: #7f9eab;
+}
+.camera-tools:has(#browserSceneToggle[aria-pressed=true]) .viewport-source::before { background: #7ed6c5; }
+.camera-tools .stage-layer-menu .ops-menu { left: auto; right: 0; min-width: 132px; }
+.camera-tools .stage-layer-menu button { width: 100%; min-height: 29px; }
+.camera-tools #browserSceneToggle {
+  color: #b8ecdf;
+  background: #20332f;
+  border-color: #35554e;
+}
+.camera-tools #browserSceneToggle[aria-pressed=true] {
+  color: #dcfff5;
+  background: #294641;
+  border-color: #6fa699;
+}
+#overviewSection #fleetDock[hidden] { display: none; }
+.workspace :is(button, summary, select):focus-visible, .page-header :is(button, summary, select):focus-visible {
+  outline: 2px solid #8ed9c9;
+  outline-offset: 2px;
+}
+
+@media (min-width: 1120px) {
+  #overviewSection {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) var(--agent-width);
+  }
+  #overviewSection .view {
+    grid-column: 1;
+    grid-template-rows: 45px 15px minmax(0, 1fr) 63px;
+    border-inline: 0;
+  }
+  #overviewSection .agent-dock {
+    grid-column: 2;
+    grid-row: 1;
+    border-inline-start: 1px solid var(--workbench-edge);
+  }
+  #overviewSection .fleet-dock {
+    position: absolute;
+    z-index: 6;
+    inset: 72px auto auto 22px;
+    width: 225px;
+    max-height: calc(100% - 150px);
+    border: 1px solid #a8bdce30;
+    border-radius: 5px;
+    box-shadow: 0 4px 16px #080e1454;
+    background: #131b22eb;
+    overflow: hidden;
+  }
+  #overviewSection .fleet-dock .robot-rail { background: transparent; }
+  #overviewSection .fleet-dock .fleet-group-label { background: #0c131b66; }
+  #overviewSection .fleet-dock .robot-list { overflow: auto; }
+  .fleet-columns, .robot-list .robot-card, .robot-list[data-filter=all] .robot-card {
+    grid-template-columns: 46px minmax(0, 1fr) 34px 36px;
+  }
+  #fleetDock .fleet-controls { padding-inline: 8px; }
+  #fleetFilters button { padding-inline: 5px; white-space: nowrap; }
+  #fleetPriority { white-space: nowrap; }
+  .robot-list .robot-card, .robot-list[data-filter=all] .robot-card {
+    min-height: 31px;
+    border-bottom-color: #b4cadd1a;
+  }
+  .robot-list .robot-card[aria-pressed=true] {
+    border-left: 2px solid #80c9b9;
+    background: #34494e;
+  }
+  .fleet-foot { padding-block: 6px; }
+  .camera-tools {
+    align-items: center;
+    align-content: center;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    padding: 0 13px;
+    gap: 8px;
+  }
+  .camera-tools .view-tools > button, .camera-tools .layer-menu > summary { min-height: 28px; }
+  .camera-tools .view-tools > .fleet-dock-toggle {
+    color: #c8d7e1;
+    margin-inline-end: 7px;
+    padding-inline-end: 11px;
+    border-inline-end-color: var(--workbench-edge);
+  }
+  .camera-tools .view-tools > .fleet-dock-toggle[aria-expanded=false] { color: #9dabb8; }
+  .camera-tools .camera-actions { margin-left: auto; }
+  .camera-tools .view-modes > button[aria-pressed=true] {
+    border-bottom: 1px solid #91c8c0;
+    background: #202c32;
+  }
+  .map-ruler { background: #1a2229; }
+  .map-footer {
+    grid-template-columns: minmax(130px, 235px) minmax(0, 1fr) auto 93px;
+    align-items: center;
+    padding: 5px 13px 6px;
+  }
+  #overviewSection .stage-pulse {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-content: center;
+    padding: 0;
+    gap: 2px 9px;
+  }
+  #overviewSection .stage-pulse[hidden] { display: none; }
+  #overviewSection #pulseCoverage { font-size: 16px; }
+  #pulsePhase, #pulseFleet { font-size: 11px; }
+  #pulseProgress { grid-column: 1 / -1; }
+  #pulseFleet { grid-column: 1 / -1; }
+  .map-inset { border-color: var(--workbench-edge); }
+  #overviewSection .stage-content.split { grid-template-columns: minmax(0, 1fr) minmax(135px, 16%); }
+  .actor-metrics > div { border-color: #99afc414; }
+  .agent-comms .message-list { max-height: 150px; }
+  .agent-comms[data-empty] .message-list p { margin: 4px 0 8px; }
+  .header-actions .primary:enabled { color: #d7f6ee; background: #24423b; border-color: #42675d; }
+  .header-actions .primary:hover:enabled { background: #30574e; }
+  body.presentation-mode #overviewSection { grid-template-columns: minmax(0, 1fr); }
+  body.presentation-mode #overviewSection .operator-dock, body.presentation-mode #fleetDockToggle { display: none; }
+}

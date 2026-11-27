@@ -629,6 +629,11 @@ function renderMissionStages(frame) {
 
 window.atlasRefresh = () => {
   if (!state) return;
+  const currentScene = $('sceneSelect').querySelector('option[value=default]');
+  const sceneId = state.scene?.scene_id;
+  if (currentScene && sceneId && currentScene.textContent !== sceneId + ' · 当前场景') {
+    currentScene.textContent = sceneId + ' · 当前场景';
+  }
   if ($('commandPalette').open) updateActorCommand();
   if (document.body.dataset.phase !== state.phase) document.body.dataset.phase = state.phase;
   updateArchiveButton();
@@ -714,12 +719,17 @@ function showRecordedScene(mode) {
   sceneMode=mode;
   if(!$('network').hidden)setGraph(false);
   cancelInspection();mapView=false;
+  $('viewMode').textContent=mode==='director'?'导演镜头':'实际仿真相机';
   $('overlay').hidden=false;$('worldMap').hidden=true;$('mapView').setAttribute('aria-pressed','false');
   const overview=$('overview');setImage('overview',window.atlasSceneBase?.()?.image||state?.images?.overview);if(overview.getAttribute('src'))overview.hidden=false;
   refresh();window.atlasRefresh();draw();
 }
 $('director').onclick=()=>showRecordedScene('director');
 $('sceneMode').onclick=()=>showRecordedScene('scene');
+$('fleetDockToggle').onclick=()=>{
+  const hidden=$('fleetDock').toggleAttribute('hidden');
+  $('fleetDockToggle').setAttribute('aria-expanded',String(!hidden));
+};
 $('runPause').onclick=()=>{$('play').click();window.atlasRefresh();};
 $('opsReserve').onclick=()=>{$('missionDetails').open=true;};
 $('presentation').onclick = () => {
