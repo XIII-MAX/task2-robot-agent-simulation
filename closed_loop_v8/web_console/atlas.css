@@ -198,6 +198,19 @@ body[data-phase=failed] #phase, body[data-phase=incomplete] #phase { color: var(
 #taskPreview p { margin: 10px 0 3px; color: var(--muted); }
 #previewMission { max-height: 32vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #121a20; padding: 10px; }
 #taskPreview form { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+#openPlyImport { flex: none; white-space: nowrap; }
+#plyImport { width: min(500px,92vw); max-height: 86vh; overflow: auto; padding: 22px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); }
+#plyImport::backdrop { background: #0c131cce; }
+.ply-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+#plyImportForm { display: grid; gap: 12px; }
+#plyImportForm label { display: grid; gap: 5px; font-size: 13px; }
+#plyImportForm input { width: 100%; min-width: 0; color: var(--text); }
+#plyImportForm input[type="file"] { padding: 6px; border: 1px solid var(--line); }
+#plyImportForm button, #useImportedScene { justify-self: start; }
+.ply-import-status { display: grid; gap: 8px; margin-top: 14px; overflow-wrap: anywhere; }
+#plyImportStatus:empty, #plyImportError:empty { display: none; }
+#plyImportError { color: var(--red); }
+#plyImportProgress { width: 100%; height: 8px; accent-color: var(--cyan); }
 #feedback { color: var(--cyan); }
 .presentation-mode .operator-dock, .presentation-mode .details-grid, .presentation-mode .section-divider, .presentation-mode footer, .presentation-mode .atlas-drawer { display: none; }
 .presentation-mode .workspace { grid-template-columns: minmax(0,1fr); }

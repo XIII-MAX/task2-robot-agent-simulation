@@ -8,13 +8,13 @@ from closed_loop_v8.geometry import camera_quaternion,quaternion_matrix
 from closed_loop_v8.isaac_adapter import IsaacAdapter
 
 
-def run(index_path,output):
+def run(index_path,output,gpu=0):
     index=json.loads(Path(index_path).read_text());out=Path(output);out.mkdir(parents=True,exist_ok=True)
     bounds=index['bounds_source'];cx,cy=(bounds[0]+bounds[1])/2,(bounds[2]+bounds[3])/2;span=max(bounds[1]-bounds[0],bounds[3]-bounds[2])
     cfg={'scene_usd':index['visual_usd'],'scene_scale':1.,'scene_translation':index['translation_source'],
          'scene_orientation':index['orientation'],'starts':{},'floor_z':-1000,'hide_ground':True,'render_aa':0,
          'object_position':[100,100,-1000],'camera_eye':[cx-span*.6,cy-span*.8,span*.8],'camera_target':[cx,cy,0],
-         'resolution':[1024,768],'require_nurec':True}
+         'resolution':[1024,768],'require_nurec':True,'active_gpu':gpu}
     adapter=IsaacAdapter(cfg,out);records=[];started=time.monotonic()
     try:
         from pxr import UsdGeom
@@ -54,4 +54,5 @@ def run(index_path,output):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--index',required=True);p.add_argument('--output',required=True);a=p.parse_args();run(a.index,a.output)
+    p=argparse.ArgumentParser();p.add_argument('--index',required=True);p.add_argument('--output',required=True)
+    p.add_argument('--gpu',type=int,default=0);a=p.parse_args();run(a.index,a.output,a.gpu)

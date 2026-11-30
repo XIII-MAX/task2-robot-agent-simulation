@@ -20,6 +20,7 @@ from .presentation import ControlTimeline,DEFAULT_MISSION
 from .telemetry import JsonlCache,communications
 from .view_transport import VIEW_MIME
 from .scene_catalog import catalog,public_catalog,verify_selected_scene
+from .ply_upload import PlyUploads, UploadError
 
 
 def read_json(path,default=None):
@@ -269,6 +270,7 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
     def terminate(signum,frame):raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,terminate)
     controller=RunController(project,index,profiles,worker_port=worker_port);static=Path(__file__).resolve().parent/'web_console'
+    uploads=PlyUploads(project,index)
     class Handler(BaseHTTPRequestHandler):
         def respond(self,status,data,content_type='application/json; charset=utf-8'):
             if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode('utf-8')
@@ -282,9 +284,10 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
                     self.send_header('Location','/')
                     self.end_headers()
                     return
-                if parsed.path in ('/console.js','/console.css','/atlas.js','/atlas.css','/browser_scene.js'):
+                if parsed.path in ('/console.js','/console.css','/atlas.js','/atlas.css','/browser_scene.js','/ply_import.js'):
                     return self.respond(200,(static/parsed.path[1:]).read_bytes(),'text/javascript; charset=utf-8' if parsed.path.endswith('.js') else 'text/css; charset=utf-8')
                 if parsed.path=='/health':return self.respond(200,{'ok':True,'service':'robot-console'})
+                if parsed.path=='/api/ply-import':return self.respond(200,uploads.status())
                 asset=re.fullmatch(r'/browser-scene/(scene_[0-9]+)/(engine\.mjs|(?:site|coarse)\.sog|terrain\.glb|manifest\.json)',parsed.path)
                 if asset:
                     from os import environ
@@ -333,7 +336,19 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
                 origin=self.headers.get('Origin');host=self.headers.get('Host')
                 if origin and origin!='http://'+host:raise ValueError('请从本机控制台提交操作')
                 size=int(self.headers.get('Content-Length','0'))
-                if size>8192:raise ValueError('请求过长')
+                parsed=urlparse(self.path)
+                if parsed.path=='/api/ply-import':
+                    self.close_connection=True
+                    if self.headers.get('Transfer-Encoding') or self.headers.get_content_type()!='application/octet-stream':
+                        raise UploadError('请通过导入窗口提交 PLY 文件',415)
+                    self.connection.settimeout(180)
+                    name=parse_qs(parsed.query).get('label',[''])[0]
+                    try:
+                        result=uploads.receive(self.rfile,size,name,self.headers.get('X-PLY-Scale-Evidence'))
+                    except OSError as exc:
+                        raise UploadError('上传中断或存储不可用，请重新提交') from exc
+                    return self.respond(202,result)
+                if not 0<=size<=8192:raise ValueError('请求过长')
                 body=json.loads(self.rfile.read(size) or b'{}')
                 if self.path=='/api/start':result=controller.start(body.get('mission'),body.get('scene'),body.get('seconds'))
                 elif self.path=='/api/stop':result=controller.stop()
@@ -344,6 +359,7 @@ def serve(project,index,profiles,port=31880,prewarm=False,*,worker_port=31859):
                 elif self.path=='/api/command':result=controller.command(body)
                 else:return self.respond(404,{'error':'操作不存在'})
                 self.respond(200,result)
+            except UploadError as exc:self.respond(exc.status,{'error':str(exc)})
             except (ValueError,RuntimeError,KeyError) as exc:self.respond(400,{'error':str(exc)})
         def log_message(self,*args):pass
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)

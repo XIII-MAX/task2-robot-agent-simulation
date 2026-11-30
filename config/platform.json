@@ -1,4 +1,5 @@
 {
   "scene_index": "/home/dataset-assist-0/runtime/atlas-realtime/scene_001_profile/scene_index.json",
-  "showcase_recording": "platform_20261118T014502Z_c501d4"
+  "showcase_recording": "platform_20261118T014502Z_c501d4",
+  "ply_import_gpu": 1
 }

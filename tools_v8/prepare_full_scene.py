@@ -57,12 +57,14 @@ def run(a):
                 else:
                     validate_mission_assets(cfg);print('FULL_SCENE_CACHE_HIT',str(index),flush=True);return old
     def command(module,*args):
+        print('PLY_IMPORT_STAGE',module.split('.')[-1],flush=True)
         with (work/(module.split('.')[-1]+'.log')).open('w') as log:
             subprocess.run([sys.executable,'-u','-m',module,*map(str,args)],cwd=project,stdout=log,stderr=subprocess.STDOUT,check=True)
     try:
         visual=Path(a.visual).resolve() if a.visual else work/'source_visual.usdz'
         if not visual.exists():
             if a.visual:raise ValueError('specified visual asset does not exist')
+            print('PLY_IMPORT_STAGE source_transcode',flush=True)
             temporary=work/'source_visual.tmp.usdz'
             with (work/'source_transcode.log').open('w') as log:
                 subprocess.run(['/home/dataset-assist-0/runtime/nurec-export/bin/python','-m','threedgrut.export.scripts.transcode',str(Path(a.source_ply).resolve()),
@@ -77,7 +79,9 @@ def run(a):
             root=work/'source'
             if not (root/'full_scene_index.json').exists():
                 command('tools_v8.index_full_scene','--ply',a.source_ply,'--visual',visual,'--output',root,'--scene-id',a.scene_id)
-            if not (root/'capture'/'capture_complete.json').exists():command('tools_v8.capture_full_scene','--index',root/'full_scene_index.json','--output',root/'capture')
+            if not (root/'capture'/'capture_complete.json').exists():
+                command('tools_v8.capture_full_scene','--index',root/'full_scene_index.json','--output',root/'capture',
+                        '--gpu',getattr(a,'physics_gpu',0))
             command('tools_v8.analyze_full_scene','--index',root/'full_scene_index.json','--capture',root/'capture')
             meta,analysis=verify_capture(root/'full_scene_index.json',root/'capture')
             evidence=work/'scale_evidence.json'

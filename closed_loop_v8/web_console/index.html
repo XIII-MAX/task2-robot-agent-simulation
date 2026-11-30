@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · 机器人 Agent 控制台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/console.css?v=20261123visual-lane"><script src="/console.js?v=20261127live3d" defer></script><link rel="stylesheet" href="/atlas.css?v=20261127browser"><script src="/atlas.js?v=20261127live3d" defer></script></head>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS · 机器人 Agent 控制台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/console.css?v=20261123visual-lane"><script src="/console.js?v=20261127live3d" defer></script><link rel="stylesheet" href="/atlas.css?v=20261130ply"><script src="/atlas.js?v=20261127live3d" defer></script><script src="/ply_import.js?v=20261130ply" defer></script></head>
 <body>
 <header class="page-header">
  <div class="topline">
   <a class="brand" href="#overviewSection"><h1>ATLAS</h1></a>
-  <label class="scene-picker"><select id="sceneSelect" aria-label="选择场景"></select></label>
+  <div class="scene-picker"><select id="sceneSelect" aria-label="选择场景"></select><button id="openPlyImport" type="button">导入 PLY</button></div>
   <span id="simBadge" class="sim-badge" title="仿真控制台">SIM</span>
   <div class="global-metrics" aria-label="全局态势">
    <div class="global-coverage"><small>分区搜索覆盖</small><strong id="opsCoverage">—</strong><progress id="opsCoverageProgress" max="1" value="0" aria-label="分区覆盖"></progress></div>
@@ -181,5 +181,24 @@
  <p>将发送给 Agent 的任务</p><div id="previewMission"></div>
  <p>确认后启动 Isaac 仿真任务并请求已配置的模型。</p>
  <form method="dialog"><button value="cancel" autofocus>返回修改</button><button id="confirmMission" class="primary" type="button">确认启动</button></form>
+</dialog>
+<dialog id="plyImport" aria-labelledby="plyImportTitle">
+ <header class="ply-dialog-heading">
+  <h2 id="plyImportTitle">导入 PLY</h2>
+  <button id="closePlyImport" type="button" aria-label="关闭导入窗口">关闭</button>
+ </header>
+ <form id="plyImportForm">
+  <label>场景名称<input id="plyLabel" maxlength="80" required autocomplete="off"></label>
+  <label>3D Gaussian PLY 文件<input id="plyFile" type="file" accept=".ply" required></label>
+  <label>尺度证据 JSON（可选）<input id="plyScaleEvidence" type="file" accept=".json,application/json"></label>
+  <p class="tiny">单个 PLY 文件最大 4 GiB。通过地面接触和障碍测距验收后，场景会加入列表。</p>
+  <button id="submitPlyImport" class="primary" type="submit">上传并验收</button>
+ </form>
+ <section class="ply-import-status" aria-label="导入进度">
+  <p id="plyImportStatus" role="status" aria-live="polite"></p>
+  <progress id="plyImportProgress" max="100" aria-label="上传或验收进度" hidden></progress>
+  <p id="plyImportError" role="alert"></p>
+  <button id="useImportedScene" type="button" hidden>选用场景</button>
+ </section>
 </dialog>
 </body></html>

@@ -21,6 +21,7 @@ def atomic_json(path, value):
 
 
 def seal(data, config, output, gpu):
+    print('PLY_IMPORT_STAGE verify_ply_import_physics',flush=True)
     files = physics_files(config, json.loads(config.read_text(encoding='utf-8')))
     hashes = {key:file_hash(path) for key,path in files.items()}
     with tempfile.TemporaryDirectory(prefix='physx-import-',dir=output) as folder:
@@ -97,6 +98,7 @@ def run(args):
     with (output/'ply_import.lock').open('a',encoding='utf-8') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         index=prepare_index(args,source,output)
+        print('PLY_IMPORT_STAGE register_scene',flush=True)
         register(project,args.scene_id,args.label,index)
     print(f'PLY_IMPORT_REGISTERED {index}',flush=True)
     return index
