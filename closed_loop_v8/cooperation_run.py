@@ -85,7 +85,8 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             adapter=(adapter_factory or CooperationAdapter)(cfg,out);warm=False
             if session is not None:session['adapter']=adapter
         if maintenance_enabled(cfg):
-            maintenance = PatrolMaintenance(adapter, mode, profiles, log)
+            maintenance = PatrolMaintenance(adapter, mode, profiles, log,
+                                            interaction_asset=(visual_config or {}).get('interaction_asset'))
             adapter.patrol_maintenance = maintenance
             for source in ('patrol_maintenance.py','maintenance.py','maintenance_site.py'):
                 manifest['source_sha256'][source] = hashlib.sha256(Path(__file__).with_name(source).read_bytes()).hexdigest()
@@ -96,6 +97,9 @@ def run_cooperation(config,output,mode='live',seconds=360.,profiles=None,port=31
             vision = LaneVision(adapter, maintenance, out,
                                 profiles_config.for_vision(visual_config['scout'],mode),log)
             manifest['source_sha256']['lane_vision.py'] = hashlib.sha256(Path(__file__).with_name('lane_vision.py').read_bytes()).hexdigest()
+            if visual_config.get('interaction_asset'):
+                asset_source = Path(__file__).with_name('interaction_asset.py')
+                manifest['source_sha256'][asset_source.name] = hashlib.sha256(asset_source.read_bytes()).hexdigest()
             if visual_config.get('air_scout'):
                 from .air_ground_evidence import AirGroundEvidence
                 air = visual_config['air_scout']

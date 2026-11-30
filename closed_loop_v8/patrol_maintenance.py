@@ -30,7 +30,7 @@ def enabled(config):
 
 
 class PatrolMaintenance:
-    def __init__(self, adapter, mode, profiles, log):
+    def __init__(self, adapter, mode, profiles, log, *, interaction_asset=None):
         self.adapter = adapter
         self.log = log
         self.mode = mode
@@ -45,6 +45,7 @@ class PatrolMaintenance:
         self.incident_id = 'T1'
         self.collider = DEBRIS_PATH
         self.tracked_object = False
+        self.interaction_asset = interaction_asset
         self.site = None
         self.entry = START
         self.drop = DROP
@@ -91,9 +92,13 @@ class PatrolMaintenance:
             from omni.physx import get_physx_scene_query_interface
 
             self.query = get_physx_scene_query_interface()
+            recovery = {}
+            if self.interaction_asset:
+                recovery = dict(recovery_xy=self.interaction_asset['recovery_xy_m'],
+                                recovery_height=self.interaction_asset['dimensions_m'][2]/2)
             self.site = plan_incident_site(self.adapter.surface_map, observation['position'],
                                            [s['position'] for s in states.values() if s['kind']=='ground'],
-                                           self._native_support)
+                                           self._native_support, **recovery)
             self.origin = np.asarray(self.site.base)
             self.entry = (np.asarray(self.site.entry)-self.origin).tolist()
             self.drop = (np.asarray(self.site.drop)-self.origin).tolist()
@@ -278,7 +283,8 @@ class PatrolMaintenance:
         # waiting line can leave that path and strike an adjacent workcell.
         x = float(position[0]+.35)
         y = float(self.origin[1]+LANE_Y)
-        z = float(self.origin[2]+.027)
+        height = .018 if self.interaction_asset else .027
+        z = float(self.origin[2]+height)
         distance = float(self.origin[0]+EXIT_X+.12-x)
         target_y = float(np.clip(self.report['position'][1],y-.07,y+.07))
         hits = []
@@ -472,6 +478,7 @@ class PatrolMaintenance:
             if not self.h1_confirmed or moved or opening < .06 or math.dist(debris, self.drop) <= .085:
                 raise RuntimeError('Franka pick preconditions failed')
             self.pick = debris.copy()
+            self.highest_z = float(debris[2])
             observation = dict(gripper_opening_m=opening,gripper_available=True,
                                incident_id=self.incident_id,confirmed_collider=self.collider,
                                drop_zone_available=True,target_m=self.pick.tolist(),drop_zone_m=self.drop)
@@ -494,12 +501,16 @@ class PatrolMaintenance:
                                collider=self.collider, gripper_opening_m=opening, lift_m=float(debris[2]-self.pick[2]))
             clear = (self.controller.is_done() and tool[1] > LANE_Y + .29 and tool[2] > .19
                      and opening >= .06)
+            speed = float(np.linalg.norm(self.body.get_linear_velocity()))
             if clear and (self.grasp_verified or not self.tracked_object) and placement_verified(
-                    debris,np.linalg.norm(self.body.get_linear_velocity()),self.highest_z,self.pick[2],self.drop):
+                    debris,speed,self.highest_z,self.pick[2],self.drop):
                 if self.settled_since is None:
                     self.settled_since = now
                 if now - self.settled_since >= .5:
                     self._request('report_release', {'initial_m': self.pick.tolist(), 'released_m': debris.tolist(),
+                                  'initial_world_m': (self.origin+self.pick).tolist(),
+                                  'released_world_m': (self.origin+debris).tolist(),
+                                  'recovery_world_m': (self.origin+self.drop).tolist(), 'release_speed_m_s': speed,
                                   'lift_m': float(self.highest_z - self.pick[2]), 'settled_s': now-self.settled_since,
                                   'grasp_verified': self.grasp_verified,
                                   'reached_drop_zone': True, 'gripper_out_of_lane': True}, now, tick)

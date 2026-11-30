@@ -20,7 +20,7 @@ class DeploymentSite:
     drop: tuple[float, float, float]
 
 
-def plan_incident_site(surface, target, fleet_positions, native_support):
+def plan_incident_site(surface, target, fleet_positions, native_support, *, recovery_xy=None, recovery_height=None):
     """Choose level support and clear approaches relative to a localized object."""
     from .maintenance import CHECKPOINT_X, DROP, EXIT_X, LANE_Y, PICKUP
 
@@ -43,8 +43,11 @@ def plan_incident_site(surface, target, fleet_positions, native_support):
             continue
         for entry_x in (-1.65,-1.48,-1.82,-2.0):
             entry = base + [entry_x, LANE_Y]
-            for drop_x in (DROP[0], DROP[0]-.09, DROP[0]+.09):
-                drop = base + [drop_x,DROP[1]]
+            drops = ([np.asarray(recovery_xy, dtype=float)] if recovery_xy is not None else
+                     [base + [drop_x,DROP[1]] for drop_x in (DROP[0], DROP[0]-.09, DROP[0]+.09)])
+            for drop in drops:
+                if recovery_xy is not None and not .35 <= np.linalg.norm(drop-base) <= .73:
+                    continue
                 corridor = [base+[x, LANE_Y+y] for x in np.linspace(entry_x,EXIT_X+.15,16)
                             for y in (0.,-.19,.19)]
                 samples = corridor + [base+delta for delta in footprint] + [drop+delta for delta in footprint]
@@ -57,7 +60,7 @@ def plan_incident_site(surface, target, fleet_positions, native_support):
                 if not all(native_support([*p,z]) for p in support):
                     continue
                 return DeploymentSite(tuple([*base,z]),tuple([*entry,z+1.05]),
-                                      tuple([*drop,z+DROP[2]]))
+                                      tuple([*drop,z+(DROP[2] if recovery_height is None else recovery_height)]))
     raise ValueError('no supported H1 entry and Franka worksite within reach of the localized incident')
 
 

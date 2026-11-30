@@ -266,7 +266,8 @@ function renderCooperation(){
   $('cooperationPhase').textContent=failure?.maintenance?.error?'增援处置中断'
    : labels[inspection?.phase]||(state.phase==='ready'?'场景已就绪 · 等待启动':'等待启动视觉巡检');
   $('cooperationDescription').textContent=inspection?.incident
-   ? inspection.incident.id+' · '+inspection.incident.observer+' 视觉识别 · '+inspection.incident.range_hits+' 条测距命中同一物体'
+   ? [inspection.incident.id,state.scene.vision_maintenance?.interaction_asset?.label,
+      inspection.incident.observer+' 视觉识别',inspection.incident.range_hits+' 条测距命中同一物体'].filter(Boolean).join(' · ')
    : inspection?.phase==='patrolling'&&patrol
      ? '无人机回报 → 地面到点 → 回传确认 · '+patrol.confirmed+' / '+patrol.total+' 组完成'
      : '原生相机识别占道，测距绑定实物后再请求增援。';

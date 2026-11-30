@@ -103,7 +103,7 @@ class AirGroundEvidence:
                                    patrol_pair=pair['id'], summary=f'{self.robot} 空中识别到疑似占道物，请地面复核。'))
                         self.phase = 'reported'
                         return
-                elif result['status']=='clear' and not self.lane._associate(self.lane._lane_roi(self.sample),self.sample):
+                elif result['status']=='clear' and not self.lane._lane_has_obstruction(self.sample):
                     self.phase = 'clear'
                     return
             except (ValueError, RuntimeError, TimeoutError) as error:

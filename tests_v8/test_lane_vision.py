@@ -109,3 +109,23 @@ class LaneVisionTest(unittest.TestCase):
         self.assertEqual(lane.clear_frames,0)
         self.assertEqual(lane.phase,'inspecting')
         lane.maintenance.deploy.assert_not_called()
+
+    def test_pilot_requires_the_paired_aircraft_to_report_the_same_asset(self):
+        lane = LaneVision.__new__(LaneVision)
+        lane.scout, lane.phase = 'G2', 'inspecting'
+        lane.log, lane.maintenance, lane.air = Mock(), Mock(), SimpleNamespace(bundle=None)
+        lane.current_sample = {'image':'frames/G2_900000.jpg','sha256':'native'}
+        lane.interaction_asset = {'id':'parts_box_001'}
+        lane.confirmation = '/World/Box'
+        hit = {'collider':'/World/Box','asset_id':'parts_box_001','position':[1,2,3],'range_hits':4}
+        lane._associate = Mock(return_value=hit)
+        for packet in (None, dict(hit, collider='/World/DifferentBox', observer='U2'), dict(hit, observer='U2')):
+            actor = SimpleNamespace(lane_evidence=packet, start_receipt={'owner':'G2','mode':'live'})
+            lane.future = Future()
+            lane.future.set_result(({'status':'blocked','bbox':[10,20,30,40],'reason':'占道'},
+                                    {'owner':'G2','mode':'live','response_id':'observation'}))
+            lane._receive(1.,30,actor,{})
+            if packet is None or packet['collider'] != hit['collider']:
+                lane.maintenance.deploy.assert_not_called()
+        lane.maintenance.deploy.assert_called_once()
+        self.assertEqual(lane.maintenance.deploy.call_args.args[0]['asset_id'],'parts_box_001')

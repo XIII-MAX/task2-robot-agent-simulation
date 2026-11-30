@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from .geometry import camera_quaternion, quaternion_matrix
+from .interaction_asset import fits_lane_envelope, mount_lane_asset
 from .maintenance import LANE_Y, PICKUP
 from .maintenance_site import factory_site
 from .models import AgentModel
@@ -71,6 +72,7 @@ class LaneVision:
 
         self.adapter, self.maintenance, self.output, self.log = adapter, maintenance, Path(output), log
         config = adapter.scenario['vision_maintenance']
+        self.interaction_asset = config.get('interaction_asset')
         self.scout = config['scout']
         self.origin, _ = factory_site(adapter.scenario)
         self.station = np.asarray(config['station_xy'], dtype=float)
@@ -98,12 +100,21 @@ class LaneVision:
         self.camera.set_clipping_range(.025,90.)
         maintenance.prepare_worksite(self.origin)
         if config.get('test_obstruction', True):
-            offset = float(np.random.default_rng(config.get('fixture_seed')).uniform(-.08, .08))
-            self.fixture = DynamicCuboid(FIXTURES+'/Item', name='lane_item',
-                                        position=self.origin + [PICKUP[0]+offset, LANE_Y, PICKUP[2]],
-                                        size=.0515, color=np.array([.98,.15,.03]), mass=.065)
+            asset = self.interaction_asset
+            if asset:
+                position = self.origin + [PICKUP[0]+asset['spawn_offset_x_m'], LANE_Y,
+                                          asset['dimensions_m'][2]/2]
+                self.fixture = mount_lane_asset(self.adapter.stage, FIXTURES+'/Item', asset, position)
+            else:
+                offset = float(np.random.default_rng(config.get('fixture_seed')).uniform(-.08, .08))
+                position = self.origin + [PICKUP[0]+offset, LANE_Y, PICKUP[2]]
+                self.fixture = DynamicCuboid(FIXTURES+'/Item', name='lane_item', position=position,
+                                             size=.0515, color=np.array([.98,.15,.03]), mass=.065)
+            if asset:
+                self.log.write(event='lane_interaction_asset_mounted', asset_id=asset['id'],
+                               asset_sha256=asset['sha256'], prim=FIXTURES+'/Item')
             self.log.write(event='lane_fixture_placed', prim=FIXTURES+'/Item',
-                           position_world=(self.origin + [PICKUP[0]+offset, LANE_Y, PICKUP[2]]).tolist())
+                           position_world=position.tolist())
 
     @property
     def passed(self):
@@ -197,7 +208,7 @@ class LaneVision:
         self.query.raycast_all(tuple(eye),tuple(direction),ray_range,consider)
         return nearest
 
-    def _associate(self, box, sample):
+    def _associate(self, box, sample, *, require_unique=True):
         from pxr import Usd, UsdGeom, UsdPhysics
 
         eye = np.asarray(sample['eye'])
@@ -228,16 +239,27 @@ class LaneVision:
                     continue
                 path = str(prim.GetPath())
                 hits.setdefault(path,[]).append(point)
-        eligible = [(path,points) for path,points in hits.items() if len(points)>=2]
-        if len(eligible)!=1:
-            return None
-        path, points = eligible[0]
+        candidates = []
+        asset = getattr(self, 'interaction_asset', None)
         bounds = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_,UsdGeom.Tokens.render])
-        aligned = bounds.ComputeWorldBound(self.adapter.stage.GetPrimAtPath(path)).ComputeAlignedRange()
-        size = np.asarray(aligned.GetSize())
-        if size.shape!=(3,) or not np.isfinite(size).all() or not .025<=float(size.max())<=.075:
-            return None
-        return dict(collider=path, position=np.asarray(aligned.GetMidpoint()).tolist(), range_hits=len(points))
+        for path, points in hits.items():
+            if len(points) < 2:
+                continue
+            prim = self.adapter.stage.GetPrimAtPath(path)
+            aligned = bounds.ComputeWorldBound(prim).ComputeAlignedRange()
+            if not fits_lane_envelope(np.asarray(aligned.GetSize()), asset):
+                continue
+            hit = dict(collider=path, position=np.asarray(aligned.GetMidpoint()).tolist(), range_hits=len(points))
+            if asset:
+                hit['asset_id'] = prim.GetCustomDataByKey('taskAssetId')
+            candidates.append(hit)
+        return candidates[0] if candidates and (not require_unique or len(candidates) == 1) else None
+
+    def _lane_has_obstruction(self, sample):
+        box = self._lane_roi(sample)
+        if getattr(self, 'interaction_asset', None):
+            return self._associate(box, sample, require_unique=False) is not None
+        return self._associate(box, sample) is not None
 
     def _project_box(self, sample, low, high):
         eye = np.asarray(sample['eye'])
@@ -270,7 +292,7 @@ class LaneVision:
                          crop_pixels=self.current_sample.get('crop_pixels'))
         self.log.write(event='lane_vision_response', image_sha256=self.current_sample['sha256'], **self.last)
         if result['status'] == 'clear':
-            if self._associate(self._lane_roi(self.current_sample),self.current_sample):
+            if self._lane_has_obstruction(self.current_sample):
                 self.clear_frames = 0
                 self.log.write(event='lane_clear_claim_conflicts_with_range', observer=self.scout,
                                image=self.last['image'], receipt=receipt)
@@ -301,6 +323,11 @@ class LaneVision:
             return
         air = getattr(self, 'air', None)
         packet = getattr(actor, 'lane_evidence', None) if air else None
+        asset = getattr(self, 'interaction_asset', None)
+        if asset and (hit.get('asset_id') != asset['id'] or not packet):
+            self.log.write(event='lane_interaction_handoff_unconfirmed', observer=self.scout,
+                           collider=hit['collider'], air_report_present=bool(packet), sim_time=now)
+            return
         if packet and (packet['collider'] != hit['collider'] or math.dist(packet['position'],hit['position'])>.12):
             self.log.write(event='air_ground_candidate_mismatch', air=packet['observer'], ground=self.scout,
                            sim_time=now, ground_collider=hit['collider'], air_collider=packet['collider'])

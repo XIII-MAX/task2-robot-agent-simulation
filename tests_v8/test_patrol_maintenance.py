@@ -38,6 +38,18 @@ class PatrolMaintenanceTest(unittest.TestCase):
         work._advance(1.,30)
         self.assertEqual(work._request.call_args.args[0],'remove_obstruction')
 
+    def test_fixed_recovery_pose_is_independent_of_detected_position(self):
+        surface = SimpleNamespace(is_safe=lambda xy: True, body_is_clear=lambda xy: True,
+                                  z=lambda xy, reference: 6.)
+        options = dict(recovery_xy=[2.,3.67],recovery_height=.015)
+        first = plan_incident_site(surface,[2.045,3.,6.015],[],lambda p: True,**options)
+        second = plan_incident_site(surface,[1.945,3.,6.015],[],lambda p: True,**options)
+        self.assertNotEqual(first.base,second.base)
+        self.assertEqual(first.drop,second.drop)
+        np.testing.assert_allclose(first.drop,[2.,3.67,6.015])
+        with self.assertRaisesRegex(ValueError,'no supported H1 entry'):
+            plan_incident_site(surface,[2.,3.,6.015],[],lambda p: True,recovery_xy=[3.,5.])
+
     def test_native_rescan_checks_the_passage_instead_of_the_adjacent_arm(self):
         work = PatrolMaintenance(SimpleNamespace(), 'mock', None, Mock())
         work.origin = np.zeros(3)

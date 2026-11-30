@@ -7,6 +7,12 @@
       "description": "五组空地自主巡检。U2 空中取证并向 G2 报告，G2 近景复核后交接 H1 和 Franka。"
     },
     {
+      "id": "scene001_interaction_pilot",
+      "label": "scene_001 · 零件周转盒清障试点",
+      "index": "/home/dataset-assist-0/runtime/atlas-realtime/scene_001_interaction_pilot/scene_index.json",
+      "description": "U2 与 G2 联合识别占道物，H1 测距确认，Franka 将同一刚体搬到固定回收区，复扫后恢复巡检。"
+    },
+    {
       "id": "user_scene001",
       "label": "用户 scene_001 · 局部巡检（原配置）",
       "index": "/home/dataset-assist-0/datasets/derived/scene001_automatic/atlas-console/scene_index.json",
