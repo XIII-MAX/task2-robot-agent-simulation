@@ -19,6 +19,12 @@
       "description": "保留原有 3DGS 和巡检路线，给东侧原场景红色平板车的车头和货斗加入静态碰撞与测距响应。"
     },
     {
+      "id": "scene001_collision_coverage",
+      "label": "scene_001 · 全场静态碰撞覆盖",
+      "index": "/home/dataset-assist-0/runtime/atlas-scene001-collision-coverage/profile/scene_index.json",
+      "description": "为有充分点云支撑的可见表面提供碰撞与测距，保留巡检道路净空及平板车独立碰撞体。"
+    },
+    {
       "id": "user_scene001",
       "label": "用户 scene_001 · 局部巡检（原配置）",
       "index": "/home/dataset-assist-0/datasets/derived/scene001_automatic/atlas-console/scene_index.json",
