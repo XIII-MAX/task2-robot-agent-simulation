@@ -1,5 +1,6 @@
 """Mount the accepted reconstruction and shared scene collision meshes."""
 
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -88,4 +89,17 @@ def mount_stage_geometry(stage, scenario, bind_physics, origin_world=None):
         UsdPhysics.CollisionAPI(mesh).CreateCollisionEnabledAttr(True)
         UsdPhysics.MeshCollisionAPI.Apply(mesh.GetPrim()).CreateApproximationAttr('none')
         PhysxSchema.PhysxCollisionAPI.Apply(mesh.GetPrim()).CreateRestOffsetAttr(0.)
+    for name, asset in scenario.get('source_object_colliders', {}).items():
+        path = Path(asset['usd'])
+        with path.open('rb') as stream:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != asset['sha256']:
+                raise ValueError(f'invalid source collider digest for {name}')
+        root = add_reference_to_stage(str(path), f'/World/SourceObjects/{name}')
+        if np.any(origin):
+            xform = UsdGeom.Xformable(root)
+            ops = xform.GetOrderedXformOps()
+            shift = xform.AddTranslateOp(opSuffix='sceneOrigin')
+            shift.Set(Gf.Vec3d(*(-origin)))
+            xform.SetXformOpOrder([shift, *ops])
+        UsdGeom.Imageable(root).MakeInvisible()
     return nurec_volumes

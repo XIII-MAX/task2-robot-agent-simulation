@@ -13,6 +13,12 @@
       "description": "U2 与 G2 联合识别占道物，H1 测距确认，Franka 将同一刚体搬到固定回收区，复扫后恢复巡检。"
     },
     {
+      "id": "scene001_source_flatbed",
+      "label": "scene_001 · 原场景平板车碰撞验证",
+      "index": "/home/dataset-assist-0/runtime/atlas-scene001-source-objects/flatbed-profile/scene_index.json",
+      "description": "保留原有 3DGS 和巡检路线，给东侧原场景红色平板车的车头和货斗加入静态碰撞与测距响应。"
+    },
+    {
       "id": "user_scene001",
       "label": "用户 scene_001 · 局部巡检（原配置）",
       "index": "/home/dataset-assist-0/datasets/derived/scene001_automatic/atlas-console/scene_index.json",
