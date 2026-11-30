@@ -7,14 +7,17 @@ import sys
 from closed_loop_v8.scene_automation import cache_key
 from closed_loop_v8.acceptance import validate_mission_assets
 from closed_loop_v8.scale_references import require_scene_scale
+from closed_loop_v8.scene_physics_import import check_receipt
 from tools_v8.prepare_auto_scene import sha
+from tools_v8.import_ply_scene import seal
 
 
 ALGORITHMS=['closed_loop_v8/full_scene.py','closed_loop_v8/scene_automation.py','closed_loop_v8/isaac_adapter.py','tools_v8/prepare_full_scene.py',
     'tools_v8/index_full_scene.py','tools_v8/capture_full_scene.py','tools_v8/analyze_full_scene.py',
     'tools_v8/analyze_scene_stereo.py','tools_v8/estimate_metric_scene_scale.py',
     'tools_v8/build_full_scene.py','tools_v8/refine_full_scene.py','tools_v8/replace_global_ground_gaussians.py','tools_v8/gaussian_clearance.py',
-    'closed_loop_v8/scale_references.py','tools_v8/rescale_full_scene.py']
+    'closed_loop_v8/scale_references.py','tools_v8/rescale_full_scene.py',
+    'closed_loop_v8/scene_physics_import.py','tools_v8/import_ply_scene.py','tools_v8/verify_ply_import_physics.py']
 
 
 def verify_capture(index,capture):
@@ -34,7 +37,7 @@ def verify_capture(index,capture):
 def run(a):
     if a.robots<10:raise ValueError('this demonstration requires at least ten physical robots')
     project=Path(__file__).resolve().parents[1];base=Path(a.output).resolve();base.mkdir(parents=True,exist_ok=True)
-    params={'version':2,'scale_policy':'reviewed_same_scene_references','robots':a.robots,'scene_id':a.scene_id,'step_m':a.step,
+    params={'version':3,'scale_policy':'reviewed_same_scene_references','robots':a.robots,'scene_id':a.scene_id,'step_m':a.step,
             'explicit_scale_evidence_sha256':sha(a.scale_evidence) if a.scale_evidence else None,
             'input_visual_sha256':sha(a.visual) if a.visual else None,
             'algorithm_sha256':{p:sha(project/p) for p in ALGORITHMS},
@@ -47,7 +50,12 @@ def run(a):
         if old.get('cache_key')==key:
             config=Path(old['scene_config']);cfg=json.loads(config.read_text())
             if all(Path(p).is_file() and sha(p)==digest for p,digest in old['artifact_sha256'].items()):
-                validate_mission_assets(cfg);print('FULL_SCENE_CACHE_HIT',str(index),flush=True);return old
+                try:
+                    check_receipt(old,config)
+                except ValueError:
+                    pass
+                else:
+                    validate_mission_assets(cfg);print('FULL_SCENE_CACHE_HIT',str(index),flush=True);return old
     def command(module,*args):
         with (work/(module.split('.')[-1]+'.log')).open('w') as log:
             subprocess.run([sys.executable,'-u','-m',module,*map(str,args)],cwd=project,stdout=log,stderr=subprocess.STDOUT,check=True)
@@ -102,6 +110,8 @@ def run(a):
         if not cfg.get('require_gaussian_body_guard') or not report.get('gaussian_body_clearance'):raise ValueError('prepared full fleet requires Gaussian body clearance evidence')
         if min(report['route_lengths_m'].values())<.5:raise ValueError('fleet contains a stationary planned route')
         validate_mission_assets(cfg)
+        if a.adopt_config:
+            config=work/'adopted_scene_config.json'
         cfg.update(source_ply_sha256=source_hash,scene_cache_key=key);config.write_text(json.dumps(cfg,indent=2))
         artifacts=[str(config),str(coverage),str(root/'full_scene_index.json'),str(root/'capture'/'full_analysis.json'),
                    cfg['scene_usd'],cfg['terrain_npz'],cfg['navigation_map'],cfg['obstacle_mesh_npz']]
@@ -110,6 +120,9 @@ def run(a):
                 'expected_tiles':len(meta['tiles']),'analyzed_tiles':len(analysis['records']),'physical_robot_count':a.robots,
                 'scale_evidence':cfg['scale_evidence'],'parameters':params,'artifact_sha256':{p:sha(p) for p in artifacts},
                 'note':'Complete indexed area processed; unknown regions remain forbidden; scale is estimated, not measured'}
+        seal(result,config,work,getattr(a,'physics_gpu',0))
+        if sha(a.source_ply)!=source_hash:
+            raise ValueError('source PLY changed during preparation')
         temporary=index.with_suffix('.tmp.json');temporary.write_text(json.dumps(result,indent=2));temporary.replace(index)
         (work/'preparation.json').write_text(json.dumps(result,indent=2));print('FULL_SCENE_READY',str(index),flush=True);return result
     except BaseException as exc:
@@ -119,4 +132,5 @@ def run(a):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--source-ply',required=True);p.add_argument('--visual');p.add_argument('--scene-id',required=True)
     p.add_argument('--output',required=True);p.add_argument('--metric-model');p.add_argument('--reference-index');p.add_argument('--robots',type=int,default=10);p.add_argument('--step',type=float,default=.2)
-    p.add_argument('--reuse-root');p.add_argument('--adopt-config');p.add_argument('--scale-evidence');run(p.parse_args())
+    p.add_argument('--reuse-root');p.add_argument('--adopt-config');p.add_argument('--scale-evidence')
+    p.add_argument('--physics-gpu',type=int,default=0);run(p.parse_args())

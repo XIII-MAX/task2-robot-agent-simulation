@@ -1,0 +1,58 @@
+{
+  "/home/dataset-assist-0/datasets/derived/scene001_wide_patrol/hercules_transfer_shared_20261126T141342Z/scene_index.json": {
+    "index_sha256": "109f2592ebe979dbc0dd721fdfb693228ba8ac183a29cba5e688518aa55012b8",
+    "config_sha256": "eb374be92ee95150ee6eb0fd3f3dfe11f6c5e5dcf67f20654795d6518abb6785"
+  },
+  "/home/dataset-assist-0/runtime/atlas-realtime/scene_001_interaction_pilot/scene_index.json": {
+    "index_sha256": "4e11b2248cd3275fec9c2b597fcf18e172fc5f4c1accebfc0a21a2a8870ba8c3",
+    "config_sha256": "837ccb6c2c664f8ea35288f52fe6add53b2ebe1fa5c3d6b3dfc36f0220d96bd0"
+  },
+  "/home/dataset-assist-0/runtime/atlas-scene001-source-objects/flatbed-profile/scene_index.json": {
+    "index_sha256": "716003fad1d728059ccb6d8d5c4b6e970e2d3d742b28ddf071527b8e4090c47c",
+    "config_sha256": "e5800ac2e620ad98ababbf9c4d3a0c1d3ebff1df44867b18cf6ae67c6aadaf45"
+  },
+  "/home/dataset-assist-0/runtime/atlas-scene001-collision-coverage/profile/scene_index.json": {
+    "index_sha256": "41679a4a764053b1233d628f772256a317573ebbc5d0972bee04e1a94f8053b4",
+    "config_sha256": "dca5462701ce30415402a2c4cab0d4481e5f8bc58d31e3f0433b82e7c7b398f1"
+  },
+  "/home/dataset-assist-0/datasets/derived/scene001_automatic/atlas-console/scene_index.json": {
+    "index_sha256": "0674c44b7d388d922ce0eb983e34f2c0427a8661d1e850246702e4b9739474a4",
+    "config_sha256": "87d84e7cf642f4d2c42b2c308e270e14bde85f9e6a0ecdd6639320652b4bce9e"
+  },
+  "/home/dataset-assist-0/datasets/derived/crossfly_yingzhouyuan_patrol_v3/scene_index.json": {
+    "index_sha256": "a72cfc4ea2a0f7da0468df3fddc8cd93dc1e6129b7b744e6df2a902b88b28623",
+    "config_sha256": "5fb0a5e2d734cac4e75bd6f300ef48c0730618ed98d3786d0f0f4a7cda75d300"
+  },
+  "/home/dataset-assist-0/datasets/derived/scene002_coverage_v3/scene_index.json": {
+    "index_sha256": "0218869b2491aa4f864dca592edcdbffa48ff91787cc96f42f6482d81fe19db9",
+    "config_sha256": "db61a0447fcd549bfce1cc90e5b0072b3bd84e7f738125f3ad8044e92f942f79"
+  },
+  "/home/dataset-assist-0/datasets/derived/scene002_incident_demo_20261115/scene_index.json": {
+    "index_sha256": "593fd5966d1ca355270a025ebc07cd48a659d848469e7dcc0e73a6e16e2d09d5",
+    "config_sha256": "95678806a90d85822afec91d3e3ebee5fda1f49beca96edf16b544217c57dc39"
+  },
+  "/home/dataset-assist-0/datasets/derived/scene002_coupled_containment_20261116_v2/scene_index.json": {
+    "index_sha256": "2ea0db3712d12a395323288ec18ad9d857677cf8cd9f2c91195b02db7ae44c94",
+    "config_sha256": "c6c0cdd65727f1ef32121ca43f8d2e5a8afe8d64f4f4dff61f87f254ebccbce0"
+  },
+  "/home/dataset-assist-0/datasets/derived/scene002_wide_search_20261117/scene_index.json": {
+    "index_sha256": "68a6bfa321482d6892cdbc93b465d5a448d26ba57e53a8a01d3daca0eec30df5",
+    "config_sha256": "390b9cb0cf6b9670889b84c38d40f459c086141b18ea3658e08b8f63e6282b54"
+  },
+  "/home/dataset-assist-0/datasets/derived/scene002_clear_core_20261117/scene_index.json": {
+    "index_sha256": "b367e24525dde1eba1e7883c54b40d28681ae9ab19862f66cf7ee926a8cfb040",
+    "config_sha256": "4dd7e160cb510b8c26fa8004821a2f683cbf4814479501e753632fab567cb36c"
+  },
+  "/home/dataset-assist-0/datasets/derived/scene002_paired_vision_20261123_r2/scene_index.json": {
+    "index_sha256": "4ed9b8f476cf63234f14fed6dae80064076dd43d4975b86669211d17ef4405d3",
+    "config_sha256": "51e23d2d729795b58643d372f5f7b77af1d6c4123c771650e9da9a390cadf0fd"
+  },
+  "/home/dataset-assist-0/datasets/derived/scene002_factory_showcase_20261123/visual_clean/scene_index.json": {
+    "index_sha256": "ea5358d82347dabc21c68d89541b2c772d5ad2225934244b264656676c68ccda",
+    "config_sha256": "ddb89b2f0748dab9a512a10d1a5e12b219ba3cc89f781bfe61658ccc8479d882"
+  },
+  "/home/dataset-assist-0/runtime/atlas-realtime/scene_001_profile/scene_index.json": {
+    "index_sha256": "1a351bb039d5b632045fbef99cf7b37a377f797bfba7a94eaff7b045548150fd",
+    "config_sha256": "5e59166edf4861ad71951ce92635a683cf24745e78950527fea5e436e6173dce"
+  }
+}

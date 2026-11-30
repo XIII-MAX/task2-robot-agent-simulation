@@ -19,3 +19,6 @@ results/scene002_*_frame_*.jpg
 results/scene002_*deepseek.json
 results/scene002_full_verification.json
 results/scene002_scale_aligned_verification.json
+
+config/imported_scenes.local.json
+config/imported_scenes.local.lock

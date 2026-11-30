@@ -19,8 +19,7 @@ import uuid
 from .presentation import ControlTimeline,DEFAULT_MISSION
 from .telemetry import JsonlCache,communications
 from .view_transport import VIEW_MIME
-from .scene_catalog import catalog,public_catalog
-from tools_v8.launch_demo import resolve_scene_index
+from .scene_catalog import catalog,public_catalog,verify_selected_scene
 
 
 def read_json(path,default=None):
@@ -54,7 +53,7 @@ class RunController:
         self.worker_url=f'http://127.0.0.1:{worker_port}'
         self.stop_thread=None;self.view_lock=threading.Lock()
         self.pointer=self.project/'runs'/'console_current.json'
-        self.catalog=catalog(self.project,self.index);self.cache=JsonlCache();self.sensor_cache={};self.active_config=None
+        self.cache=JsonlCache();self.sensor_cache={};self.active_config=None
         self.active_config_hash=None;self.startup_preview=None
         previous=read_json(self.pointer,{})
         if re.fullmatch(r'platform_[A-Za-z0-9_-]+',previous.get('run','')):
@@ -67,12 +66,10 @@ class RunController:
             previous=self.current
             previous_alive=bool(self.process and self.process.poll() is None)
             previous_complete=bool(previous and (previous/'recording'/'summary.json').is_file())
-        selected=self.index
-        if scene_id is not None:
-            entry=next((e for e in self.catalog if e['id']==scene_id),None)
-            if entry is None:raise ValueError('未知场景，请先在配置中注册')
-            selected=Path(entry['index'])
-        config=resolve_scene_index(selected)
+        entry=next((e for e in self.catalog if (e['id']==scene_id if scene_id is not None
+                                               else Path(e['index'])==self.index)),None)
+        if entry is None:raise ValueError('未知场景，请先完成 PLY 导入验收')
+        config=verify_selected_scene(entry)
         scenario=read_json(config,{})
         from .exploration import supports_continuous_patrol
         continuous=duration is None and supports_continuous_patrol(scenario)
@@ -121,7 +118,9 @@ class RunController:
     def prepare(self):
         with self.lock:
             if self.process and self.process.poll() is None:return
-            config=resolve_scene_index(self.index);run_id='platform_preload_'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'_'+uuid.uuid4().hex[:6]
+            entry=next(e for e in self.catalog if Path(e['index'])==self.index)
+            config=verify_selected_scene(entry)
+            run_id='platform_preload_'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'_'+uuid.uuid4().hex[:6]
             out=self.project/'runs'/run_id;out.mkdir(parents=True,exist_ok=False)
             (out/'mission.json').write_text(json.dumps({'prepare_only':True,'mission':''}))
             self.log_handle=(out/'worker.log').open('w',encoding='utf-8')
@@ -131,6 +130,10 @@ class RunController:
             self.current=out;self.active_config=config;self.stop_requested=False;self.startup_preview=None
             self.active_config_hash=hashlib.sha256(Path(config).read_bytes()).hexdigest()
             self.pointer.write_text(json.dumps({'run':run_id}))
+
+    @property
+    def catalog(self):
+        return catalog(self.project,self.index)
 
     def stop(self, *, keep_scene=True):
         with self.lock:
